@@ -664,7 +664,7 @@ async fn t23_ids_are_random_and_updates_read_by_time() {
     let a = goal_in(&app, &ada, "One", "personal", None).await;
     let b = goal_in(&app, &ada, "Two", "personal", None).await;
     for id in [a, b] {
-        assert!(id >= 1 << 32 && id < 1 << 53, "{id}");
+        assert!((1 << 32..1 << 53).contains(&id), "{id}");
     }
     assert_ne!(b, a + 1);
     let r = post(&app, &ada, "/teams", "name=Team&parent=").await;
@@ -727,11 +727,11 @@ async fn t19_upgrade_moves_everything_into_personal_spaces() {
     };
     let (ada, kofi) = (user("ada").await, user("kofi").await);
     assert!(ada >= 1 << 32 && kofi >= 1 << 32, "people renumbered");
-    let rows: Vec<(String, Option<i64>, Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT title, space_user_id, team_id, owner_id FROM nodes ORDER BY title")
-            .fetch_all(&db)
-            .await
-            .unwrap();
+    type Row = (String, Option<i64>, Option<i64>, Option<i64>);
+    let rows: Vec<Row> = sqlx::query_as("SELECT title, space_user_id, team_id, owner_id FROM nodes ORDER BY title")
+        .fetch_all(&db)
+        .await
+        .unwrap();
     let rows: Vec<(String, Option<i64>, Option<i64>)> =
         rows.into_iter().map(|(t, s, tm, o)| (t, s, o.filter(|_| tm.is_none()))).collect();
     assert_eq!(
