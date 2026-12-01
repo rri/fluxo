@@ -469,6 +469,7 @@ textarea.input { height: auto; min-height: 72px; padding: 10px 12px; resize: ver
 .goal-card:hover { text-decoration: none; background: var(--surface-2); }
 .goal-card .eyebrow { font: 600 10px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
 .goal-card h2 { font-size: 20px; margin-top: 4px; }
+.page-head .eyebrow { font: 600 10px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
 .goal-card .space-pill { float: right; margin-left: 8px; }
 .goal-card .why { color: var(--text-2); font-size: 14px; margin-top: 4px; max-width: 62ch; }
 .goal-card .facts { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; font-size: 13px; color: var(--text-2); }

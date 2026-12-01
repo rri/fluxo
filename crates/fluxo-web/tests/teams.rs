@@ -776,3 +776,56 @@ async fn t19_upgrade_moves_everything_into_personal_spaces() {
         sqlx::query_as("SELECT \"table\" FROM pragma_foreign_key_check").fetch_all(&db).await.unwrap();
     assert!(bad.is_empty(), "{bad:?}");
 }
+
+/// Opening an invitation link signed out leads back to it after signing in (and only to such links).
+#[tokio::test]
+async fn t15_a_signed_out_invitee_comes_back_to_the_link() {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use tower::ServiceExt;
+    let (app, [ada, ..], [ada_id, ..]) = four().await;
+    let team = team_with(&app, "Red", None, &[ada_id]).await;
+    let link = invite_link(&app, &ada, team).await;
+    let res = app
+        .router
+        .clone()
+        .oneshot(Request::get(&link).header(header::HOST, "fluxo.test").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.headers()[header::LOCATION], "/login");
+    let next = res
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|v| v.to_str().unwrap().to_string())
+        .find(|v| v.starts_with("fluxo_next="))
+        .expect("remembered");
+    assert!(next.contains("HttpOnly") && next.contains("Max-Age=900"));
+    let next = next.split(';').next().unwrap().to_string();
+    assert_eq!(next, format!("fluxo_next={}", link.trim_start_matches("/teams/join/")));
+
+    // Sign in as kofi with that cookie: back to the link, and the cookie is cleared.
+    let r = send(&app, "GET", "/login", None, None).await;
+    let (anon, t) = (r.cookie.unwrap(), csrf(&r.body));
+    let req = Request::post("/login")
+        .header(header::HOST, "fluxo.test")
+        .header(header::COOKIE, format!("fluxo_session={anon}; {next}"))
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(format!("csrf={t}&username=kofi&password=a+long+enough+password")))
+        .unwrap();
+    let res = app.router.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.headers()[header::LOCATION], link.as_str());
+    assert!(res.headers().get_all(header::SET_COOKIE).iter().any(|v| v.to_str().unwrap().starts_with("fluxo_next=;")));
+
+    // A forged cookie pointing anywhere else is ignored.
+    let r = send(&app, "GET", "/login", None, None).await;
+    let (anon, t) = (r.cookie.unwrap(), csrf(&r.body));
+    let req = Request::post("/login")
+        .header(header::HOST, "fluxo.test")
+        .header(header::COOKIE, format!("fluxo_session={anon}; fluxo_next=..%2F..%2Fsettings"))
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(format!("csrf={t}&username=lin&password=a+long+enough+password")))
+        .unwrap();
+    let res = app.router.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.headers()[header::LOCATION], "/");
+}

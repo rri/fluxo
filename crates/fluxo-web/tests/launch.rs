@@ -81,9 +81,12 @@ async fn export_holds_what_you_can_see() {
     let r = send(&app, "GET", "/settings/export", Some(&ada), None).await;
     let doc: serde_json::Value = serde_json::from_str(&r.body).unwrap();
     assert_eq!(doc["format"], "fluxo-export-1");
-    let titles: Vec<&str> = doc["items"].as_array().unwrap().iter().map(|i| i["title"].as_str().unwrap()).collect();
+    let mut titles: Vec<&str> = doc["items"].as_array().unwrap().iter().map(|i| i["title"].as_str().unwrap()).collect();
+    titles.sort_unstable();
     assert_eq!(titles, ["Public", "Secret"]);
-    assert!(doc["items"][1]["history"].as_array().unwrap().iter().any(|h| h["kind"] == "shape_changed"));
+    let secret_item = doc["items"].as_array().unwrap().iter().find(|i| i["title"] == "Secret").unwrap();
+    assert!(secret_item["history"].as_array().unwrap().iter().any(|h| h["kind"] == "shape_changed"));
+    assert_eq!(secret_item["space"], "Everyone");
     let r = send(&app, "GET", "/settings/export", Some(&kofi), None).await;
     let doc: serde_json::Value = serde_json::from_str(&r.body).unwrap();
     let titles: Vec<&str> = doc["items"].as_array().unwrap().iter().map(|i| i["title"].as_str().unwrap()).collect();

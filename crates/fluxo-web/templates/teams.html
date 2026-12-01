@@ -37,7 +37,7 @@
           <option value="">No team: start a new hierarchy</option>
           {% for o in parents %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
         </select>
-        <p class="hint" id="nt-parent-hint">You’ll be its first member. Being in the team above gives no one access to it.</p></div>
+        <p class="help" id="nt-parent-hint">You’ll be its first member. Being in the team above gives no one access to it.</p></div>
       <div class="form-actions"><button class="btn primary">Create team</button></div>
     </form>
   </section>

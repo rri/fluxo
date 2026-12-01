@@ -177,7 +177,7 @@ pub async fn updates_for(db: &SqlitePool, user: Id) -> Result<Vec<TeamEvent>> {
         r#"SELECT e.team_id, t.name, e.actor_id, e.about_user, e.kind, e.detail, e.at,
                   EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = e.team_id AND m.user_id = ?) AS "member!: bool"
            FROM team_events e JOIN teams t ON t.id = e.team_id
-           WHERE e.at >= ?
+           WHERE e.at >= ? AND e.kind != 'share_offered'
              AND ((e.team_id IN (SELECT team_id FROM team_members WHERE user_id = ?) AND e.actor_id IS NOT ?)
                   OR (e.about_user = ? AND e.kind = 'removed'))
            ORDER BY e.id DESC"#,
@@ -1851,7 +1851,15 @@ async fn link_info(db: &SqlitePool, token: &str) -> Result<Option<LinkInfo>> {
 pub async fn join_page(State(app): State<Shared>, jar: CookieJar, Path(token): Path<String>) -> Result<Response> {
     let ctx = match require_user(&app, &jar).await? {
         Ok(c) => c,
-        Err(r) => return Ok(r),
+        Err(r) => {
+            // Signed out: come back here after signing in, rather than losing the link.
+            let path = format!("/teams/join/{token}");
+            if crate::session::is_join_path(&path) {
+                let jar = CookieJar::new().add(crate::session::next_cookie(&path, app.secure_cookies));
+                return Ok((jar, r).into_response());
+            }
+            return Ok(r);
+        }
     };
     let info = link_info(&app.db, &token).await?;
     let already = match &info {

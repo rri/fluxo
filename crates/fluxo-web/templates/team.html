@@ -119,7 +119,7 @@
           {% if has_parent %}<option value="none">No team above it (leave its parent)</option>{% endif %}
           {% for o in move_targets %}<option value="{{ o.value }}">Beneath {{ o.label }}</option>{% endfor %}
         </select>
-        <p class="hint" id="mv-hint">You can propose any team you’re a member of. It happens once another member of this team, and of the new team above, approve. Shares the new place doesn’t allow end.</p></div>
+        <p class="help" id="mv-hint">You can propose any team you’re a member of. It happens once another member of this team, and of the new team above, approve. Shares the new place doesn’t allow end.</p></div>
       <div class="form-actions"><button class="btn">Propose</button></div>
     </form>
     {% endif %}

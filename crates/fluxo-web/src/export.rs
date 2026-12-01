@@ -20,7 +20,8 @@ pub async fn download(State(app): State<Shared>, jar: CookieJar) -> Result<Respo
     let name = |u: Option<i64>| u.and_then(|u| names.get(&u).cloned());
     let mut ids: Vec<i64> =
         world.nodes.keys().copied().filter(|id| world.access(ctx.user_id, *id).can_read()).collect();
-    ids.sort_unstable();
+    // Oldest first (IDs are random, so they don't order anything).
+    ids.sort_by_key(|id| (world.nodes[id].created_at, *id));
     let visible: std::collections::HashSet<i64> = ids.iter().copied().collect();
     let events = crate::updates::recent(&app.db, &world, 0).await?;
     let labels = crate::teams::space_labels(&app.db, &world).await?;

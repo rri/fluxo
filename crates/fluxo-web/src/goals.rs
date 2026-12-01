@@ -516,7 +516,7 @@ pub async fn show(
                 calendar_owner: match views::owner_label(&world, id, ctx.user_id, &names).as_str() {
                     "you" => "your".to_string(),
                     "no one yet" => "the default (Mon–Fri, UTC)".to_string(),
-                    "a member of that team" => "its owner’s".to_string(),
+                    "someone in the team that shared it" => "its owner’s".to_string(),
                     name => format!("{name}’s"),
                 },
             })

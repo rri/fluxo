@@ -153,6 +153,10 @@ pub async fn login_submit(
     let ua = user_agent(&headers);
     let (stage, to) = if user.totp_enabled != 0 { (Stage::SecondFactor, "/login/2fa") } else { (Stage::SignedIn, "/") };
     let (_, jar) = session::advance(&app.db, jar, &s, user.id, stage, &ua, app.secure_cookies).await?;
+    if stage == Stage::SignedIn {
+        let (jar, to) = session::after_sign_in(jar, to);
+        return Ok((jar, Redirect::to(&to)).into_response());
+    }
     Ok((jar, Redirect::to(to)).into_response())
 }
 
@@ -227,7 +231,8 @@ pub async fn code_submit(
         let (_, jar) =
             session::advance(&app.db, jar, &s, user_id, Stage::SignedIn, &user_agent(&headers), app.secure_cookies)
                 .await?;
-        return Ok((jar, Redirect::to("/")).into_response());
+        let (jar, to) = session::after_sign_in(jar, "/");
+        return Ok((jar, Redirect::to(&to)).into_response());
     }
     let retry = page(CodePage { theme: "system", csrf: &s.csrf_token, error: Some(WRONG_CODE) })?;
     wrong_code(&app, jar, &s, user_id, &ip, retry).await

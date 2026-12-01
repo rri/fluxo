@@ -67,6 +67,8 @@ pub struct PathRisk {
 }
 
 pub fn days(d: f64) -> String {
+    // An empty sum of floats is -0.0, which would print as "-0d".
+    let d = if d == 0.0 { 0.0 } else { d };
     let s = format!("{d:.1}");
     format!("{}d", s.trim_end_matches(".0"))
 }
@@ -145,7 +147,7 @@ pub async fn history(db: &SqlitePool, world: &World, user: Id, id: Id) -> Result
 pub fn owner_label(world: &World, id: Id, me: Id, names: &HashMap<Id, String>) -> String {
     let Some(n) = world.nodes.get(&id) else { return "someone".into() };
     if !world.owns_space(n.space) {
-        return "a member of that team".into();
+        return "someone in the team that shared it".into();
     }
     match n.owner_id {
         Some(o) if o == me => "you".into(),
@@ -430,6 +432,8 @@ mod tests {
     fn day_formats() {
         assert_eq!(super::days(3.0), "3d");
         assert_eq!(super::days(1.5), "1.5d");
+        assert_eq!(super::days(-0.0), "0d");
+        assert_eq!(super::days(std::iter::empty::<f64>().sum()), "0d");
         assert_eq!(super::parse_days("2.3"), Some(2.5));
         assert_eq!(super::parse_days("0"), None);
         assert_eq!(super::parse_days("3d"), Some(3.0));

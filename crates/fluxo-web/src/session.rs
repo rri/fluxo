@@ -306,3 +306,51 @@ pub fn describe_agent(ua: &str) -> String {
     };
     format!("{browser} on {os}")
 }
+
+/// Where to go after signing in, when a signed-out person opened a team invitation link: kept for
+/// 15 minutes in its own cookie, and only ever a `/teams/join/…` address (never an open redirect).
+pub const NEXT_COOKIE: &str = "fluxo_next";
+
+pub fn is_join_path(p: &str) -> bool {
+    p.strip_prefix("/teams/join/").is_some_and(|t| {
+        (1..=64).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+
+/// The cookie holds only the link's token (letters, digits, `-`, `_`), never a whole address.
+pub fn next_cookie(path: &str, secure: bool) -> Cookie<'static> {
+    let token = path.strip_prefix("/teams/join/").unwrap_or("").to_string();
+    Cookie::build((NEXT_COOKIE, token))
+        .path("/")
+        .http_only(true)
+        .secure(secure)
+        .same_site(SameSite::Lax)
+        .max_age(time::Duration::minutes(15))
+        .build()
+}
+
+/// After a full sign-in: the remembered invitation (if any, and valid) instead of `default`, with
+/// the cookie cleared either way.
+pub fn after_sign_in(jar: CookieJar, default: &str) -> (CookieJar, String) {
+    let next = jar.get(NEXT_COOKIE).map(|c| format!("/teams/join/{}", c.value())).filter(|p| is_join_path(p));
+    let jar = jar.remove(Cookie::build(NEXT_COOKIE).path("/"));
+    (jar, next.unwrap_or_else(|| default.to_string()))
+}
+
+#[cfg(test)]
+mod next_tests {
+    #[test]
+    fn only_join_links_are_remembered() {
+        assert!(super::is_join_path("/teams/join/abc_DEF-123"));
+        for bad in [
+            "/teams/join/",
+            "//evil.example",
+            "/teams/join/a/../../x",
+            "https://evil.example/teams/join/x",
+            "/settings",
+            "/teams/join/a b",
+        ] {
+            assert!(!super::is_join_path(bad), "{bad}");
+        }
+    }
+}
