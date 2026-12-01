@@ -278,6 +278,8 @@
     var picked = kindRadios.filter(function (r) { return r.checked; })[0];
     if (!picked) return;
     $$('.kind-fields').forEach(function (fs) { fs.hidden = fs.getAttribute('data-kind') !== picked.value; });
+    // A goal needs its why; a task added here doesn't have one.
+    $$('[data-goal-required]').forEach(function (el) { el.required = picked.value === 'goal'; });
   }
   kindRadios.forEach(function (r) { r.addEventListener('change', showKind); });
   showKind();
@@ -286,6 +288,35 @@
       if (!window.confirm(f.getAttribute('data-confirm'))) e.preventDefault();
     });
   });
+
+  /* ---------- Team policy: inherited rows show what applies and can't be edited until unticked ---------- */
+  var inheritAll = $('[data-inherit-all]');
+  var rowBoxes = $$('[data-inherit-row]');
+  rowBoxes.forEach(function (b) { b.setAttribute('data-was', b.checked ? '1' : ''); });
+  function syncInherit(changedAll) {
+    var all = !!(inheritAll && inheritAll.checked);
+    rowBoxes.forEach(function (box) {
+      if (all) box.checked = true;
+      else if (changedAll) box.checked = box.getAttribute('data-was') === '1' && !inheritAll.hasAttribute('data-was-all');
+      box.disabled = all;
+      $$('[data-row="' + box.getAttribute('data-inherit-row') + '"]').forEach(function (c) {
+        // Inherited: show what the team above has. Back to its own: show what was there before.
+        if (box.checked && !c.disabled) {
+          c.setAttribute('data-own', c.checked ? '1' : '0');
+          c.checked = c.getAttribute('data-up') === '1';
+        } else if (!box.checked && c.disabled && c.hasAttribute('data-own')) {
+          c.checked = c.getAttribute('data-own') === '1';
+        }
+        c.disabled = box.checked;
+      });
+      var tr = box.closest('tr');
+      if (tr) tr.classList.toggle('inherited', box.checked);
+    });
+  }
+  if (inheritAll && inheritAll.checked) inheritAll.setAttribute('data-was-all', '');
+  rowBoxes.forEach(function (b) { b.addEventListener('change', function () { syncInherit(false); }); });
+  if (inheritAll) inheritAll.addEventListener('change', function () { syncInherit(true); });
+  syncInherit(false);
 
   /* ---------- Offline (G20): saved copies are read-only, and so is everything while offline ----------
      The service worker marks a saved copy with <meta name="fluxo-saved">. Saving buttons are

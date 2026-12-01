@@ -15,7 +15,7 @@ async fn goal(app: &App, c: &str, title: &str, coverage: &str) -> i64 {
         "POST",
         "/goals",
         Some(c),
-        Some(&format!("csrf={t}&title={}&why=&parent=&space={space}", enc(title))),
+        Some(&format!("csrf={t}&title={}&why=Because&parent=&space={space}", enc(title))),
     )
     .await;
     let id: i64 = r.location.unwrap().trim_start_matches("/goals/").parse().unwrap();
@@ -167,7 +167,7 @@ async fn empty_goals_beneath_are_flagged_until_sized_or_broken_down() {
         "POST",
         &format!("/goals/{g}/steps"),
         Some(&c),
-        Some(&format!("csrf={t}&title=Accounts&kind=goal&coverage=full")),
+        Some(&format!("csrf={t}&title=Accounts&kind=goal&why=Because&coverage=full")),
     )
     .await;
     let sub: i64 =
@@ -200,7 +200,7 @@ async fn empty_goals_beneath_are_flagged_until_sized_or_broken_down() {
         "POST",
         &format!("/goals/{g}/steps"),
         Some(&c),
-        Some(&format!("csrf={t}&title=Docs&kind=goal&coverage=full&size_min=2&size_max=4")),
+        Some(&format!("csrf={t}&title=Docs&kind=goal&why=Because&coverage=full&size_min=2&size_max=4")),
     )
     .await;
     assert!(send(&app, "GET", &format!("/goals/{g}"), Some(&c), None).await.body.contains("about 2–4d"));

@@ -237,6 +237,12 @@ test('break a goal down and track a task', async ({ page }, info) => {
   await page.getByLabel('Title', { exact: true }).fill('Accounts');
   await page.locator('label[for="k-goal"]').click();
   if (js(info)) await expect(page.getByLabel('Likely duration')).toBeHidden();
+  // A goal needs its why: without one it isn't added.
+  if (js(info)) {
+    await page.getByRole('button', { name: 'Add step' }).click();
+    await expect(page.locator('#st-w')).toBeFocused(); // the browser asks for it
+  }
+  await page.locator('#st-w').fill('People need accounts to sign in.');
   await page.getByRole('button', { name: 'Add step' }).click();
 
   const graph = page.locator('.graph');

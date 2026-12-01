@@ -17,7 +17,7 @@ async fn goal(app: &App, c: &str, title: &str) -> i64 {
         "POST",
         "/goals",
         Some(c),
-        Some(&format!("csrf={t}&title={}&why=&parent=&space={space}", enc(title))),
+        Some(&format!("csrf={t}&title={}&why=Because&parent=&space={space}", enc(title))),
     )
     .await;
     let id: i64 = r.location.unwrap().trim_start_matches("/goals/").parse().unwrap();

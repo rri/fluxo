@@ -63,11 +63,17 @@ async fn export_holds_what_you_can_see() {
     let kofi = sign_in(&app, "kofi", None).await;
     let t = csrf(&send(&app, "GET", "/goals/new", Some(&ada), None).await.body);
     let space = everyone(&app).await;
-    send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=Public&why=&parent=&space={space}"))).await;
+    send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=Public&why=Because&parent=&space={space}")))
+        .await;
     let space = everyone(&app).await;
-    let r =
-        send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=Secret&why=&parent=&space={space}")))
-            .await;
+    let r = send(
+        &app,
+        "POST",
+        "/goals",
+        Some(&ada),
+        Some(&format!("csrf={t}&title=Secret&why=Because&parent=&space={space}")),
+    )
+    .await;
     let secret: i64 = r.location.unwrap().trim_start_matches("/goals/").parse().unwrap();
     send(
         &app,

@@ -61,7 +61,7 @@ pub async fn forest(db: &SqlitePool, seeds: &HashSet<Id>) -> Result<Forest> {
              down(id) AS (SELECT t.id FROM teams t WHERE t.id IN (SELECT id FROM up) AND t.parent_id IS NULL
                           UNION SELECT t.id FROM teams t JOIN down ON t.parent_id = down.id)
            SELECT id AS "id!", name, parent_id, share_in, share_in_accept, share_out, name_visible,
-                  ceil_share_in, ceil_share_out, ceil_names
+                  ceil_share_in, ceil_share_out, ceil_names, inherit_rows, inherit_accept
            FROM teams WHERE id IN (SELECT id FROM down)"#,
         seeds
     )
@@ -79,6 +79,8 @@ pub async fn forest(db: &SqlitePool, seeds: &HashSet<Id>) -> Result<Forest> {
             ceil_share_in: r.ceil_share_in != 0,
             ceil_share_out: r.ceil_share_out != 0,
             ceil_names: r.ceil_names != 0,
+            inherit_rows: r.inherit_rows,
+            inherit_accept: r.inherit_accept != 0,
         },
     })))
 }
@@ -270,6 +272,9 @@ pub fn describe(e: &TeamEvent, names: &HashMap<Id, String>, me: Id, read: i64) -
         ),
         "renamed" => (format!("{actor} renamed {} to", s("from")), team, href, String::new(), String::new()),
         "policy_changed" => (format!("{actor} changed the policy of"), team, href, String::new(), String::new()),
+        "inherited_changed" => {
+            (format!("{} changed the policy that", s("above")), team, href, " inherits".into(), String::new())
+        }
         "ceiling_changed" => {
             (format!("{} changed limits that apply to", s("above")), team, href, String::new(), String::new())
         }
@@ -659,6 +664,7 @@ pub async fn end_team(app: &AppState, team: Id, actor: Id) -> Result<bool> {
         .into_iter()
         .map(|r| (r.id, r.name))
         .collect();
+    let before = forest(db, &HashSet::from([team])).await?;
     let mut tx = db.begin().await?;
     // Still only the one leaving? Checked inside the transaction that deletes, so a join that
     // lands first stops it.
@@ -687,6 +693,10 @@ pub async fn end_team(app: &AppState, team: Id, actor: Id) -> Result<bool> {
         None => HashSet::new(),
     };
     for (child, name) in &children {
+        if row.parent_id.is_none() {
+            // Becoming a team with no parent: it keeps the policy it had (inherited rows fixed).
+            keep_inherited(&mut *tx, &before, *child).await?;
+        }
         let mut new_name = name.clone();
         let mut n = 2;
         while row.parent_id.is_some() && taken.contains(&new_name.to_lowercase()) {
@@ -872,13 +882,18 @@ pub async fn create(State(app): State<Shared>, jar: CookieJar, Form(f): Form<New
     }
     let (id, t) = (fresh_id(), now());
     let mut tx = app.db.begin().await?;
+    // A team made beneath another starts by inheriting its whole policy.
+    let (rows, accept) = if parent.is_some() { (fluxo_core::teams::WHOLE_TREE, 1) } else { (0, 0) };
     sqlx::query!(
-        "INSERT INTO teams (id, name, parent_id, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO teams (id, name, parent_id, created_by, created_at, inherit_rows, inherit_accept)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
         id,
         name,
         parent,
         ctx.user_id,
-        t
+        t,
+        rows,
+        accept
     )
     .execute(&mut *tx)
     .await?;
@@ -929,6 +944,10 @@ pub struct MoveRow {
 pub struct PolicyRow {
     pub key: &'static str,
     pub label: &'static str,
+    /// Taken from the team above; the values shown are the ones that apply.
+    pub inherited: bool,
+    /// What the team above has for this row ("1"/"0"), to show at once when Inherited is ticked.
+    pub up: [&'static str; 3],
     pub share_in: bool,
     pub share_out: bool,
     pub name: bool,
@@ -968,6 +987,12 @@ struct TeamPage<'a> {
     shares_out: Vec<ShareRow>,
     policy: Vec<PolicyRow>,
     accept: bool,
+    accept_inherited: bool,
+    up_accept: &'static str,
+    inherit_all: bool,
+    inherit_from: String,
+    /// Has a team above to inherit from.
+    can_inherit: bool,
     ceil_share_in: bool,
     ceil_share_out: bool,
     ceil_names: bool,
@@ -1147,12 +1172,26 @@ pub async fn show(
     let incoming = share_rows(true).await?;
     let (pending_in, shares_in): (Vec<ShareRow>, Vec<ShareRow>) = incoming.into_iter().partition(|s| s.pending);
     let shares_out = share_rows(false).await?;
-    let p = &team.policy;
+    let own = &team.policy;
+    let p = f.effective(id).unwrap_or(own);
+    let has_parent = f.parent(id).is_some();
+    let inherit_from = match f.parent(id) {
+        Some(up) if f.name_visible(up, &mine) => f.teams[&up].name.clone(),
+        _ => "the team above".into(),
+    };
+    let up = f.parent(id).and_then(|u| f.effective(u)).cloned().unwrap_or_default();
+    let flag = |on: bool| if on { "1" } else { "0" };
     let policy = Relation::ALL
         .iter()
         .map(|r| PolicyRow {
             key: r.key(),
             label: r.label(),
+            inherited: has_parent && own.inherit_rows & r.bit() != 0,
+            up: [
+                flag(up.share_in & r.bit() != 0),
+                flag(up.share_out & r.bit() != 0),
+                flag(up.name_visible & r.bit() != 0),
+            ],
             share_in: p.share_in & r.bit() != 0,
             share_out: p.share_out & r.bit() != 0,
             name: p.name_visible & r.bit() != 0,
@@ -1235,6 +1274,11 @@ pub async fn show(
         shares_out,
         policy,
         accept: p.share_in_accept,
+        accept_inherited: has_parent && own.inherit_accept,
+        up_accept: flag(up.share_in_accept),
+        inherit_all: has_parent && own.inherit_rows == fluxo_core::teams::WHOLE_TREE && own.inherit_accept,
+        inherit_from,
+        can_inherit: has_parent,
         ceil_share_in: p.ceil_share_in,
         ceil_share_out: p.ceil_share_out,
         ceil_names: p.ceil_names,
@@ -1486,6 +1530,9 @@ async fn try_apply_move(app: &AppState, mid: Id) -> Result<bool> {
             .await?;
         return Ok(false);
     }
+    if m.new_parent_id.is_none() {
+        keep_inherited(db, &forest(db, &HashSet::from([m.team_id])).await?, m.team_id).await?;
+    }
     sqlx::query!("UPDATE teams SET parent_id = ? WHERE id = ?", m.new_parent_id, m.team_id).execute(db).await?;
     sqlx::query!("UPDATE team_moves SET status = 'done', resolved_at = ? WHERE id = ?", t, mid).execute(db).await?;
     let parent = match m.new_parent_id {
@@ -1571,19 +1618,36 @@ pub async fn policy(
         Ok(c) => c,
         Err(r) => return Ok(r),
     };
-    let bits = |prefix: &str| {
-        Relation::ALL.iter().filter(|r| f.contains_key(&format!("{prefix}_{}", r.key()))).map(|r| r.bit()).sum::<i64>()
-    };
-    let on = |k: &str| f.contains_key(k) as i64;
-    let (share_in, share_out, name) = (bits("in"), bits("out"), bits("name"));
-    let (accept, cin, cout, cnames) = (on("accept"), on("ceil_in"), on("ceil_out"), on("ceil_names"));
     let db = &app.db;
-    let before = sqlx::query!("SELECT ceil_share_in, ceil_share_out, ceil_names FROM teams WHERE id = ?", id)
-        .fetch_one(db)
-        .await?;
+    let on = |k: &str| f.contains_key(k);
+    let bits = |prefix: &str| {
+        Relation::ALL.iter().filter(|r| on(&format!("{prefix}_{}", r.key()))).map(|r| r.bit()).sum::<i64>()
+    };
+    let before = forest(db, &HashSet::from([id])).await?;
+    let Some(old) = before.teams.get(&id).map(|t| t.policy.clone()) else { return Ok(not_found()) };
+    // Inheriting needs a team above; a team with none keeps its own rows.
+    let has_parent = before.parent(id).is_some();
+    let all = has_parent && on("inherit_all");
+    let inherit_rows = if !has_parent {
+        0
+    } else if all {
+        fluxo_core::teams::WHOLE_TREE
+    } else {
+        bits("inherit")
+    };
+    let inherit_accept = has_parent && (all || on("inherit_accept"));
+    // Inherited rows keep their stored values (unused while inherited); the rest take the form's.
+    let keep = |submitted: i64, stored: i64| (submitted & !inherit_rows) | (stored & inherit_rows);
+    let share_in = keep(bits("in"), old.share_in);
+    let share_out = keep(bits("out"), old.share_out);
+    let name = keep(bits("name"), old.name_visible);
+    let accept = if inherit_accept { old.share_in_accept } else { on("accept") } as i64;
+    let (cin, cout, cnames) = (on("ceil_in") as i64, on("ceil_out") as i64, on("ceil_names") as i64);
+    let inherit_accept = inherit_accept as i64;
     sqlx::query!(
         "UPDATE teams SET share_in = ?, share_in_accept = ?, share_out = ?, name_visible = ?,
-                          ceil_share_in = ?, ceil_share_out = ?, ceil_names = ? WHERE id = ?",
+                          ceil_share_in = ?, ceil_share_out = ?, ceil_names = ?, inherit_rows = ?, inherit_accept = ?
+         WHERE id = ?",
         share_in,
         accept,
         share_out,
@@ -1591,21 +1655,45 @@ pub async fn policy(
         cin,
         cout,
         cnames,
+        inherit_rows,
+        inherit_accept,
         id
     )
     .execute(db)
     .await?;
     team_event(db, id, Some(ctx.user_id), None, "policy_changed", json!({})).await?;
-    if (before.ceil_share_in, before.ceil_share_out, before.ceil_names) != (cin, cout, cnames) {
-        // Teams beneath hear that limits above them changed.
-        let f = forest(db, &HashSet::from([id])).await?;
-        let above = name_of(db, id).await?.unwrap_or_default();
-        for t in f.subtree(id).into_iter().filter(|t| *t != id) {
+    // Teams beneath hear when what applies to them changed: rows they inherit, or limits above.
+    let after = forest(db, &HashSet::from([id])).await?;
+    let above = name_of(db, id).await?.unwrap_or_default();
+    let limits_changed = (old.ceil_share_in, old.ceil_share_out, old.ceil_names) != (cin != 0, cout != 0, cnames != 0);
+    for t in after.subtree(id).into_iter().filter(|t| *t != id) {
+        if limits_changed {
             team_event(db, t, None, None, "ceiling_changed", json!({ "above": above })).await?;
+        } else if before.effective(t) != after.effective(t) {
+            team_event(db, t, None, None, "inherited_changed", json!({ "above": above })).await?;
         }
     }
     reconcile_shares(db, &HashSet::from([id])).await?;
     Ok(back(id, "done=policy", "policy-h"))
+}
+
+/// A team losing its parent keeps the policy it had: inherited rows are fixed at their current
+/// values, so nothing about who it deals with changes by surprise.
+async fn keep_inherited<'c, E: sqlx::Executor<'c, Database = sqlx::Sqlite>>(db: E, f: &Forest, team: Id) -> Result<()> {
+    let Some(p) = f.effective(team) else { return Ok(()) };
+    let accept = p.share_in_accept as i64;
+    sqlx::query!(
+        "UPDATE teams SET share_in = ?, share_out = ?, name_visible = ?, share_in_accept = ?, inherit_rows = 0,
+                          inherit_accept = 0 WHERE id = ?",
+        p.share_in,
+        p.share_out,
+        p.name_visible,
+        accept,
+        team
+    )
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 // ---------------------------------------------------------------- sharing goals
@@ -1670,7 +1758,8 @@ pub async fn share(
     if !ok {
         return Ok(Redirect::to(&format!("/goals/{node}?error=share#sharing-h")).into_response());
     }
-    let accept = sqlx::query_scalar!("SELECT share_in_accept FROM teams WHERE id = ?", f.to).fetch_one(db).await? != 0;
+    // The receiving team's policy as it applies, inherited rows included.
+    let accept = forest(db, &HashSet::from([f.to])).await?.effective(f.to).is_none_or(|p| p.share_in_accept);
     let (sid, t) = (fresh_id(), now());
     let status = if accept { "pending" } else { "active" };
     sqlx::query!(

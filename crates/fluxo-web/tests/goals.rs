@@ -60,7 +60,7 @@ async fn break_a_goal_down_into_a_path() {
         "POST",
         &format!("/goals/{goal}/steps"),
         Some(&c),
-        Some(&format!("csrf={t}&title=Accounts+%26+auth&kind=goal&coverage=partial&needs={api}")),
+        Some(&format!("csrf={t}&title=Accounts+%26+auth&kind=goal&why=Because&coverage=partial&needs={api}")),
     )
     .await;
     let auth: i64 =
@@ -78,8 +78,13 @@ async fn break_a_goal_down_into_a_path() {
 
     let r = send(&app, "GET", "/goals", Some(&c), None).await;
     assert!(r.body.contains("Launch fluxo.dev beta"));
-    assert!(r.body.contains(">Accounts &#38; auth</a><span class=\"meta\">"));
-    assert!(r.body.contains("2 tasks"));
+    // Cards don't count what's beneath: every card has the same four lines (GO1).
+    assert!(!r.body.contains("Accounts &#38; auth") && !r.body.contains("2 tasks") && !r.body.contains("descend"));
+    let card = &r.body[r.body.find(r#"<a class="goal-card""#).unwrap()..];
+    let card = &card[..card.find("</a>").unwrap()];
+    for part in [r#"class="card-top""#, "<h2 ", r#"<p class="why">"#, r#"<div class="facts">"#] {
+        assert_eq!(card.matches(part).count(), 1, "{part}");
+    }
 
     // A goal beneath another shows where it lives.
     let r = send(&app, "GET", &format!("/goals/{auth}"), Some(&c), None).await;
@@ -413,4 +418,67 @@ async fn archive_restore_and_purge() {
         .await
         .unwrap();
     assert_eq!(home, Some(other));
+}
+
+/// Every goal says why it matters: new goals, goals added as steps, and edits (GO8).
+#[tokio::test]
+async fn go8_goals_need_a_why() {
+    let (app, _) = with_ada(false).await;
+    let c = sign_in(&app, "ada", None).await;
+    let t = token(&app, &c, "/goals/new").await;
+    let before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM nodes").fetch_one(&app.db).await.unwrap();
+    for why in ["", "+++", &"x".repeat(2001)] {
+        let r = send(&app, "POST", "/goals", Some(&c), Some(&format!("csrf={t}&title=No+why&why={why}&parent="))).await;
+        assert_eq!(r.status, StatusCode::OK, "the form comes back");
+        assert!(r.body.contains("Say why it matters"), "{why:?}");
+        assert!(r.body.contains("No why"), "what was typed stays");
+    }
+    let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM nodes").fetch_one(&app.db).await.unwrap();
+    assert_eq!(after, before);
+    assert!(
+        send(&app, "GET", "/goals/new", Some(&c), None)
+            .await
+            .body
+            .contains(r#"name="why" class="input" maxlength="2000" required"#)
+    );
+
+    let g = new_goal(&app, &c, "Launch", None).await;
+    let t = token(&app, &c, &format!("/goals/{g}")).await;
+    let r = send(
+        &app,
+        "POST",
+        &format!("/goals/{g}/steps"),
+        Some(&c),
+        Some(&format!("csrf={t}&title=Sub&kind=goal&coverage=low")),
+    )
+    .await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=why#add").as_str()));
+    let r = send(
+        &app,
+        "POST",
+        &format!("/goals/{g}/steps"),
+        Some(&c),
+        Some(&format!("csrf={t}&title=Task&kind=task&estimate=1")),
+    )
+    .await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}#path").as_str()), "tasks don't need one here");
+    let r = send(
+        &app,
+        "POST",
+        &format!("/goals/{g}/steps"),
+        Some(&c),
+        Some(&format!("csrf={t}&title=Sub&kind=goal&coverage=low&why=It+matters")),
+    )
+    .await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}#path").as_str()));
+    let sub = newest_node(&app).await;
+    let why: String =
+        sqlx::query_scalar("SELECT why FROM nodes WHERE id = ?").bind(sub).fetch_one(&app.db).await.unwrap();
+    assert_eq!(why, "It matters");
+    let r =
+        send(&app, "POST", &format!("/goals/{g}/statement"), Some(&c), Some(&format!("csrf={t}&title=Launch&why=")))
+            .await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=why#edit").as_str()));
+    let page = send(&app, "GET", &format!("/goals/{g}?error=why"), Some(&c), None).await.body;
+    assert!(page.contains("Say why it matters"));
 }

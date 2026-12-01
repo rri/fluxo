@@ -18,7 +18,7 @@ async fn goal(app: &App, c: &str, title: &str, parent: Option<i64>) -> i64 {
         "POST",
         "/goals",
         Some(c),
-        Some(&format!("csrf={t}&title={}&why=&parent={p}&space={space}", enc(title))),
+        Some(&format!("csrf={t}&title={}&why=Because&parent={p}&space={space}", enc(title))),
     )
     .await;
     r.location.unwrap().trim_start_matches("/goals/").parse().unwrap()
@@ -103,9 +103,16 @@ async fn d1_t18_deleting_an_account_leaves_teams_and_deletes_the_personal_space(
     // A team only ada is in, and a Personal goal.
     let solo = team_with(&app, "Ada solo", None, &[ada_id]).await;
     let t = token(&app, &ada, "/goals/new").await;
-    send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=Solo+work&why=&parent=&space={solo}")))
+    send(
+        &app,
+        "POST",
+        "/goals",
+        Some(&ada),
+        Some(&format!("csrf={t}&title=Solo+work&why=Because&parent=&space={solo}")),
+    )
+    .await;
+    send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=Diary&why=Because&parent=&space=personal")))
         .await;
-    send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=Diary&why=&parent=&space=personal"))).await;
     let before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM nodes").fetch_one(&app.db).await.unwrap();
     assert_eq!(before, 7);
 
@@ -202,7 +209,7 @@ async fn t17_administrators_see_nothing_of_teams() {
         "POST",
         "/goals",
         Some(&ada),
-        Some(&format!("csrf={t}&title=Secret+plan&why=&parent=&space={team}")),
+        Some(&format!("csrf={t}&title=Secret+plan&why=Because&parent=&space={team}")),
     )
     .await;
     let p: i64 = r.location.unwrap().trim_start_matches("/goals/").parse().unwrap();

@@ -46,6 +46,7 @@ teams.
 | T24 | **Teams** joins the top bar (and the floating phone buttons). `/teams` lists your teams as trees, and `/teams/<id>` is the team page. The shortcut is `g t`. |
 | T25 | The Goals page stays **one list**, with a pill on each card naming its space: "Personal", the team's name, or "Shared from <team>". |
 | T26 | Team names are unique **among siblings** (and among one person's root teams), and are shown with their path where needed ("Acme › Platform › Infra"). |
+| T28 | (2026-12-01) A team's policy can be **inherited**, whole or row by row, from the team above. |
 | T27 | Goals move **only from Personal into a team**; team work never leaves its team (it can be shared). The owner of a top-level goal moves it, with everything homed beneath it. |
 
 ## 3. Proposed details (for review; each marked P)
@@ -102,6 +103,14 @@ Added while building:
   name gets " (2)", " (3)"… rather than blocking the end.
 - **P17 Returning to an invitation link.** Opened while signed out, the link leads to sign-in and
   back to the link afterwards (a 15-minute cookie holding only the token).
+- **P19 Inheriting starts on.** A team made beneath another inherits its whole policy; a team
+  with no parent has nothing to inherit. Existing teams keep their own policies.
+- **P20 Inheriting is a default, not a limit.** Members beneath can set a row of their own. Rules
+  that must hold everywhere beneath are limits (ceilings), which can't be loosened.
+- **P21 Losing a parent keeps the policy.** A team that leaves its parent, or whose parent ends at
+  the top, keeps the values it was inheriting, as its own, so nothing changes by surprise.
+- **P22 Limits aren't inherited.** They already bind everything beneath, so inheriting them would
+  change nothing.
 - **P18 What a shared reader sees of the other team.** No names at all: the owner is "someone in
   the team that shared it", history and Updates say "Someone", and export leaves them out.
 

@@ -470,15 +470,18 @@ textarea.input { height: auto; min-height: 72px; padding: 10px 12px; resize: ver
 .goal-card .eyebrow { font: 600 10px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
 .goal-card h2 { font-size: 20px; margin-top: 4px; }
 .page-head .eyebrow { font: 600 10px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
-.goal-card .space-pill { float: right; margin-left: 8px; }
+/* Every card takes the same lines: label and space, a one-line title, two lines of why, one of
+   facts. Longer text is cut with an ellipsis (the full title is in the tooltip and on the page). */
+.goal-card .card-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.goal-card .card-top .eyebrow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-card .space-pill { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-card h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-card .why { line-height: 1.5; height: 3em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.goal-card .facts > span { flex: none; }
+.goal-card .facts > .crit { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .goal-card .why { color: var(--text-2); font-size: 14px; margin-top: 4px; max-width: 62ch; }
-.goal-card .facts { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; font-size: 13px; color: var(--text-2); }
+.goal-card .facts { display: flex; gap: 18px; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; margin-top: 12px; font-size: 13px; color: var(--text-2); }
 .goal-card .facts b { font: 600 13px var(--mono); color: var(--text); }
-.descend { list-style: none; margin: 0; padding: 0 22px 14px 22px; }
-.descend li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0 6px 18px; position: relative; font-size: 14px; }
-.descend li::before { content: ""; position: absolute; left: 4px; top: 0; bottom: 50%; width: 8px; border-left: 1.5px solid var(--border-strong); border-bottom: 1.5px solid var(--border-strong); border-bottom-left-radius: 4px; }
-.descend li + li::before { top: -50%; }
-.descend .meta { margin-left: auto; font: 12px var(--mono); color: var(--text-3); white-space: nowrap; }
 .goal-stack > * + * { margin-top: 14px; }
 
 /* graph: the goal (anchor), goals and tasks beneath it, upward arrowheads */
@@ -514,6 +517,8 @@ table.data .num { text-align: right; }
 table.data.policy th[scope="row"] { color: var(--text); font-weight: 450; white-space: normal; }
 table.data.policy td { text-align: center; }
 table.data.policy input { width: 18px; height: 18px; }
+table.data.policy tr.inherited th { color: var(--text-2); }
+table.data.policy input:disabled { opacity: .55; }
 .issued { border: 1.5px dashed var(--accent); border-radius: var(--radius); padding: 16px 18px; background: var(--accent-soft); }
 .issued .code { font: 600 22px var(--mono); letter-spacing: .08em; color: var(--text); }
 .callout { display: block; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--amber-soft); color: var(--text); font-size: 13px; }

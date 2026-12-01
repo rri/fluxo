@@ -93,6 +93,12 @@ pub fn clean(s: &str, multiline: bool) -> String {
         .to_string()
 }
 
+/// A goal's why: required, up to 2,000 characters.
+pub fn check_why(w: &str) -> Option<&'static str> {
+    let n = w.chars().count();
+    (n == 0 || n > 2000).then_some("Say why it matters, in up to 2,000 characters.")
+}
+
 pub fn check_title(t: &str) -> Option<&'static str> {
     let n = t.chars().count();
     (n == 0 || n > 200).then_some("Give it a title of up to 200 characters.")
@@ -103,6 +109,7 @@ pub fn error_text(key: Option<&str>) -> Option<&'static str> {
         "loop" => "That link would make a loop: something would end up waiting on itself.",
         "risk" => "Give the risk a title, a likelihood from 0 to 100%, and an impact range in days (smallest first).",
         "title" => "Give it a title of up to 200 characters.",
+        "why" => "Say why it matters, in up to 2,000 characters.",
         "estimate" => "Give the task an estimate in working days, like 3 or 0.5.",
         "not-member" => "Only members of this goal’s team can be added.",
         "share" => "That goal can’t be shared with that team.",

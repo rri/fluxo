@@ -928,3 +928,95 @@ async fn v5_tm11_the_return_waits_for_the_second_factor() {
             .unwrap();
     assert_eq!(res.headers()[header::LOCATION], link.as_str());
 }
+
+/// Policies can be inherited, row by row or whole (HI5).
+#[tokio::test]
+async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
+    let (app, [ada, _, lin, _], [ada_id, _, lin_id, _]) = four().await;
+    let r = post(&app, &ada, "/teams", "name=Acme&parent=").await;
+    let acme: i64 = r.location.unwrap().trim_start_matches("/teams/").split('?').next().unwrap().parse().unwrap();
+    // A team made beneath another inherits its whole policy.
+    let r = post(&app, &ada, "/teams", &format!("name=Red&parent={acme}")).await;
+    let red: i64 = r.location.unwrap().trim_start_matches("/teams/").split('?').next().unwrap().parse().unwrap();
+    let inherit = |t: i64| {
+        let db = app.db.clone();
+        async move {
+            sqlx::query_as::<_, (i64, i64)>("SELECT inherit_rows, inherit_accept FROM teams WHERE id = ?")
+                .bind(t)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(inherit(red).await, (63, 1));
+    assert_eq!(inherit(acme).await, (0, 0), "nothing above Acme to inherit from");
+    let page = body(&app, &ada, &format!("/teams/{red}")).await;
+    assert!(
+        page.contains("<b>Use Acme’s policy</b>")
+            && page.contains(r#"name="inherit_all" value="1" data-inherit-all checked"#)
+    );
+    assert!(
+        !body(&app, &ada, &format!("/teams/{acme}")).await.contains("inherit_all"),
+        "no option without a team above"
+    );
+
+    // Blue (lin's) sits beside Red and shares freely; Red accepts at once through Acme's policy.
+    let blue = team_with(&app, "Blue", Some(acme), &[lin_id, ada_id]).await;
+    let full = "in_parent=1&in_children=1&in_siblings=1&in_ancestors=1&in_descendants=1&in_rest=1\
+&out_parent=1&out_children=1&out_siblings=1&out_ancestors=1&out_descendants=1&out_rest=1\
+&name_parent=1&name_children=1&name_siblings=1&name_ancestors=1&name_descendants=1&name_rest=1";
+    post(&app, &ada, &format!("/teams/{acme}/policy"), full).await;
+    let g = goal_in(&app, &lin, "Blue plan", &blue.to_string(), None).await;
+    let r = post(&app, &lin, &format!("/nodes/{g}/share"), &format!("to={red}")).await;
+    assert!(r.location.unwrap().contains("done=shared"), "Red inherits 'don't ask' from Acme");
+
+    // Acme stops taking shares from siblings: Red inherits that, its share ends, and Red hears why.
+    let no_siblings = full.replace("in_siblings=1&", "");
+    post(&app, &ada, &format!("/teams/{acme}/policy"), &no_siblings).await;
+    let shares: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shares").fetch_one(&app.db).await.unwrap();
+    assert_eq!(shares, 0);
+    assert!(body(&app, &ada, "/").await.contains("Acme changed the policy that"));
+    let page = body(&app, &ada, &format!("/teams/{red}")).await;
+    assert!(
+        !page
+            .contains(r#"name="in_siblings" data-row="siblings" aria-label="Its siblings: may share with us" checked"#),
+        "shows what applies"
+    );
+
+    // Red takes the siblings row back as its own (and keeps the rest inherited).
+    let rows: String =
+        ["parent", "children", "ancestors", "descendants", "rest"].iter().map(|k| format!("inherit_{k}=1&")).collect();
+    post(
+        &app,
+        &ada,
+        &format!("/teams/{red}/policy"),
+        &format!("{rows}inherit_accept=1&in_siblings=1&out_siblings=1&name_siblings=1"),
+    )
+    .await;
+    assert_eq!(inherit(red).await, (63 - 4, 1));
+    let r = post(&app, &lin, &format!("/nodes/{g}/share"), &format!("to={red}")).await;
+    assert!(r.location.unwrap().contains("done=shared"), "its own row lets Blue in again");
+
+    // A team with no parent ignores inheriting.
+    post(&app, &ada, &format!("/teams/{acme}/policy"), &format!("inherit_all=1&{full}")).await;
+    assert_eq!(inherit(acme).await, (0, 0));
+
+    // Leaving its parent, a team keeps the policy it had: inherited rows are fixed where they were.
+    post(&app, &ada, &format!("/teams/{red}/policy"), "inherit_all=1").await;
+    let (share_in_before,): (i64,) =
+        sqlx::query_as("SELECT share_in FROM teams WHERE id = ?").bind(acme).fetch_one(&app.db).await.unwrap();
+    let solo = team_with(&app, "Solo", Some(acme), &[ada_id]).await;
+    sqlx::query("UPDATE teams SET inherit_rows = 63, inherit_accept = 1, share_in = 0 WHERE id = ?")
+        .bind(solo)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    let r = post(&app, &ada, &format!("/teams/{solo}"), "action=propose&target=none").await;
+    assert!(r.location.unwrap().contains("done=moved"));
+    let (rows, share_in): (i64, i64) = sqlx::query_as("SELECT inherit_rows, share_in FROM teams WHERE id = ?")
+        .bind(solo)
+        .fetch_one(&app.db)
+        .await
+        .unwrap();
+    assert_eq!((rows, share_in), (0, share_in_before), "Acme's rows, kept as its own");
+}

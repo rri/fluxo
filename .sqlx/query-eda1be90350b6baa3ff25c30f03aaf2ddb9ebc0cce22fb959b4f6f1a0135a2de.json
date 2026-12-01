@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "WITH RECURSIVE\n             up(id) AS (SELECT value FROM json_each(?)\n                        UNION SELECT t.parent_id FROM teams t JOIN up ON t.id = up.id WHERE t.parent_id IS NOT NULL),\n             down(id) AS (SELECT t.id FROM teams t WHERE t.id IN (SELECT id FROM up) AND t.parent_id IS NULL\n                          UNION SELECT t.id FROM teams t JOIN down ON t.parent_id = down.id)\n           SELECT id AS \"id!\", name, parent_id, share_in, share_in_accept, share_out, name_visible,\n                  ceil_share_in, ceil_share_out, ceil_names\n           FROM teams WHERE id IN (SELECT id FROM down)",
+  "query": "WITH RECURSIVE\n             up(id) AS (SELECT value FROM json_each(?)\n                        UNION SELECT t.parent_id FROM teams t JOIN up ON t.id = up.id WHERE t.parent_id IS NOT NULL),\n             down(id) AS (SELECT t.id FROM teams t WHERE t.id IN (SELECT id FROM up) AND t.parent_id IS NULL\n                          UNION SELECT t.id FROM teams t JOIN down ON t.parent_id = down.id)\n           SELECT id AS \"id!\", name, parent_id, share_in, share_in_accept, share_out, name_visible,\n                  ceil_share_in, ceil_share_out, ceil_names, inherit_rows, inherit_accept\n           FROM teams WHERE id IN (SELECT id FROM down)",
   "describe": {
     "columns": [
       {
@@ -52,6 +52,16 @@
         "name": "ceil_names",
         "ordinal": 9,
         "type_info": "Integer"
+      },
+      {
+        "name": "inherit_rows",
+        "ordinal": 10,
+        "type_info": "Integer"
+      },
+      {
+        "name": "inherit_accept",
+        "ordinal": 11,
+        "type_info": "Integer"
       }
     ],
     "parameters": {
@@ -67,8 +77,10 @@
       false,
       false,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "281c46453e78228018ab5395015809d86ae3a451cab2a5f188de4523a3c95b3c"
+  "hash": "eda1be90350b6baa3ff25c30f03aaf2ddb9ebc0cce22fb959b4f6f1a0135a2de"
 }

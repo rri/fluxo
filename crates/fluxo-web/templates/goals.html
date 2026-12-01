@@ -20,18 +20,11 @@
     {% for g in goals %}
     <div class="card">
       <a class="goal-card" href="{{ g.href }}">
-        <span class="eyebrow">Goal{% if !g.role.is_empty() %} · {{ g.role }}{% endif %}{% if g.private %} · private{% endif %}{% if g.achieved %} · achieved{% endif %}</span>
-        <span class="pill space-pill">{{ g.space }}</span>
-        <h2>{{ g.title }}</h2>
-        {% if !g.why.is_empty() %}<p class="why">{{ g.why }}</p>{% endif %}
-        <div class="facts">{% if !g.forecast.is_empty() %}<span><b>{{ g.forecast }}</b></span>{% endif %}<span>Coverage <b>{{ g.coverage }}</b></span><span>Steps <b>{{ g.done }}/{{ g.steps }} done</b></span>{% if !g.critical_now.is_empty() %}<span>Critical now <b>{{ g.critical_now }}</b></span>{% endif %}</div>
+        <span class="card-top"><span class="eyebrow">Goal{% if !g.role.is_empty() %} · {{ g.role }}{% endif %}{% if g.private %} · private{% endif %}{% if g.achieved %} · achieved{% endif %}</span><span class="pill space-pill">{{ g.space }}</span></span>
+        <h2 title="{{ g.title }}">{{ g.title }}</h2>
+        <p class="why">{{ g.why }}</p>
+        <div class="facts">{% if !g.forecast.is_empty() %}<span><b>{{ g.forecast }}</b></span>{% endif %}<span>Coverage <b>{{ g.coverage }}</b></span>{% if !g.critical_now.is_empty() %}<span class="crit">Critical now <b>{{ g.critical_now }}</b></span>{% endif %}</div>
       </a>
-      {% if !g.goals_beneath.is_empty() || g.tasks > 0 %}
-      <ul class="descend">
-        {% for s in g.goals_beneath %}<li><a href="{{ s.0 }}">{{ s.1 }}</a><span class="meta">{{ s.2 }}</span></li>{% endfor %}
-        {% if g.tasks > 0 %}<li><span class="muted">{{ g.tasks }} task{% if g.tasks != 1 %}s{% endif %}</span></li>{% endif %}
-      </ul>
-      {% endif %}
     </div>
     {% endfor %}
   </div>

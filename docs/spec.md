@@ -209,10 +209,11 @@ unattached tasks; pending invitations and transfers; unread updates.
 ## 7. Signed in: Goals (`/goals`)
 
 - **GO1** "+ New goal" button. Goals that feed no other goal in fluxo the person can see, theirs first, then ones they
-  have a role on, then the rest; each card shows its space ("Personal", the team's name, or
-  "Shared from <team>"), role, private, achieved, why, forecast
-  (P50 · P85, or "nebulous"), coverage, steps done, and the step most critical now. Beneath each
-  card: the goals that feed it (with their step counts) and how many tasks feed it directly.
+  have a role on, then the rest. Every card takes the same four lines: its label (role, private,
+  achieved) with its space ("Personal", the team's name, or "Shared from <team>"); the title on
+  one line; why it matters on two; and one line of facts (forecast P50 · P85 or "nebulous",
+  coverage, the step most critical now). Longer text ends with "…" (the full title is the
+  tooltip). Cards don't count the goals or tasks beneath.
 - **GO2** No goals: "No goals yet." with a "+ New goal" button.
 - **GO3** Tasks attached to no goal that the person can contribute to are listed under "Tasks not
   attached to any goal", with the note that they can't show up on a critical path.
@@ -222,6 +223,10 @@ unattached tasks; pending invitations and transfers; unread updates.
   isn't shared with one of their teams.
 - **GO6** A new goal's parent must be a goal the person can contribute to; any other or
   malformed parent is refused (404 or 403) and nothing is created.
+- **GO8** Every goal says why it matters (1–2,000 characters, after G13 cleaning): a new goal, a
+  goal added as a step (the field shows when "Goal" is chosen, and is required then), and the
+  statement when edited. Without one, the form comes back with "Say why it matters…" and
+  nothing is saved. Goals from before keep an empty why until next edited.
 - **GO7** A new goal with a parent lives in its parent's space. One with no parent goes where the
   person chooses, "Personal" (the default) or one of their teams; a team they're not in is
   refused (403). `/goals/new?team=<id>` preselects that team.
@@ -431,6 +436,14 @@ unattached tasks; pending invitations and transfers; unread updates.
   shares out go only to, and names are seen only from inside its subtree. Policies beneath can't
   loosen them. Teams beneath hear when limits above them change, and the policy section names the
   teams above whose limits apply.
+- **HI5** A team with a team above can inherit its policy whole ("Use <parent>’s policy") or row by
+  row ("Inherited" on each row, and on "Accept each share"). An inherited row takes the effective
+  value of the same row above, all the way up, and follows any change there; the page shows the
+  values that apply. A team made beneath another starts with everything inherited; a team with
+  no parent has nothing to inherit. Limits are never inherited (those above apply anyway).
+  Inheriting is a default, not a limit: members beneath can set a row of their own. Teams
+  beneath hear when a change above alters what they inherit. A team that loses its parent
+  (leaving it, or the parent ending) keeps the values it had, as its own.
 - **HI4** Any change to the hierarchy or a policy ends, at once, every share it no longer allows,
   and both teams hear why.
 

@@ -51,7 +51,7 @@ and Firefox. Keep this table in step with the spec: a rule with no test here is 
 | FO3a | collaboration::watchers_hear_about_outlook_changes_only · focus::daily_check_reports_dates_slipping |
 | FO4 | focus::* · spec::go2_fo3_fo4_empty_states · browser "Focus ranks next steps and can start one" |
 | FO5 | spec::fo5_gp1_gp4_t1_titles_of_private_goals_never_leak |
-| GO1 | spec::go1_your_goals_come_first · goals::break_a_goal_down_into_a_path · forecasts::goal_page_shows_dates_and_the_critical_path · goals::access_follows_ownership_roles_and_privacy (space pill) · teams::t3_t4_… ("Shared from") |
+| GO1 | spec::go1_your_goals_come_first · goals::break_a_goal_down_into_a_path (four lines, no counts) · goals::break_a_goal_down_into_a_path · forecasts::goal_page_shows_dates_and_the_critical_path · goals::access_follows_ownership_roles_and_privacy (space pill) · teams::t3_t4_… ("Shared from") |
 | GO2 | spec::go2_fo3_fo4_empty_states · goals::break_a_goal_down_into_a_path |
 | GO3 | goals::links_refuse_loops_and_keep_tasks_attached |
 | GO4 | goals::archive_restore_and_purge · access::archived_items_are_for_owners_only |
@@ -120,3 +120,5 @@ and Firefox. Keep this table in step with the spec: a rule with no test here is 
 | IS3 | teams::t2_links_and_needs_never_cross_spaces |
 | IS4 | teams::t23_ids_are_random_and_updates_read_by_time · util id_tests |
 | IS5 | teams::t19_upgrade_moves_everything_into_personal_spaces |
+| GO8 | goals::go8_goals_need_a_why · browser "break a goal down and track a task" (the browser asks for it) |
+| HI5 | teams::hi5_policies_can_be_inherited_whole_or_row_by_row · core teams::inherited_rows_follow_the_team_above_all_the_way_up · core teams::inheriting_never_loosens_a_limit_above |

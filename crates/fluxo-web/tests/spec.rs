@@ -25,7 +25,7 @@ async fn goal(app: &App, c: &str, title: &str, parent: Option<i64>) -> i64 {
         "POST",
         "/goals",
         Some(c),
-        Some(&format!("csrf={t}&title={}&why=&parent={p}&space={space}", enc(title))),
+        Some(&format!("csrf={t}&title={}&why=Because&parent={p}&space={space}", enc(title))),
     )
     .await;
     r.location.unwrap().trim_start_matches("/goals/").parse().unwrap()
@@ -610,7 +610,7 @@ async fn g13_control_and_bidi_characters_are_removed_from_text() {
         "POST",
         "/goals",
         Some(&ada),
-        Some(&format!("csrf={t}&title={}&why=&parent=", enc("\u{202E}\u{0}"))),
+        Some(&format!("csrf={t}&title={}&why=Because&parent=", enc("\u{202E}\u{0}"))),
     )
     .await;
     assert_eq!(r.status, StatusCode::OK);
@@ -642,7 +642,7 @@ async fn go6_a_malformed_parent_creates_nothing() {
             "POST",
             "/goals",
             Some(&ada),
-            Some(&format!("csrf={t}&title=x&why=&parent={parent}&space={space}")),
+            Some(&format!("csrf={t}&title=x&why=Because&parent={parent}&space={space}")),
         )
         .await;
         assert!(matches!(r.status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN), "parent {parent}: {}", r.status);

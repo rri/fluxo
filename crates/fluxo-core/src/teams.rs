@@ -8,6 +8,11 @@
 //! the set of relations (seen from the team) that are allowed (P1). Ceilings on a team limit its
 //! whole subtree, itself included, to partners inside that subtree (P2). Teams in different trees
 //! are never related, so nothing ever crosses between trees.
+//!
+//! Any row of a policy (one relation, across all three rules), and the "accept each share"
+//! setting, can be **inherited**: it then takes the effective value of the same row on the team
+//! above, all the way up. A team with no parent uses its own values. Inheriting is a default, not
+//! a limit: a team beneath can set its own row again. Limits are ceilings, which can't be loosened.
 
 use std::collections::{HashMap, HashSet};
 
@@ -91,6 +96,10 @@ pub struct Policy {
     pub ceil_share_in: bool,
     pub ceil_share_out: bool,
     pub ceil_names: bool,
+    /// Rows (relation bits) taken from the team above.
+    pub inherit_rows: i64,
+    /// "Accept each share" taken from the team above.
+    pub inherit_accept: bool,
 }
 
 impl Default for Policy {
@@ -104,6 +113,8 @@ impl Default for Policy {
             ceil_share_in: false,
             ceil_share_out: false,
             ceil_names: false,
+            inherit_rows: 0,
+            inherit_accept: false,
         }
     }
 }
@@ -125,6 +136,19 @@ impl Policy {
     }
 }
 
+/// `own` with the rows it inherits taken from `up` (the parent's effective policy). Limits are
+/// never inherited: the parent's apply anyway, through [`Forest::allows`].
+pub fn inherit(own: &Policy, up: &Policy) -> Policy {
+    let take = |mine: i64, theirs: i64| (mine & !own.inherit_rows) | (theirs & own.inherit_rows);
+    Policy {
+        share_in: take(own.share_in, up.share_in),
+        share_out: take(own.share_out, up.share_out),
+        name_visible: take(own.name_visible, up.name_visible),
+        share_in_accept: if own.inherit_accept { up.share_in_accept } else { own.share_in_accept },
+        ..own.clone()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Team {
     pub id: Id,
@@ -139,6 +163,8 @@ pub struct Team {
 pub struct Forest {
     pub teams: HashMap<Id, Team>,
     children: HashMap<Id, Vec<Id>>,
+    /// Each team's policy with inherited rows filled in from above.
+    effective: HashMap<Id, Policy>,
 }
 
 impl Forest {
@@ -153,7 +179,33 @@ impl Forest {
         for v in children.values_mut() {
             v.sort_by(|a, b| teams[a].name.to_lowercase().cmp(&teams[b].name.to_lowercase()).then(a.cmp(b)));
         }
-        Forest { teams, children }
+        let mut f = Forest { teams, children, effective: HashMap::new() };
+        // Top down: a team's inherited rows come from its parent's effective policy.
+        let mut order: Vec<Id> = f.roots();
+        let mut i = 0;
+        while i < order.len() {
+            let kids = f.children(order[i]).to_vec();
+            order.extend(kids);
+            i += 1;
+        }
+        for id in order {
+            let own = f.teams[&id].policy.clone();
+            let p = match f.parent(id).and_then(|p| f.effective.get(&p)) {
+                Some(up) => inherit(&own, up),
+                None => own,
+            };
+            f.effective.insert(id, p);
+        }
+        // Teams in a loop (which moves refuse to make) have no root: they keep their own values.
+        for (id, t) in &f.teams {
+            f.effective.entry(*id).or_insert_with(|| t.policy.clone());
+        }
+        f
+    }
+
+    /// The policy that applies to `id`: its own rows, and its parent's where it inherits.
+    pub fn effective(&self, id: Id) -> Option<&Policy> {
+        self.effective.get(&id)
     }
 
     pub fn parent(&self, id: Id) -> Option<Id> {
@@ -231,7 +283,7 @@ impl Forest {
     /// ceiling on `team` or above it keeps `other` out?
     pub fn allows(&self, team: Id, other: Id, rule: Rule) -> bool {
         let Some(rel) = self.relation(team, other) else { return false };
-        if self.teams[&team].policy.bits(rule) & rel.bit() == 0 {
+        if self.effective[&team].bits(rule) & rel.bit() == 0 {
             return false;
         }
         self.chain(team)
@@ -389,6 +441,43 @@ mod tests {
         assert!(!ids.contains(&8), "other trees never show");
         let mine = HashSet::from([4]);
         assert!(f.visible_outline(&mine).iter().any(|(t, _)| *t == 2), "Infra sees its parent");
+    }
+
+    #[test]
+    fn inherited_rows_follow_the_team_above_all_the_way_up() {
+        let mut f = forest();
+        // Acme: siblings may not share with us, and every share needs accepting.
+        let acme = &mut f.teams.get_mut(&1).unwrap().policy;
+        acme.share_in = WHOLE_TREE & !Relation::Sibling.bit();
+        acme.share_in_accept = true;
+        // Platform inherits everything; Infra inherits the siblings row only, and accepts on its own.
+        let p = &mut f.teams.get_mut(&2).unwrap().policy;
+        (p.inherit_rows, p.inherit_accept, p.share_in, p.share_in_accept) = (WHOLE_TREE, true, 0, false);
+        let i = &mut f.teams.get_mut(&4).unwrap().policy;
+        (i.inherit_rows, i.share_in, i.share_in_accept) = (Relation::Sibling.bit(), WHOLE_TREE, false);
+        let f = Forest::new(f.teams.into_values());
+        assert!(!f.may_share(3, 2), "Platform inherits Acme's 'no shares from siblings'");
+        assert!(f.may_share(1, 2), "and the rest of Acme's rows, not its own stored zeros");
+        assert!(f.effective(2).unwrap().share_in_accept);
+        assert!(!f.may_share(5, 4), "Infra inherits the siblings row through Platform");
+        assert!(f.may_share(2, 4), "its own rows stay its own");
+        assert!(!f.effective(4).unwrap().share_in_accept);
+        // A team with no parent has nothing to inherit: its own values apply.
+        let mut g = forest();
+        let o = &mut g.teams.get_mut(&8).unwrap().policy;
+        (o.inherit_rows, o.name_visible) = (WHOLE_TREE, 0);
+        let g = Forest::new(g.teams.into_values());
+        assert_eq!(g.effective(8).unwrap().name_visible, 0);
+    }
+
+    #[test]
+    fn inheriting_never_loosens_a_limit_above() {
+        let mut f = forest();
+        f.teams.get_mut(&2).unwrap().policy.ceil_share_out = true;
+        let sre = &mut f.teams.get_mut(&7).unwrap().policy;
+        (sre.inherit_rows, sre.share_out) = (0, WHOLE_TREE);
+        let f = Forest::new(f.teams.into_values());
+        assert!(!f.may_share(7, 6), "Platform's limit holds whatever SRE's rows say");
     }
 
     #[test]

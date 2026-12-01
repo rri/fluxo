@@ -29,10 +29,6 @@ pub struct GoalCard {
     pub private: bool,
     pub achieved: bool,
     pub coverage: String,
-    pub steps: usize,
-    pub done: usize,
-    pub goals_beneath: Vec<(String, String, String)>, // href, title, meta
-    pub tasks: usize,
     /// "P50 Feb 12 · P85 Mar 3", "nebulous", or empty.
     pub forecast: String,
     pub critical_now: String,
@@ -71,14 +67,6 @@ fn card(
 ) -> GoalCard {
     let kids: Vec<&Node> =
         world.children_of(g.id).into_iter().filter(|k| world.access(user, k.id).can_read()).collect();
-    let goals_beneath = kids
-        .iter()
-        .filter(|k| k.is_goal())
-        .map(|k| {
-            let n = world.children_of(k.id).len();
-            (k.href(), k.title.clone(), format!("{n} step{}", if n == 1 { "" } else { "s" }))
-        })
-        .collect();
     GoalCard {
         href: g.href(),
         space: labels.get(&g.space).cloned().unwrap_or_default(),
@@ -88,10 +76,6 @@ fn card(
         private: world.is_private(g.id),
         achieved: g.achieved_at.is_some(),
         coverage: g.coverage.clone().unwrap_or_default(),
-        steps: kids.len(),
-        done: kids.iter().filter(|k| k.is_done()).count(),
-        goals_beneath,
-        tasks: kids.iter().filter(|k| !k.is_goal()).count(),
         forecast: match (g.achieved_at, g.coverage.as_deref(), f.get(&g.id)) {
             (Some(_), _, _) => String::new(),
             (_, Some("low"), _) => "nebulous".into(),
@@ -353,8 +337,7 @@ pub async fn create(State(app): State<Shared>, jar: CookieJar, Form(f): Form<New
     };
     let (title, why) = (views::clean(&f.title, false), views::clean(&f.why, true));
     let (title, why) = (title.as_str(), why.as_str());
-    let error = views::check_title(title)
-        .or_else(|| (why.chars().count() > 2000).then_some("Keep the why under 2,000 characters."));
+    let error = views::check_title(title).or_else(|| views::check_why(why));
     if let Some(error) = error {
         return page(NewGoalPage {
             focus_count: crate::updates::badge(&app.db, ctx.user_id).await?,
@@ -629,6 +612,8 @@ pub struct StepForm {
     #[serde(default)]
     needs: String,
     #[serde(default)]
+    why: String,
+    #[serde(default)]
     size_min: String,
     #[serde(default)]
     size_max: String,
@@ -667,7 +652,12 @@ pub async fn add_step(
         let Ok(size) = parse_size(&f.size_min, &f.size_max) else {
             return Ok(Redirect::to(&format!("/goals/{id}?error=size#add")).into_response());
         };
-        let new = insert_node(&app, ctx.user_id, goal.space, title, "", Some(id), NewKind::Goal { coverage }).await?;
+        // Every goal says why it matters.
+        let why = views::clean(&f.why, true);
+        if views::check_why(&why).is_some() {
+            return Ok(Redirect::to(&format!("/goals/{id}?error=why#add")).into_response());
+        }
+        let new = insert_node(&app, ctx.user_id, goal.space, title, &why, Some(id), NewKind::Goal { coverage }).await?;
         if let Some((lo, hi)) = size {
             sqlx::query!("UPDATE nodes SET size_min_days = ?, size_max_days = ? WHERE id = ?", lo, hi, new)
                 .execute(&app.db)
@@ -714,8 +704,11 @@ pub async fn statement(
     let goal = &world.nodes[&id];
     let (title, why) = (views::clean(&f.title, false), views::clean(&f.why, true));
     let (title, why) = (title.as_str(), why.as_str());
-    if views::check_title(title).is_some() || why.chars().count() > 2000 {
+    if views::check_title(title).is_some() {
         return Ok(Redirect::to(&format!("/goals/{id}?error=title#edit")).into_response());
+    }
+    if views::check_why(why).is_some() {
+        return Ok(Redirect::to(&format!("/goals/{id}?error=why#edit")).into_response());
     }
     if title != goal.title || why != goal.why {
         let t = now();

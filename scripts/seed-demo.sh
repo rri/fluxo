@@ -15,7 +15,7 @@ T=$(token /goals/new)
 G=$(post /goals "csrf=$T&title=Launch+fluxo.dev+beta&why=Invite+the+first+50+teams+to+plan+real+goals+on+fluxo.dev.&parent=" | id_of)
 
 step() { # title kind estimate-or-coverage clarity needs
-  if [ "$2" = goal ]; then extra="coverage=$3"; else extra="estimate=$3&clarity=$4"; fi
+  if [ "$2" = goal ]; then extra="coverage=$3&why=Needed+for+the+launch"; else extra="estimate=$3&clarity=$4"; fi
   post "/goals/$G/steps" "csrf=$T&title=$1&kind=$2&$extra&needs=$5" >/dev/null
   curl -s -b "$J" "$B/goals/$G" | grep -o 'data-id="[0-9]*"' | tail -1 | grep -o '[0-9]*'
 }

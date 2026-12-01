@@ -118,7 +118,6 @@ struct DeletePage<'a> {
     leaving: Vec<String>,
     ending: Vec<String>,
     personal: i64,
-    is_admin: bool,
     last_admin: bool,
     error: Option<&'static str>,
 }
@@ -151,7 +150,6 @@ async fn delete_page_for(app: &crate::AppState, ctx: &Ctx, error: Option<&'stati
         leaving: leaving.into_iter().map(|t| t.1).collect(),
         ending: ending.into_iter().map(|t| t.1).collect(),
         personal,
-        is_admin: ctx.is_admin,
         last_admin: ctx.is_admin && admin_count(&app.db).await? <= 1,
         error,
     })
