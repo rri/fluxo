@@ -1,6 +1,8 @@
 # fluxo: teams (design)
 
-Status: **being built** on branch `teams` (2026-11-30); the owner reviews the decisions, including P1–P12, once it's done. When it is, the rules
+Status: **built** on branch `teams` (2026-11-30), not merged. The owner reviews the decisions,
+including the proposals P1–P16, before merging. The rules are in `docs/spec.md` §15–18 (TM, SH,
+HI, IS), the threats in `docs/threat-model.md` §8. When it is, the rules
 move into `docs/spec.md` (with tests named after their IDs) and the decisions into
 `docs/implementation-plan.md` §13.
 
@@ -88,6 +90,20 @@ These fill gaps between the decisions. Each needs a yes, or a change.
   milliseconds, so a big space never makes a small one wait more than one run.
 - **P12 Claiming an item without an owner** (T13) is immediate, with no acceptance needed: the
   person chose it.
+
+Added while building:
+
+- **P13 Renaming.** Any member can rename the team, with the same uniqueness as creating one.
+- **P14 A team of one.** When a proposal (T6) needs another member of a team that has no one else,
+  the proposer speaks for it. Otherwise a solo team could never join a tree or leave one.
+- **P15 Private items without an owner.** Any member can claim one (T13 says any member); its
+  title is shown only to those who can already read it ("A private goal" otherwise).
+- **P16 Name clashes when a team ends.** Its children move up beside their new siblings; a clashing
+  name gets " (2)", " (3)"… rather than blocking the end.
+- **P17 Returning to an invitation link.** Opened while signed out, the link leads to sign-in and
+  back to the link afterwards (a 15-minute cookie holding only the token).
+- **P18 What a shared reader sees of the other team.** No names at all: the owner is "someone in
+  the team that shared it", history and Updates say "Someone", and export leaves them out.
 
 ## 4. How it's built
 

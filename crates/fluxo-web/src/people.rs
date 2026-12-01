@@ -1,5 +1,5 @@
 //! People on a goal or task: invitations (accepted by the invitee, 14 days), roles, watching
-//! public goals, leaving, and ownership transfers (accepted by the recipient; the previous owner
+//! goals people can read (in their team, or shared with it), leaving, and ownership transfers (accepted by the recipient; the previous owner
 //! stays on as a Contributor).
 
 use std::collections::{HashMap, HashSet};
@@ -41,7 +41,7 @@ pub struct PeopleView {
     pub heirs: Vec<crate::views::Option_>,
     /// Looking at another team's shared goal: its people stay out of view.
     pub foreign: bool,
-    /// Signed-in reader of a public item with no role: offer "Watch".
+    /// A reader with no role (a team member, or through a share): offer "Watch".
     pub can_watch: bool,
     /// Holds a role directly on this item and isn't its owner: offer "Leave" / "Stop watching".
     pub my_direct_role: String,

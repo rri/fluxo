@@ -17,14 +17,22 @@ to its tests. Where this document and the code disagree, the code is wrong unles
 | **Member** | Signed in, not an Administrator. |
 | **Administrator** | Signed in, with the Administrator role. |
 
-On a goal or task, a signed-in person has one access level: **None** (can't see it),
-**Read** (public item, no role), **Watch**, **Contribute** or **Own**. Roles flow down from
-every parent goal, nearest wins (equally near: Contributor beats Watcher); owning anything above
-an item makes you an owner of it. An item
-is private if it or any goal on its home-parent chain is marked private. Archived items are
-visible only to their owners.
+Every goal and task lives in one **space** (docs/teams.md): a **team**, or one person's
+**Personal space**. Nothing is visible outside its space except through a share (§16).
 
-Content states that change what pages show: no goals; goals without steps; steps without
+On a goal or task, a signed-in person has one access level: **None** (can't see it),
+**Read** (a member of its team with no role, or a member of a team it's shared with), **Watch**,
+**Contribute** or **Own**. In a Personal space, its person owns everything and no one else has any
+access. Roles flow down from every parent goal, nearest wins (equally near: Contributor beats
+Watcher); owning anything above an item makes you an owner of it; roles count only for members of
+the item's team. An item is private if it or any goal on its home-parent chain is marked private;
+private items are visible only to members with a role on them or above them. Through a share,
+people outside the team get at most Read or Watch, never more, whatever else is recorded.
+Archived items are visible only to their owners.
+
+Team states: in no team; a team of one; teams with parents, children and siblings; hidden team
+names; pending invitation links; pending shares; pending hierarchy proposals; items without an
+owner. Content states that change what pages show: no goals; goals without steps; steps without
 forecasts (nebulous or unsized); work shared with others; private work; archived work;
 unattached tasks; pending invitations and transfers; unread updates.
 
@@ -50,24 +58,25 @@ unattached tasks; pending invitations and transfers; unread updates.
   favicon, the logo, the web app manifest and four PNG icons); anything else under `/static/` is
   404.
 - **G8** Every signed-in page has the top bar: wordmark (to Focus), **Focus** (with a count badge
-  when updates are unread or something waits on the person), **Goals** (a link, not a menu), the
-  theme toggle (shown only with JavaScript), and the account menu (username, Settings, Sign
+  when updates are unread or something waits on the person), **Goals** and **Teams** (links, not
+  menus), the theme toggle (shown only with JavaScript), and the account menu (username, Settings, Sign
   out). The page's own nav link is marked `aria-current`. On phone widths (640px and below),
-  Focus and Goals leave the top bar and float at the bottom right instead, as two buttons at
-  least 56px tall, high enough to clear the home indicator and Safari's toolbar; pages leave room
+  Focus, Goals and Teams leave the top bar and float at the bottom right instead, as three buttons
+  at least 56px tall and 80px wide, high enough to clear the home indicator and Safari's toolbar; pages leave room
   below the footer so the buttons never cover their end.
 - **G9** The theme is the account's setting (System, Light, Dark), rendered by the server as
   `data-theme` on `<html>`, so there's no flash. Auth pages use System.
 - **G10** User-written text (titles, whys, notes, usernames, display names, risk titles) is always
   escaped. The only unescaped markup is the server-drawn forecast chart, built from numbers.
 - **G11** Keyboard shortcuts (signed-in pages, not while typing): `g f` Focus, `g g` Goals,
-  `g s` Settings.
+  `g t` Teams, `g s` Settings.
 - **G12** The word "Site Administrator" never appears; the role is "Administrator".
 - **G13** Text people type (titles, whys, task texts, risk titles, display names, notes) loses
   control characters and invisible bidirectional overrides before it's saved; single-line fields
   also lose line breaks. Text made only of such characters counts as empty.
 - **G14** Goal pickers label each goal with at most the two goals above it ("… › Parent ›
-  Goal"), with goals the person can't read as "a private goal".
+  Goal"), with goals the person can't read as "a private goal". Pickers for links and needs offer
+  only items in the same space.
 - **G15** Accessibility: every page has no WCAG 2.1 A/AA violations (axe), in light and dark,
   with and without JavaScript: one `<h1>`, labelled fields, visible focus, sufficient contrast,
   `lang` set, and landmarks.
@@ -107,7 +116,8 @@ unattached tasks; pending invitations and transfers; unread updates.
 
 - **PF1** One person's work can't make pages slow for others: what each person can access is
   worked out in one pass per request, so a page's cost grows with the number of items, not with
-  how deep goals are nested.
+  how deep goals are nested. A page reads only the spaces its viewer can see (IS1), and a
+  forecast covers one space (IS2), so other teams' size and activity don't change its cost.
 - **PF2** Malformed input never causes a server error: bad numbers, unknown choices, oversized
   bodies (over 2 MB: 413), wrong content types (415) and malformed forms (422) are refused, and
   unknown choices fall back to the default.
@@ -138,8 +148,9 @@ unattached tasks; pending invitations and transfers; unread updates.
   attempts…", whether or not the password is right. Wrong authenticator codes, recovery codes,
   Administrator recovery codes and passwords typed to confirm Settings actions count toward the
   same limits.
-- **V5** Without 2FA, the right password signs in and goes to Focus. With 2FA, it goes to
-  `/login/2fa` (Half-signed-in).
+- **V5** Without 2FA, the right password signs in and goes to Focus (or back to a team invitation
+  link opened while signed out, TM11). With 2FA, it goes to `/login/2fa` (Half-signed-in), and the
+  right code finishes the same way.
 - **V6** Every step up (anonymous → half → signed in) issues a new session ID; the old one stops
   working.
 - **V7** `/signup`: when sign-up is open, the sign-up form; otherwise "Sign-up isn't open" and
@@ -198,7 +209,8 @@ unattached tasks; pending invitations and transfers; unread updates.
 ## 7. Signed in: Goals (`/goals`)
 
 - **GO1** "+ New goal" button. Goals that feed no other goal in fluxo the person can see, theirs first, then ones they
-  have a role on, then public ones; each card shows role, private, achieved, why, forecast
+  have a role on, then the rest; each card shows its space ("Personal", the team's name, or
+  "Shared from <team>"), role, private, achieved, why, forecast
   (P50 · P85, or "nebulous"), coverage, steps done, and the step most critical now. Beneath each
   card: the goals that feed it (with their step counts) and how many tasks feed it directly.
 - **GO2** No goals: "No goals yet." with a "+ New goal" button.
@@ -206,15 +218,20 @@ unattached tasks; pending invitations and transfers; unread updates.
   attached to any goal", with the note that they can't show up on a critical path.
 - **GO4** "Archived" (collapsed) lists archived goals that feed no other goal and unattached tasks the person
   owns. Others never see them.
-- **GO5** Private goals of others never appear.
+- **GO5** Private goals of others never appear, nor anything outside the person's spaces that
+  isn't shared with one of their teams.
 - **GO6** A new goal's parent must be a goal the person can contribute to; any other or
   malformed parent is refused (404 or 403) and nothing is created.
+- **GO7** A new goal with a parent lives in its parent's space. One with no parent goes where the
+  person chooses, "Personal" (the default) or one of their teams; a team they're not in is
+  refused (403). `/goals/new?team=<id>` preselects that team.
 
 ## 8. Signed in: a goal (`/goals/<id>`)
 
 - **GP1** Breadcrumbs follow the home chain; goals above that the person can't read show as
   "Private goal" without a link.
-- **GP2** Header: Goal, title, why, owner, coverage, Private, Achieved, step count;
+- **GP2** Header: Goal, title, why, its space, owner (for a goal shared from another team: "someone in
+  the team that shared it"), coverage, Private, Achieved, step count;
   "Edit goal" for owners, "Add a step" for contributors; and when it was set, with "never changed"
   or when its statement last changed.
 - **GP3** Forecast band (when there are steps or a rough size): P50, P85, spread, risk exposure,
@@ -239,9 +256,16 @@ unattached tasks; pending invitations and transfers; unread updates.
 - **GP11** Goal and task pages end with History (collapsed): the item's 30 latest events, each
   with "Why" when a forecast moved.
 - **GP9** People: owner, roles held here, and roles inherited from above (with where they come
-  from, or "a private goal"). Owners can invite (Contributor/Watcher), change roles and remove;
-  signed-in readers of public items can Watch; people with a direct role can Leave / Stop
-  watching.
+  from, or "a private goal"). Owners can invite members of the team without a role here
+  (Contributor/Watcher, chosen from a list), change roles and remove; readers with no role (team
+  members, or members of a team it's shared with) can Watch; people with a direct role can Leave
+  / Stop watching. Personal goals have no People to invite. A reader through a share sees none of
+  the other team's people, only their own Watch.
+- **GP12** Sharing (team goals, members only): the teams it's shared with (pending ones marked,
+  with Withdraw or Stop sharing), and a list of teams it can be shared with (SH1). Private
+  goals can't be shared ("Only your team can see it" when not shared).
+- **GP13** A top-level Personal goal's owner sees "Move into a team" with their teams (or a link to
+  Teams when they have none); see TM9.
 
 ## 9. Signed in: a task (`/tasks/<id>`)
 
@@ -301,26 +325,26 @@ unattached tasks; pending invitations and transfers; unread updates.
 - **S4** Administrators also see: sign-up mode (invitation only, open, closed), invitations
   (create with a note; the link is shown once; revoke), recovery codes (issue for someone else,
   shown once, 24 hours; cancel), People (role, 2FA, last active; make or remove Administrator;
-  the last Administrator can't be removed), Goals and tasks without an owner (titles only;
-  offer to someone), Archived items (retention period; owner, archived and deletion dates).
+  the last Administrator can't be removed), and the retention period for archived items. They see
+  nothing of teams or anyone's goals and tasks: no team names, members, hierarchies, titles or
+  owners, unless they're members themselves (T17).
 - **S5** Export downloads JSON of everything the person can read, nothing more.
 
 ## 13. Accounts leaving and changing hands
 
 - **D1** Delete account needs the username typed and the password. The only Administrator can't
-  delete their account.
-- **D2** Each owned item gets a suggested new owner: the nearest owner above, else the
-  longest-standing Contributor (on it or above), else the Administrators. The person can change
-  each suggestion. Every recipient must accept; declined items go to the Administrators.
-  Deleting an account is the only way an item loses its owner: an ordinary transfer that's
-  declined leaves the item with its owner.
-- **D3** Pending offers made by the person leaving, and pending offers on items they hand over,
-  are replaced by the handover (at most one pending transfer per item).
+  delete their account. The page says which teams they'll leave, which teams end with them (and
+  that those teams' goals are deleted), and how many Personal items are deleted.
+- **D2** Deleting an account leaves every team as TM5 does (items pass to the nearest owner
+  above, or wait to be claimed), ends teams where they're the last member (TM6), and deletes their
+  Personal space. A declined ordinary transfer leaves the item with its owner.
+- **D3** Pending offers made by or to the person leaving are cancelled.
 - **D4** The account can never sign in again; its username stays reserved and in history.
-- **T1** Ownership transfers: an owner offers an item to someone; nothing changes until they
-  accept; the previous owner stays on as a Contributor. Recipients see the item's title, why and
+- **T1** Ownership transfers: an owner offers an item to a member of its team (chosen from a
+  list; anyone else is refused with "Only members of this goal’s team…"); nothing changes until
+  they accept, and they must still be a member; the previous owner stays on as a Contributor. Recipients see the item's title, why and
   the goals it feeds (private ones as "a private goal").
-- **I1** Invitations last 14 days. The review page names who invited, the role and what it allows
+- **I1** Invitations go only to members of the item's team. They last 14 days. The review page names who invited, the role and what it allows
   (and how many items beneath it), with Decline and Accept. Accepting gives the role; declining
   removes the invitation.
   Invitations to archived items can't be accepted while archived.
@@ -331,3 +355,98 @@ unattached tasks; pending invitations and transfers; unread updates.
   after 30 days. Idle sessions and day-old sign-in failures are purged every 15 minutes.
 - **SE2** Session cookies are HttpOnly, SameSite=Lax, Secure over HTTPS, and only their SHA-256 is
   stored.
+
+## 15. Teams (`/teams`, `/teams/<id>`)
+
+- **TM1** `/teams` lists the person's trees (TM10) with member counts for their own teams, and
+  "New team": a name (1–60 characters) and where it sits (no team, or beneath one of their
+  teams). In no team: "You’re not in a team yet." The creator is its first member. Names are
+  unique, ignoring case, among siblings, and among the person's own teams with no parent: a clash
+  says "A team beside it already has that name."
+- **TM2** A team's page is for its members only; for anyone else it's the same 404 as a team that
+  doesn't exist. It shows: name and parent, "+ New goal here", shares waiting to be accepted,
+  Members, Invitation links, Shared goals (with and by this team), Without an owner, Hierarchy,
+  Policy, Name (rename, same uniqueness), and Leave.
+- **TM3** Invitation links: any member makes one (optional note ≤200). It's shown once, with Copy,
+  on the next page only, and only its hash is stored. Each lists who made it, when, and its
+  status (open until a date, used by, declined by, revoked, expired); open ones can be revoked.
+- **TM4** `/teams/join/<token>`, signed in, shows who invited them, the team, the note and what
+  members can do, with Decline and "Join team". The link works once (accepting or declining uses
+  it, even if two answers race), for 14 days, unless revoked; otherwise "This link can’t be used".
+  A member opening it sees "You’re already in …" and doesn't use it up. A link never creates an
+  account. Signed out, it leads to sign-in and, once signed in, back to the link (V5, TM11).
+- **TM5** Any member can remove any other member (with a confirmation) or leave. Their items in
+  the team stay: each passes to the nearest remaining owner above it, otherwise it's left without
+  an owner and listed under "Without an owner", where any member can claim it at once. Their roles
+  in the team, their Watches on goals shared with it, and offers to or from them there end. The
+  team hears of it, and someone removed hears who removed them. The last member can't be removed;
+  two members removing each other at once leave one.
+- **TM6** The last member leaving must type the team's name: the team ends, its goals and tasks
+  are deleted at once, shares to and from it end (the other teams hear), and teams beneath it move
+  to its parent (or become roots), renamed "Name (2)" etc. if a name clashes. If someone joins
+  meanwhile, the team doesn't end and they simply leave.
+- **TM7** Updates (P7) on Focus for members: joined, left, removed, items left without an owner,
+  shares received, accepted, declined or ended, the team moved or renamed, its policy changed,
+  limits above it changed, its parent ended. Never their own actions.
+- **TM8** Focus "Waiting on you" lists shares offered to the person's teams and hierarchy proposals
+  they can approve, each with "Review" leading to the team page.
+- **TM9** Moving a goal into a team: only a top-level goal in the owner's Personal space, only into
+  one of their teams, with everything homed beneath it. Refused while anything in it links to, or
+  waits on, other Personal work ("Remove those links first"). Team work never moves out.
+- **TM10** Tree view (P3): every tree containing one of the person's teams, indented by depth.
+  Teams whose names they can't see are left out entirely; their visible children hang from the
+  nearest visible ancestor. Teams they're not in show as "not a member", without a link.
+- **TM11** The sign-in return (TM4) is kept in its own HttpOnly cookie for 15 minutes, holds only
+  a link token, and is used once after the full sign-in (password, and code with 2FA). Anything
+  that isn't a token is ignored.
+
+## 16. Sharing goals between teams
+
+- **SH1** Any member who can read a team goal can share it with a team whose name they can see in
+  the hierarchy, if the sharing team's policy allows sharing out to it and the receiving team's
+  policy allows sharing in from it, within every ceiling above both (§17). Never with a team in
+  another tree, never a private goal, an archived one, or one already shared with that team.
+  Anything else is refused ("That goal can’t be shared with that team.").
+- **SH2** If the receiving team accepts each share (the default), it waits until one of its members
+  accepts or declines it on the team page; otherwise it's shared at once.
+- **SH3** Members of a receiving team can read the goal and everything beneath it that isn't private
+  in its team, with forecasts, and can Watch it (Updates follow). They can't change anything, hold
+  a role beyond Watch, receive ownership, or share it onward. They see none of the other team's
+  people: owners show as "someone in the team that shared it", history and Updates say "Someone",
+  People lists no one, and export leaves owners and history out.
+- **SH4** Members of either team can stop a share; access and Watches through it end at once.
+
+## 17. Hierarchy and policies
+
+- **HI1** Proposing a new place for a team (beneath one of the proposer's teams, or no parent) is
+  open to its members. It happens once another member of the team, and another member of the new
+  parent, approve (the proposer can't approve their own); in a team with no one else, the
+  proposer speaks for it (P14). Approvers can decline; the proposer can withdraw. One proposal per
+  team at a time. Loops ("beneath itself or a team beneath it") are refused; a name clash at the
+  new place cancels it.
+- **HI2** A policy lists, for each relation (parent, children, siblings, teams further above,
+  teams further below, the rest of the tree), whether those teams may share with us, we may share
+  with them, and can see our name; and whether each incoming share must be accepted. A new team
+  allows everything within its tree and asks for acceptance (T10).
+- **HI3** Limits (ceilings) on a team bind it and every team beneath it: shares in come only from,
+  shares out go only to, and names are seen only from inside its subtree. Policies beneath can't
+  loosen them. Teams beneath hear when limits above them change, and the policy section names the
+  teams above whose limits apply.
+- **HI4** Any change to the hierarchy or a policy ends, at once, every share it no longer allows,
+  and both teams hear why.
+
+## 18. Isolation
+
+- **IS1** Pages and actions read only the viewer's Personal space, their teams' spaces, and the
+  shared parts of teams sharing with them. Other teams' goals never reach the page.
+- **IS2** Forecasts, Focus rechecks, the daily slip check and purging run per space; one
+  simulation runs at a time, and spaces take turns. An edit in one team never makes another
+  team's pages recompute a forecast.
+- **IS3** Links, needs and shares stay inside their spaces, enforced by the database as well.
+- **IS4** IDs in addresses and forms are random (2³² to 2⁵³), for goals, tasks, risks, people,
+  teams, links, shares, proposals, transfers and invitations. Event IDs never appear in pages;
+  Updates are marked read up to a time.
+- **IS5** The one-time upgrade moves every existing goal into its owner's Personal space (items
+  without a living owner or previous owner are deleted), removes links and needs that cross
+  spaces (noting each in History), removes roles and pending offers, and renumbers IDs, rewriting
+  them in history; it runs once.

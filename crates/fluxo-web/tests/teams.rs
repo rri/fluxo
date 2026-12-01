@@ -871,3 +871,60 @@ async fn t3_export_of_a_shared_goal_names_no_one_from_the_other_team() {
     assert!(item["history"].as_array().unwrap().iter().all(|h| h["by"].is_null()));
     assert!(!doc.to_string().contains("ada"));
 }
+
+/// With 2FA, the remembered invitation is opened after the code, not after the password (V5, TM11).
+#[tokio::test]
+async fn v5_tm11_the_return_waits_for_the_second_factor() {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use fluxo_web::auth::totp;
+    use tower::ServiceExt;
+    let (app, secret) = with_ada(true).await;
+    let ada_id: i64 =
+        sqlx::query_scalar("SELECT id FROM users WHERE username = 'ada'").fetch_one(&app.db).await.unwrap();
+    let ada = sign_in(&app, "ada", Some(&secret)).await;
+    let team = team_with(&app, "Red", None, &[ada_id]).await;
+    let link = invite_link(&app, &ada, team).await;
+    let next = format!("fluxo_next={}", link.trim_start_matches("/teams/join/"));
+    let call = |method: &str, path: &str, cookie: String, form: Option<String>| {
+        let mut req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::HOST, "fluxo.test")
+            .header(header::COOKIE, cookie);
+        if form.is_some() {
+            req = req.header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+        }
+        let req = req.body(form.map(Body::from).unwrap_or_else(Body::empty)).unwrap();
+        app.router.clone().oneshot(req)
+    };
+    let r = send(&app, "GET", "/login", None, None).await;
+    let (anon, t) = (r.cookie.unwrap(), csrf(&r.body));
+    let res = call(
+        "POST",
+        "/login",
+        format!("fluxo_session={anon}; {next}"),
+        Some(format!("csrf={t}&username=ada&password=a+long+enough+password")),
+    )
+    .await
+    .unwrap();
+    assert_eq!(res.headers()[header::LOCATION], "/login/2fa", "the code comes first");
+    let half = res
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|v| v.to_str().unwrap())
+        .find_map(|v| v.strip_prefix("fluxo_session="))
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    let t = csrf(&send(&app, "GET", "/login/2fa", Some(&half), None).await.body);
+    let code = totp::code_at(&secret, fluxo_web::now() as u64 + 30);
+    let res =
+        call("POST", "/login/2fa", format!("fluxo_session={half}; {next}"), Some(format!("csrf={t}&code={code}")))
+            .await
+            .unwrap();
+    assert_eq!(res.headers()[header::LOCATION], link.as_str());
+}

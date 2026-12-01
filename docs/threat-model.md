@@ -1,7 +1,7 @@
 # fluxo threat model
 
-Written 2026-11-16 for the launch on fluxo.dev and re-assessed on 2026-11-17 after a penetration
-test (§7). It covers what's worth protecting, who might attack
+Written 2026-11-16 for the launch on fluxo.dev, re-assessed on 2026-11-17 after a penetration
+test (§7), and on 2026-11-30 for teams (§8: multi-tenant isolation). It covers what's worth protecting, who might attack
 it and how, what stops each attack, and what's knowingly left open. Tests for these are in
 `crates/fluxo-web/tests/security.rs` and `spec.rs` (rule IDs refer to `docs/spec.md`).
 
@@ -9,7 +9,9 @@ it and how, what stops each attack, and what's knowingly left open. Tests for th
 
 | Asset | Why it matters |
 |---|---|
-| Private goals and everything homed under them | Plans people chose not to share: titles, whys, steps, risks, people, history. |
+| Each team's space, and each Personal space | Everything in it is for its members (or its person) alone: titles, whys, steps, risks, people, history, forecasts, and how busy it is. |
+| Private goals and everything homed under them | Plans people chose not to share even within their team. |
+| Team membership, hierarchy and names | Who works with whom, and which teams exist, are visible only where policies allow. |
 | Accounts | An account can change or archive everything its owner owns, and see their private work. |
 | Administrator accounts | Can issue recovery codes (take over any account), change sign-up, make Administrators, delete archived work for good. |
 | Integrity of plans and forecasts | People decide what to work on from Focus and forecasts. Quiet edits mislead them. |
@@ -21,8 +23,10 @@ it and how, what stops each attack, and what's knowingly left open. Tests for th
 ## 2. Who might attack
 
 1. **Anyone on the internet**: no account; fluxo.dev is public and its source is open (AGPL).
-2. **A signed-in member**: wants to see private work, take over work they don't own, or slow
-   fluxo down for everyone.
+2. **A signed-in person in another team** (or in none): wants to see, infer or change a team's
+   work, learn its members or names, or slow fluxo down for everyone.
+2a. **A member of a team**: equal to every other member by design (T13); may want more than a
+   share gives another team, or to take a team's work out of it.
 3. **A Contributor or Watcher on someone's goal**: has some legitimate access and wants more.
 4. **Someone holding a stolen password, stolen session cookie, or unlocked laptop.**
 5. **A malicious or compromised Administrator.** Trusted by design; see accepted risks.
@@ -96,7 +100,7 @@ Status: **Mitigated** (it was already in place), **Fixed** (fixed in this review
 | I7 | Export or backups exposing others' private work | Mitigated | Export holds only what the person can read. Backups stay on the server's volume (mode 600, owned by `fluxo`). |
 | I8 | Reading TOTP secrets from a stolen database or backup | Mitigated | Sealed with XChaCha20-Poly1305 under `secret.key`, which isn't in the database or the backups; each is bound to its user. |
 | I9 | Server details in errors | Mitigated | Generic 500 page; details only in the journal. Deploy output in the public CI log prints only the deploy script's own steps. |
-| I10 | Username enumeration | Accepted | Sign-up says a username is taken, and People invitations say "No one has that username". People need these to find each other. Sign-in itself doesn't reveal it. |
+| I10 | Username enumeration | Accepted / **Reduced** | Sign-up (when open) says a username is taken. Nothing else does any more: team invitations are links (T15), and roles and ownership go to team members chosen from a list (T16). Sign-in itself doesn't reveal it. |
 | I11 | Watchers seeing an item's title after it's archived ("X archived") | Accepted | They could already see it; the update tells them where it went. |
 | I12 | Deploy details in the public repository: the server's Tailscale address and its SSH host key | Accepted | The address is reachable only inside the tailnet, and a host key is public by nature. Neither grants access; the deploy key and Tailscale credentials are only in GitHub's encrypted secrets. |
 | I13 | Secrets committed to the repository | Mitigated | Checked across every commit and branch: no private keys, tokens, passwords or `.env` files. `secret.key`, the database and backups live only on the server; `.gitignore` covers build output and test artifacts. |
@@ -111,7 +115,7 @@ Status: **Mitigated** (it was already in place), **Fixed** (fixed in this review
 | D1 | Filling the database with anonymous sessions (each visit to /login makes one) | **Fixed** | Idle sessions and old sign-in failures are purged every 15 minutes (SE1). |
 | D2 | Tying up the server with argon2 (about 20–50 ms each) | **Fixed** / Mitigated | Password checks now run on the blocking pool, not the async threads, so other requests keep flowing. Failures are limited per username and address. |
 | D3 | Huge form bodies | Mitigated | axum's 2 MB limit; titles ≤200, whys ≤2,000, task texts ≤5,000, notes ≤500. |
-| D4 | A member creating tens of thousands of items, so every forecast (10,000 runs over the whole instance) slows down for everyone | Accepted for now | See decision 3. Forecasts run on the blocking pool and are cached by fingerprint; 500 items take about 45 ms. |
+| D4 | A member creating tens of thousands of items, so forecasts slow down for everyone | **Mitigated** / Accepted | Forecasts now run per space (D10), so a large team slows its own pages; others wait for at most one of its runs in the shared queue. Still no cap (decision 3, kept for teams, T22). |
 | D5 | Locking someone out by failing sign-in with their username | Accepted | The price of S1: 15 minutes at a time; an Administrator's recovery code still works. |
 | D6 | Open sign-up used to create many accounts | Accepted | Invitation-only by default; open sign-up is an Administrator's choice and can be closed at any time. |
 | D8 | **One member nesting goals thousands deep, making every person's pages slow**: access checks walked everything above each item, so cost grew with depth squared, on the request threads (2,000 levels: 0.5 s per page for everyone; 20,000: about 50 s) | **Fixed** | Access is worked out once per request in one pass over the tree (linear in items and links), and checked against the item-by-item rules on random graphs (PF1). Other people's pages went from 0.49 s to 0.12 s at 2,000 levels. |
@@ -173,3 +177,33 @@ shared goal, a member with no roles), a private goal with a task and a risk, and
 | Enumeration | Sign-in timing, known vs unknown username | 20 ms vs 20 ms. Random invitation tokens: "This link can't be used". |
 | Denial of service | 2,000 nested goals; then pages for the owner and for others | **Found D8, D9** (fixed). |
 | Races | 20 parallel acceptances of one ownership transfer | Exactly one took effect. |
+
+## 8. Teams: isolation between tenants (2026-11-30)
+
+Teams make fluxo multi-tenant (`docs/teams.md`). Every goal and task lives in one space, a team
+or one person's Personal space, and nothing crosses spaces except through a share, which gives
+Read or Watch only. Tests: `crates/fluxo-web/tests/teams.rs`, the isolation checks in
+`fluxo-core/src/access.rs`, and the rules TM, SH, HI and IS in `docs/spec.md`.
+
+| # | Threat | Status | How |
+|---|---|---|---|
+| X1 | Reading another team's goals by address, export, Updates, offline lists, pickers or labels | Mitigated | Pages load only the viewer's spaces (IS1). A goal in another space is simply absent: the same 404, by the same code path, as one that doesn't exist. Core access returns None outside the space unless a share reaches the item, checked against the item-by-item rules on random graphs with teams and shares. |
+| X2 | A forged role row, ownership or form giving an outsider access | Mitigated | Roles count only for members of the item's space; outside it, the most anything gives is Watch through a share (core rule, tested). Invitations and transfers check team membership; leaving a team removes roles, invitations and offers there. |
+| X3 | Linking work across spaces (forged parent or need), coupling forecasts or leaking titles | Mitigated | Refused by the handlers and, independently, by database triggers on `node_parents`, `dependencies` and `shares`. |
+| X4 | A shared goal leaking its team's people or private steps | Mitigated | Shared readers see nothing private in the owning team, and no names: owner, history actors, People and export are withheld (SH3). |
+| X5 | Sharing onward, or a receiving team changing a shared goal | Mitigated | Clamped to Watch in the core; sharing needs membership of the goal's own team. |
+| X6 | Sequential IDs in addresses revealing how much other teams create | **Fixed** | Random IDs (2³²–2⁵³) for every addressable row; existing ones renumbered by the upgrade, with history rewritten. Event IDs never appear in pages (IS4). |
+| X7 | Page timing revealing other teams' activity (a forecast recomputed because someone else edited) | **Fixed** | Forecasts and their caches are per space (IS2): another team's edits never change your page's work. |
+| X8 | Noisy neighbours: a large or busy team using every core | Mitigated | One simulation runs at a time, waiters served first come, first served, at most one waiting per space, so each space waits for at most one run of each other. |
+| X9 | Shared database write lock: a burst of writes from one team delays another's by milliseconds | Accepted | Inherent in one SQLite database (T20, chosen over a database per team). |
+| X10 | A receiving team's pages costing in proportion to the sharing team's size | Accepted | The sharing space is read whole to work out what's private, then pruned before the page sees it. Only teams that agreed to share are affected. |
+| X11 | Lookup timing telling a missing share or proposal ID from one in another team | Accepted | The difference is one membership query; IDs are random 53-bit numbers, so there's nothing to probe. Risk IDs take the same path either way. |
+| X12 | Team names learned outside a tree, or hidden names inside one | Mitigated | Trees never see each other. Within a tree, names follow policies and ceilings (P3); a hidden team is left out of the outline entirely. Names are unique only beside each other, so creating a team can't probe for others. Accepted: a share shows the receiving team the sharing team's name, and a share made while a name was visible keeps showing it. |
+| X13 | Usernames probed through team invitations | Mitigated | Invitations are bearer links; no username is typed (T15). |
+| X14 | Forwarded or leaked invitation links | Accepted / Mitigated | Whoever holds a link can join, by design. Links work once (claimed atomically), for 14 days, can be revoked, and every member sees each link's status and who used it. Only the SHA-256 is stored; the link is shown once. |
+| X15 | Open redirect through the sign-in return | Mitigated | The return cookie holds only a link token (letters, digits, `-`, `_`), is HttpOnly and short-lived, and the path is rebuilt server-side. |
+| X16 | A hostile member: removing others, claiming items without an owner (including private ones), ending shares, changing the policy | Accepted (by design) | All members are equal (T13, P12, P15). Every such action is a team Update for the others, and removal tells the removed person who did it. |
+| X17 | Attaching a team to a tree, or moving it, to gain visibility | Mitigated | Needs a member of both teams to propose, and another member of each to approve (T6). |
+| X18 | Ending a team (deleting its goals) while someone joins | **Fixed** | Ending re-checks, inside the deleting transaction, that the person leaving is still the only member. |
+| X19 | Administrators reading team content | Mitigated / Accepted | The Administrator views of unowned and archived items are gone; Administrators see no team names, members or goals. Still accepted (E3): a recovery code lets an Administrator take over an account, and with it that person's teams. It's logged and visible to the person. |
+| X20 | The upgrade exposing or losing data | Mitigated | Everything moves into its owner's Personal space (nothing becomes more visible); it runs in one transaction with deferred foreign keys, once. Run it on a copy of production before deploying, to count what it removes. |

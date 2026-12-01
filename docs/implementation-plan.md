@@ -355,3 +355,11 @@ audited with Lighthouse and axe. Choices made in this review, confirmed by the o
 7. **The server's Tailscale address stays in the public workflow** (I12): it's unreachable from
    outside the tailnet. It could move to a GitHub variable if preferred.
 
+## 13. Teams (2026-11-29/30)
+
+Multi-tenant teams with strict isolation: decisions T1–T27 and proposals P1–P18 in
+`docs/teams.md` (the proposals await the owner's review). Built on branch `teams`: sealed spaces
+(team or Personal), scoped loads, per-space forecasts behind a one-slot queue, random IDs with
+existing rows renumbered, hierarchy-aware sharing policies with ceilings, invitation links, and a
+one-time upgrade that moves existing goals into Personal spaces. Rules: `docs/spec.md` §15–18.
+Threats: `docs/threat-model.md` §8.
