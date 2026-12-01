@@ -33,10 +33,12 @@ pub async fn download(State(app): State<Shared>, jar: CookieJar) -> Result<Respo
             .into_iter()
             .map(|r| json!({ "id": r.id, "title": r.title, "likelihood_pct": r.likelihood, "likelihood_history_pct": r.history, "impact_days": [r.min, r.max] }))
             .collect();
+        // Another team's shared goal: its people aren't named (T3).
+        let foreign = !world.owns_space(n.space);
         let history: Vec<Value> = events
             .iter()
             .filter(|e| e.node == *id)
-            .map(|e| json!({ "at": e.at, "by": name(e.actor), "kind": e.kind, "detail": e.detail }))
+            .map(|e| json!({ "at": e.at, "by": if foreign { None } else { name(e.actor) }, "kind": e.kind, "detail": if foreign { Value::Null } else { e.detail.clone() } }))
             .collect();
         items.push(json!({
             "id": n.id,
@@ -45,7 +47,7 @@ pub async fn download(State(app): State<Shared>, jar: CookieJar) -> Result<Respo
             "title": n.title,
             "what": n.what,
             "why": n.why,
-            "owner": name(n.owner_id),
+            "owner": if foreign { None } else { name(n.owner_id) },
             "home_goal": n.home_parent_id.filter(|p| visible.contains(p)),
             "feeds": world.parents.get(id).map(|ps| ps.iter().filter(|p| visible.contains(p)).collect::<Vec<_>>()).unwrap_or_default(),
             "needs": world.needs_of(*id).iter().filter(|d| visible.contains(d)).collect::<Vec<_>>(),

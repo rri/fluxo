@@ -829,3 +829,45 @@ async fn t15_a_signed_out_invitee_comes_back_to_the_link() {
     let res = app.router.clone().oneshot(req).await.unwrap();
     assert_eq!(res.headers()[header::LOCATION], "/");
 }
+
+/// A team ends only if the one leaving is still its only member when it's carried out (T14).
+#[tokio::test]
+async fn t14_someone_joining_at_the_last_moment_stops_the_end() {
+    let (app, [ada, ..], [ada_id, kofi_id, ..]) = four().await;
+    let team = team_with(&app, "Red", None, &[ada_id]).await;
+    goal_in(&app, &ada, "Keep me", &team.to_string(), None).await;
+    // kofi joins after the leave was judged "last", but before the team ends.
+    sqlx::query("INSERT INTO team_members (team_id, user_id, joined_at) VALUES (?, ?, 0)")
+        .bind(team)
+        .bind(kofi_id)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    assert!(!fluxo_web::teams::end_team(&app.state, team, ada_id).await.ok().unwrap());
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM nodes").fetch_one(&app.db).await.unwrap();
+    assert_eq!(n, 1, "nothing was deleted");
+    let events: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM team_events WHERE kind = 'share_ended'")
+        .fetch_one(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(events, 0);
+}
+
+/// Export holds a shared goal, but not the sharing team's people (T3).
+#[tokio::test]
+async fn t3_export_of_a_shared_goal_names_no_one_from_the_other_team() {
+    let (app, [ada, _, lin, _], [ada_id, _, lin_id, _]) = four().await;
+    let acme = team_with(&app, "Acme", None, &[]).await;
+    let red = team_with(&app, "Red", Some(acme), &[ada_id]).await;
+    let blue = team_with(&app, "Blue", Some(acme), &[lin_id]).await;
+    sqlx::query("UPDATE teams SET share_in_accept = 0").execute(&app.db).await.unwrap();
+    let g = goal_in(&app, &ada, "Plan", &red.to_string(), None).await;
+    post(&app, &ada, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
+    let doc: serde_json::Value = serde_json::from_str(&body(&app, &lin, "/settings/export").await).unwrap();
+    let item = &doc["items"][0];
+    assert_eq!(item["title"], "Plan");
+    assert_eq!(item["space"], "Shared from Red");
+    assert!(item["owner"].is_null());
+    assert!(item["history"].as_array().unwrap().iter().all(|h| h["by"].is_null()));
+    assert!(!doc.to_string().contains("ada"));
+}

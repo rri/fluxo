@@ -25,7 +25,7 @@ mod settings;
 mod signin;
 pub mod store;
 mod tasks;
-mod teams;
+pub mod teams;
 mod throttle;
 mod twofa;
 mod updates;

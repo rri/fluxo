@@ -222,8 +222,11 @@ pub async fn delete_submit(
     // Leave every team: items pass on (T13), and teams with no one else end (T14).
     let (leaving, ending) = my_teams(&app.db, me).await?;
     for (team, _) in leaving.iter().chain(&ending) {
-        if let crate::teams::Left::Last = crate::teams::leave(&app, *team, me, me).await? {
-            crate::teams::end_team(&app, *team, me).await?;
+        if let crate::teams::Left::Last = crate::teams::leave(&app, *team, me, me).await?
+            && !crate::teams::end_team(&app, *team, me).await?
+        {
+            // Someone joined meanwhile: leave normally instead.
+            crate::teams::leave(&app, *team, me, me).await?;
         }
     }
     let mut tx = app.db.begin().await?;

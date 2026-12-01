@@ -622,18 +622,18 @@ pub async fn leave(app: &AppState, team: Id, who: Id, actor: Id) -> Result<Left>
 }
 
 /// The last member is leaving: the team ends (T14). Its goals and tasks are deleted at once; shares
-/// to and from it end; teams beneath it move up to its parent (or become roots).
-pub async fn end_team(app: &AppState, team: Id, actor: Id) -> Result<()> {
+/// to and from it end; teams beneath it move up to its parent (or become roots). Nothing happens
+/// unless `actor` is still its only member when it's carried out (someone may have just joined).
+pub async fn end_team(app: &AppState, team: Id, actor: Id) -> Result<bool> {
     let db = &app.db;
     let Some(row) = sqlx::query!("SELECT name, parent_id FROM teams WHERE id = ?", team).fetch_optional(db).await?
     else {
-        return Ok(());
+        return Ok(false);
     };
     let parent_name = match row.parent_id {
         Some(p) => name_of(db, p).await?,
         None => None,
     };
-    // Tell the other side of every share first.
     let shares = sqlx::query!(
         r#"SELECT s.from_team, s.to_team, n.title, n.id AS "node_id!" FROM shares s JOIN nodes n ON n.id = s.node_id
            WHERE s.from_team = ? OR s.to_team = ?"#,
@@ -643,12 +643,12 @@ pub async fn end_team(app: &AppState, team: Id, actor: Id) -> Result<()> {
     .fetch_all(db)
     .await?;
     let mut watchers_in = Vec::new();
+    let mut notices = Vec::new();
     for s in &shares {
         let other = if s.from_team == team { s.to_team } else { s.from_team };
         let (from, to) =
             (name_of(db, s.from_team).await?.unwrap_or_default(), name_of(db, s.to_team).await?.unwrap_or_default());
-        let detail = json!({ "goal": s.title, "goal_id": s.node_id, "from": from, "to": to, "why": "ended" });
-        team_event(db, other, None, None, "share_ended", detail).await?;
+        notices.push((other, json!({ "goal": s.title, "goal_id": s.node_id, "from": from, "to": to, "why": "ended" })));
         if s.to_team == team {
             watchers_in.push(s.from_team);
         }
@@ -660,6 +660,22 @@ pub async fn end_team(app: &AppState, team: Id, actor: Id) -> Result<()> {
         .map(|r| (r.id, r.name))
         .collect();
     let mut tx = db.begin().await?;
+    // Still only the one leaving? Checked inside the transaction that deletes, so a join that
+    // lands first stops it.
+    let others =
+        sqlx::query_scalar!("SELECT COUNT(*) FROM team_members WHERE team_id = ? AND user_id != ?", team, actor)
+            .fetch_one(&mut *tx)
+            .await?;
+    let still = sqlx::query_scalar!("SELECT COUNT(*) FROM team_members WHERE team_id = ? AND user_id = ?", team, actor)
+        .fetch_one(&mut *tx)
+        .await?;
+    if others > 0 || still != 1 {
+        return Ok(false);
+    }
+    // Tell the other side of every share.
+    for (other, detail) in notices {
+        team_event(&mut *tx, other, None, None, "share_ended", detail).await?;
+    }
     // Children move up. Names stay unique beside their new siblings: a clash gets " (2)", " (3)"…
     let mut taken: HashSet<String> = match row.parent_id {
         Some(p) => sqlx::query_scalar!("SELECT name FROM teams WHERE parent_id = ? AND id != ?", p, team)
@@ -694,7 +710,8 @@ pub async fn end_team(app: &AppState, team: Id, actor: Id) -> Result<()> {
     tracing::info!(team, by = actor, "team ended with its last member");
     let seeds: HashSet<Id> = children.iter().map(|(c, _)| *c).chain(row.parent_id).collect();
     reconcile_shares(db, &seeds).await?;
-    reconcile_roles(db, &watchers_in).await
+    reconcile_roles(db, &watchers_in).await?;
+    Ok(true)
 }
 
 // ---------------------------------------------------------------- the Teams page
@@ -1383,7 +1400,10 @@ async fn leave_self(app: &AppState, ctx: &Ctx, team: Id, confirm: &str) -> Resul
             if confirm.trim() != name {
                 return Ok(back(team, "error=confirm", "leave-h"));
             }
-            end_team(app, team, ctx.user_id).await?;
+            if !end_team(app, team, ctx.user_id).await? {
+                // Someone joined meanwhile: leave normally instead.
+                leave(app, team, ctx.user_id, ctx.user_id).await?;
+            }
             Ok(Redirect::to("/teams").into_response())
         }
     }
