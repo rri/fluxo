@@ -662,6 +662,7 @@ h3.label { margin-bottom: 8px; }
   table.data.stack td { padding: 2px 0; border: 0; }
   table.data.stack td:empty { display: none; }
   table.data.stack tbody th { display: block; padding: 0 0 4px; border: 0; }
+  table.data.policy.stack td { text-align: left; }
   table.data.stack td[data-label]::before { content: attr(data-label); display: inline-block; min-width: 8.5em; font-size: 12px; color: var(--text-3); }
   table.data.stack td > form { margin-top: 6px; }
   table.data.stack tr.fresh td { padding: 0; }
