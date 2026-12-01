@@ -9,7 +9,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use fluxo_web::auth::{password, secrets::SecretBox, totp};
-use fluxo_web::{AppState, MIGRATOR, now, router};
+use fluxo_web::{AppState, now, router};
 use http_body_util::BodyExt;
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
@@ -35,7 +35,7 @@ pub struct Reply {
 /// A fresh instance with no accounts (setup not done).
 pub async fn empty() -> App {
     let db = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    MIGRATOR.run(&db).await.unwrap();
+    fluxo_web::migrate(&db).await.unwrap();
     let secrets = SecretBox::new(&SecretBox::generate_key()).unwrap();
     let state = Arc::new(AppState::new(db.clone(), secrets.clone(), true));
     App { router: router(state.clone()), state, db, secrets }
@@ -71,7 +71,64 @@ pub async fn add_user(app: &App, username: &str, admin: bool) -> i64 {
     .await
     .unwrap();
     sqlx::query("INSERT INTO user_calendar (user_id) VALUES (?)").bind(id).execute(&app.db).await.unwrap();
+    // Everyone joins the shared test team if there is one, so goals made there behave as "open to
+    // everyone signed in" did before teams.
+    sqlx::query(
+        "INSERT INTO team_members (team_id, user_id, joined_at) SELECT id, ?, 0 FROM teams WHERE name = 'Everyone'",
+    )
+    .bind(id)
+    .execute(&app.db)
+    .await
+    .unwrap();
     id
+}
+
+/// A team with these members, made directly in the database.
+pub async fn team_with(app: &App, name: &str, parent: Option<i64>, members: &[i64]) -> i64 {
+    let id: i64 = sqlx::query_scalar("INSERT INTO teams (name, parent_id, created_at) VALUES (?, ?, ?) RETURNING id")
+        .bind(name)
+        .bind(parent)
+        .bind(now())
+        .fetch_one(&app.db)
+        .await
+        .unwrap();
+    for m in members {
+        sqlx::query("INSERT INTO team_members (team_id, user_id, joined_at) VALUES (?, ?, ?)")
+            .bind(id)
+            .bind(m)
+            .bind(now())
+            .execute(&app.db)
+            .await
+            .unwrap();
+    }
+    id
+}
+
+/// The team "Everyone", with every account in it (made on first use).
+pub async fn everyone(app: &App) -> i64 {
+    let id: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM teams WHERE name = 'Everyone'").fetch_optional(&app.db).await.unwrap();
+    let id = match id {
+        Some(id) => id,
+        None => team_with(app, "Everyone", None, &[]).await,
+    };
+    sqlx::query(
+        "INSERT INTO team_members (team_id, user_id, joined_at) SELECT ?, id, 0 FROM users WHERE deleted_at IS NULL
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(id)
+    .execute(&app.db)
+    .await
+    .unwrap();
+    id
+}
+
+/// The goal or task created most recently (IDs are random, so not the largest).
+pub async fn newest_node(app: &App) -> i64 {
+    sqlx::query_scalar("SELECT node_id FROM events WHERE kind = 'created' ORDER BY id DESC LIMIT 1")
+        .fetch_one(&app.db)
+        .await
+        .unwrap()
 }
 
 pub async fn send(app: &App, method: &str, path: &str, cookie: Option<&str>, form: Option<&str>) -> Reply {

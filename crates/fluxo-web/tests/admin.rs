@@ -12,7 +12,15 @@ async fn token(app: &App, c: &str, path: &str) -> String {
 async fn goal(app: &App, c: &str, title: &str, parent: Option<i64>) -> i64 {
     let t = token(app, c, "/goals/new").await;
     let p = parent.map(|p| p.to_string()).unwrap_or_default();
-    let r = send(app, "POST", "/goals", Some(c), Some(&format!("csrf={t}&title={}&why=&parent={p}", enc(title)))).await;
+    let space = everyone(app).await;
+    let r = send(
+        app,
+        "POST",
+        "/goals",
+        Some(c),
+        Some(&format!("csrf={t}&title={}&why=&parent={p}&space={space}", enc(title))),
+    )
+    .await;
     r.location.unwrap().trim_start_matches("/goals/").parse().unwrap()
 }
 
@@ -26,7 +34,7 @@ async fn task(app: &App, c: &str, goal: i64, title: &str) -> i64 {
         Some(&format!("csrf={t}&title={}&kind=task&estimate=2&clarity=high", enc(title))),
     )
     .await;
-    sqlx::query_scalar("SELECT MAX(id) FROM nodes").fetch_one(&app.db).await.unwrap()
+    newest_node(app).await
 }
 
 async fn id_of(app: &App, name: &str) -> i64 {
@@ -75,22 +83,31 @@ async fn there_is_always_an_administrator() {
 }
 
 #[tokio::test]
-async fn deleting_an_account_hands_work_over() {
+async fn d1_t18_deleting_an_account_leaves_teams_and_deletes_the_personal_space() {
     let (app, _) = with_ada(false).await;
     add_user(&app, "kofi", false).await;
     add_user(&app, "lin", false).await;
-    let (kofi_id, lin_id) = (id_of(&app, "kofi").await, id_of(&app, "lin").await);
+    let (ada_id, kofi_id, lin_id) = (id_of(&app, "ada").await, id_of(&app, "kofi").await, id_of(&app, "lin").await);
     let ada = sign_in(&app, "ada", None).await;
     let lin = sign_in(&app, "lin", None).await;
     let kofi = sign_in(&app, "kofi", None).await;
 
-    let g = goal(&app, &ada, "Launch", None).await; // ada's; kofi contributes
+    let g = goal(&app, &ada, "Launch", None).await; // ada's, in the team "Everyone"
     contributor(&app, g, kofi_id, 100).await;
-    let t_under_g = task(&app, &ada, g, "Schema").await; // ada's task under ada's goal
+    let t_under_g = task(&app, &ada, g, "Schema").await;
     let h = goal(&app, &lin, "Lin goal", None).await; // lin's; ada contributes
-    contributor(&app, h, id_of(&app, "ada").await, 50).await;
+    contributor(&app, h, ada_id, 50).await;
     let s = goal(&app, &ada, "Ada goal beneath", Some(h)).await; // ada's, under lin's
-    let lonely = goal(&app, &ada, "Lonely", None).await; // nobody else involved
+    let lonely = goal(&app, &ada, "Lonely", None).await;
+    let everyone = everyone(&app).await;
+    // A team only ada is in, and a Personal goal.
+    let solo = team_with(&app, "Ada solo", None, &[ada_id]).await;
+    let t = token(&app, &ada, "/goals/new").await;
+    send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=Solo+work&why=&parent=&space={solo}")))
+        .await;
+    send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=Diary&why=&parent=&space=personal"))).await;
+    let before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM nodes").fetch_one(&app.db).await.unwrap();
+    assert_eq!(before, 7);
 
     // Only Administrator: can't leave yet.
     let r = send(&app, "GET", "/settings/delete", Some(&ada), None).await;
@@ -99,32 +116,21 @@ async fn deleting_an_account_hands_work_over() {
     send(&app, "POST", "/settings/admin/role", Some(&ada), Some(&format!("csrf={t}&user={kofi_id}&admin=1"))).await;
 
     let r = send(&app, "GET", "/settings/delete", Some(&ada), None).await;
-    let body = &r.body;
-    let selected = |id: i64| {
-        let sel = body.split(&format!(r#"name="to_{id}""#)).nth(1).unwrap();
-        let sel = &sel[..sel.find("</select>").unwrap()];
-        sel.split("<option ").find(|o| o.contains(" selected>")).unwrap().to_string()
-    };
-    assert!(selected(g).contains(&format!(r#"value="{kofi_id}""#)), "top-level: longest-standing Contributor");
-    assert!(selected(t_under_g).contains(&format!(r#"value="{kofi_id}""#)), "inherited Contributor counts");
-    assert!(selected(s).contains(&format!(r#"value="{lin_id}""#)), "nearest owner above");
-    assert!(selected(lonely).contains(r#"value="admins""#), "no one: the Administrators");
-
-    let t = csrf(body);
+    assert!(r.body.contains("You leave <b>Everyone</b>"));
+    assert!(r.body.contains("<b>Ada solo</b> ends"));
+    assert!(r.body.contains("its 1 goal or task are <b>deleted</b>"));
+    let t = csrf(&r.body);
+    let r =
+        send(&app, "POST", "/settings/delete", Some(&ada), Some(&format!("csrf={t}&confirm=ada&password=wrong"))).await;
+    assert!(r.body.contains("That password isn’t right"));
     let r = send(
         &app,
         "POST",
         "/settings/delete",
         Some(&ada),
-        Some(&format!("csrf={t}&confirm=ada&password=wrong&to_{g}={kofi_id}")),
+        Some(&format!("csrf={t}&confirm=Ada&password=a+long+enough+password")),
     )
     .await;
-    assert!(r.body.contains("That password isn’t right"));
-    // Change one suggestion: the task goes to lin instead.
-    let form = format!(
-        "csrf={t}&confirm=Ada&password=a+long+enough+password&to_{g}={kofi_id}&to_{t_under_g}={lin_id}&to_{s}={lin_id}&to_{lonely}=admins"
-    );
-    let r = send(&app, "POST", "/settings/delete", Some(&ada), Some(&form)).await;
     assert_eq!(r.location.as_deref(), Some("/login"));
     assert_eq!(send(&app, "GET", "/", Some(&ada), None).await.location.as_deref(), Some("/login"), "signed out");
     let r = send(&app, "GET", "/login", None, None).await;
@@ -138,71 +144,84 @@ async fn deleting_an_account_hands_work_over() {
     )
     .await;
     assert!(r.body.contains("don’t match"), "deleted accounts can't sign in");
+
+    // The team's work stays (T13); the Personal space and the team that ended with ada go (T14, T18).
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM nodes").fetch_one(&app.db).await.unwrap();
-    assert_eq!(n, 5, "nothing was deleted");
+    assert_eq!(n, 5, "Launch, Schema, Lin goal, Ada goal beneath, Lonely");
+    let teams: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM teams").fetch_one(&app.db).await.unwrap();
+    assert_eq!(teams, 1, "Ada solo ended");
+    let owner = |id: i64| {
+        let db = app.db.clone();
+        async move {
+            sqlx::query_scalar::<_, Option<i64>>("SELECT owner_id FROM nodes WHERE id = ?")
+                .bind(id)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(owner(s).await, Some(lin_id), "the nearest owner above takes it");
+    assert_eq!(owner(g).await, None, "no one above: it waits to be claimed");
+    assert_eq!(owner(t_under_g).await, None);
+    assert_eq!(owner(lonely).await, None);
 
-    // kofi accepts Launch; lin declines the task, which goes to the Administrators.
+    // Any member can claim it (T13, P12); kofi hears it needs an owner.
     let f = send(&app, "GET", "/", Some(&kofi), None).await.body;
-    assert!(f.contains("wants you to own <b>Launch</b>"));
-    let tid: i64 =
-        sqlx::query_scalar("SELECT id FROM transfers WHERE node_id = ?").bind(g).fetch_one(&app.db).await.unwrap();
-    let r = send(&app, "GET", &format!("/transfers/{tid}"), Some(&kofi), None).await;
-    assert!(r.body.contains("ada (account deleted)"));
-    assert!(r.body.contains("deleted their account and asked you to take this over"));
-    send(
-        &app,
-        "POST",
-        &format!("/transfers/{tid}"),
-        Some(&kofi),
-        Some(&format!("csrf={}&answer=accept", csrf(&r.body))),
-    )
-    .await;
-    assert!(send(&app, "GET", &format!("/goals/{g}"), Some(&kofi), None).await.body.contains("Owner: you"));
-    let tid: i64 = sqlx::query_scalar("SELECT id FROM transfers WHERE node_id = ?")
-        .bind(t_under_g)
-        .fetch_one(&app.db)
-        .await
-        .unwrap();
-    let lt = token(&app, &lin, &format!("/transfers/{tid}")).await;
-    send(&app, "POST", &format!("/transfers/{tid}"), Some(&lin), Some(&format!("csrf={lt}&answer=decline"))).await;
-
-    // The Administrator (kofi) sees what has no owner and offers it to someone.
-    let r = send(&app, "GET", "/settings", Some(&kofi), None).await;
-    assert!(r.body.contains("<b>Schema</b>"));
-    assert!(r.body.contains("<b>Lonely</b>"));
-    let kt = csrf(&r.body);
+    assert!(f.contains("3 items in"), "{f}");
+    let page = send(&app, "GET", &format!("/teams/{everyone}"), Some(&kofi), None).await;
+    assert!(page.body.contains("Without an owner"));
+    assert!(page.body.contains(">Launch</a>") && page.body.contains(">Lonely</a>"));
+    let kt = csrf(&page.body);
     let r = send(
         &app,
         "POST",
-        "/settings/admin/assign",
+        &format!("/teams/{everyone}"),
         Some(&kofi),
-        Some(&format!("csrf={kt}&node={lonely}&username=lin")),
+        Some(&format!("csrf={kt}&action=claim&node={g}")),
     )
     .await;
-    assert!(r.location.unwrap().starts_with("/settings?done=assigned&user="));
-    assert!(send(&app, "GET", "/settings", Some(&kofi), None).await.body.contains("Offered to <b>lin</b>"));
-    let f = send(&app, "GET", "/", Some(&lin), None).await.body;
-    assert!(f.contains("<b>An Administrator</b> wants you to own <b>Lonely</b>"));
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?done=claimed").as_str()));
+    assert_eq!(owner(g).await, Some(kofi_id));
+    assert_eq!(owner(t_under_g).await, None, "only what was claimed");
+    assert!(send(&app, "GET", &format!("/goals/{g}"), Some(&kofi), None).await.body.contains("Owner: you"));
+    // Lin, too, sees the rest.
+    assert!(send(&app, "GET", &format!("/teams/{everyone}"), Some(&lin), None).await.body.contains(">Lonely</a>"));
 }
 
 #[tokio::test]
-async fn administrators_see_titles_of_private_unowned_items_but_cannot_open_them() {
+async fn t17_administrators_see_nothing_of_teams() {
     let (app, _) = with_ada(false).await;
-    add_user(&app, "kofi", true).await;
+    let kofi_id = add_user(&app, "kofi", true).await;
+    let ada_id = id_of(&app, "ada").await;
     let ada = sign_in(&app, "ada", None).await;
     let kofi = sign_in(&app, "kofi", None).await;
-    let p = goal(&app, &ada, "Secret plan", None).await;
-    let t = token(&app, &ada, &format!("/goals/{p}")).await;
-    send(&app, "POST", &format!("/goals/{p}/shape"), Some(&ada), Some(&format!("csrf={t}&coverage=low&private=1")))
-        .await;
-    send(
+    let team = team_with(&app, "Ada's team", None, &[ada_id]).await;
+    let t = token(&app, &ada, "/goals/new").await;
+    let r = send(
         &app,
         "POST",
-        "/settings/delete",
+        "/goals",
         Some(&ada),
-        Some(&format!("csrf={t}&confirm=ada&password=a+long+enough+password&to_{p}=admins")),
+        Some(&format!("csrf={t}&title=Secret+plan&why=&parent=&space={team}")),
     )
     .await;
-    assert!(send(&app, "GET", "/settings", Some(&kofi), None).await.body.contains("<b>Secret plan</b>"));
+    let p: i64 = r.location.unwrap().trim_start_matches("/goals/").parse().unwrap();
+    // kofi is an Administrator but not a member: the team, its goals and its name are hidden.
+    let settings = send(&app, "GET", "/settings", Some(&kofi), None).await.body;
+    assert!(settings.contains(r#"id="adm-h""#));
+    assert!(
+        !settings.contains("Secret plan") && !settings.contains("Ada's team") && !settings.contains("Ada&#x27;s team")
+    );
+    assert!(!settings.contains("without an owner"));
     assert_eq!(send(&app, "GET", &format!("/goals/{p}"), Some(&kofi), None).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(send(&app, "GET", &format!("/teams/{team}"), Some(&kofi), None).await.status, StatusCode::NOT_FOUND);
+    let teams = send(&app, "GET", "/teams", Some(&kofi), None).await.body;
+    assert!(teams.contains("You’re not in a team yet"));
+    // The old Administrator tool for unowned items is gone.
+    let kt = csrf(&settings);
+    let r =
+        send(&app, "POST", "/settings/admin/assign", Some(&kofi), Some(&format!("csrf={kt}&node={p}&username=kofi")))
+            .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let _ = kofi_id;
 }

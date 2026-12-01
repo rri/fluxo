@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT team_id, COUNT(*) AS \"n!: i64\" FROM team_members\n           WHERE team_id IN (SELECT team_id FROM team_members WHERE user_id = ?) GROUP BY team_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "team_id",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 1,
+        "type_info": "Null"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "8520319a5b8e47e42311b468710088b9a3843ac9c3d83a6c37692ef95de6bf22"
+}

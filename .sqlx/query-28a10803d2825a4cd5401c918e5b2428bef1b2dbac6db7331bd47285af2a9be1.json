@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.node_id, d.needs_id FROM dependencies d JOIN nodes n ON n.id = d.node_id\n         WHERE n.space_user_id = ? OR n.team_id IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [
+      {
+        "name": "node_id",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "needs_id",
+        "ordinal": 1,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "28a10803d2825a4cd5401c918e5b2428bef1b2dbac6db7331bd47285af2a9be1"
+}

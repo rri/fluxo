@@ -21,6 +21,8 @@ use crate::{Result, Shared, forbidden, initials, now, page, require_user};
 
 pub struct GoalCard {
     pub href: String,
+    /// "Personal", the team's name, or "Shared from …" (T25).
+    pub space: String,
     pub title: String,
     pub why: String,
     pub role: &'static str,
@@ -55,7 +57,7 @@ fn role_label(a: Access) -> &'static str {
         Access::Own => "you own it",
         Access::Contribute => "Contributor",
         Access::Watch => "Watcher",
-        _ => "open to everyone",
+        _ => "",
     }
 }
 
@@ -63,8 +65,9 @@ fn card(
     world: &World,
     user: Id,
     g: &Node,
-    f: &crate::forecast::Forecasts,
+    f: &crate::forecast::View,
     cals: &HashMap<Id, fluxo_core::calendar::Calendar>,
+    labels: &HashMap<store::Space, String>,
 ) -> GoalCard {
     let kids: Vec<&Node> =
         world.children_of(g.id).into_iter().filter(|k| world.access(user, k.id).can_read()).collect();
@@ -78,6 +81,7 @@ fn card(
         .collect();
     GoalCard {
         href: g.href(),
+        space: labels.get(&g.space).cloned().unwrap_or_default(),
         title: g.title.clone(),
         why: g.why.clone(),
         role: role_label(world.access(user, g.id)),
@@ -88,7 +92,7 @@ fn card(
         done: kids.iter().filter(|k| k.is_done()).count(),
         goals_beneath,
         tasks: kids.iter().filter(|k| !k.is_goal()).count(),
-        forecast: match (g.achieved_at, g.coverage.as_deref(), f.by_node.get(&g.id)) {
+        forecast: match (g.achieved_at, g.coverage.as_deref(), f.get(&g.id)) {
             (Some(_), _, _) => String::new(),
             (_, Some("low"), _) => "nebulous".into(),
             (_, _, Some(nf)) if !kids.is_empty() => {
@@ -99,7 +103,6 @@ fn card(
             _ => String::new(),
         },
         critical_now: f
-            .by_node
             .get(&g.id)
             .and_then(|nf| {
                 // Most critical first; among equals, one that can start now (everything it needs
@@ -123,23 +126,27 @@ pub async fn index(State(app): State<Shared>, jar: CookieJar) -> Result<Response
         Ok(c) => c,
         Err(r) => return Ok(r),
     };
-    let world = World::load(&app.db).await?;
+    let world = World::load(&app.db, ctx.user_id).await?;
+    // Goals that feed no other goal the person can see (GO1): top-level goals, and goals shared
+    // with their teams whose parents they can't see.
+    let me = ctx.user_id;
     let mut tops: Vec<&Node> = world
         .nodes
         .values()
-        .filter(|n| n.is_goal() && world.parents.get(&n.id).is_none_or(Vec::is_empty))
-        .filter(|n| world.access(ctx.user_id, n.id).can_read())
+        .filter(|n| n.is_goal() && world.access(me, n.id).can_read())
+        .filter(|n| world.parents.get(&n.id).is_none_or(|ps| ps.iter().all(|p| !world.access(me, *p).can_read())))
         .collect();
     // Yours first, then the ones you work on, then everything else you can see; oldest first within.
     tops.sort_by_key(|n| {
         (std::cmp::Reverse(world.access(ctx.user_id, n.id)), n.achieved_at.is_some(), n.created_at, n.id)
     });
     let forecasts = crate::forecast::current(&app, &world).await?;
-    let cals = crate::forecast::calendars(&app.db).await?;
+    let cals = crate::forecast::calendars(&app.db, &world).await?;
+    let labels = crate::teams::space_labels(&app.db, &world).await?;
     let goals = tops
         .iter()
         .filter(|n| n.archived_at.is_none())
-        .map(|g| card(&world, ctx.user_id, g, &forecasts, &cals))
+        .map(|g| card(&world, ctx.user_id, g, &forecasts, &cals, &labels))
         .collect();
     // Tasks attached to no goal that this person can work on, so they're easy to find and place.
     let loose = |n: &&Node| !n.is_goal() && world.parents.get(&n.id).is_none_or(Vec::is_empty);
@@ -189,6 +196,8 @@ struct NewGoalPage<'a> {
     username: &'a str,
     initials: String,
     parents: Vec<Option_>,
+    /// Teams a new top-level goal can go into (besides Personal).
+    teams: Vec<Option_>,
     error: Option<&'a str>,
     title: &'a str,
     why: &'a str,
@@ -197,6 +206,7 @@ struct NewGoalPage<'a> {
 #[derive(Deserialize)]
 pub struct NewQuery {
     parent: Option<Id>,
+    team: Option<Id>,
 }
 
 /// Goals this person can add a goal beneath.
@@ -219,7 +229,7 @@ pub async fn new_page(State(app): State<Shared>, jar: CookieJar, Query(q): Query
         Ok(c) => c,
         Err(r) => return Ok(r),
     };
-    let world = World::load(&app.db).await?;
+    let world = World::load(&app.db, ctx.user_id).await?;
     page(NewGoalPage {
         focus_count: crate::updates::badge(&app.db, ctx.user_id).await?,
         theme: &ctx.theme,
@@ -228,6 +238,7 @@ pub async fn new_page(State(app): State<Shared>, jar: CookieJar, Query(q): Query
         username: &ctx.username,
         initials: initials(&ctx.username),
         parents: parent_options(&world, ctx.user_id, q.parent, None),
+        teams: crate::teams::space_options(&app.db, ctx.user_id, q.team).await?,
         error: None,
         title: "",
         why: "",
@@ -241,6 +252,9 @@ pub struct NewGoalForm {
     why: String,
     #[serde(default)]
     parent: String,
+    /// For a goal with no parent: "personal" or a team's id.
+    #[serde(default)]
+    space: String,
 }
 
 /// What kind of node to create, with what it needs.
@@ -249,9 +263,11 @@ pub(crate) enum NewKind<'a> {
     Task { estimate: f64, clarity: &'a str },
 }
 
+/// Create a goal or task in `space` (beneath `parent`, which must be in the same space).
 pub(crate) async fn insert_node(
     app: &crate::AppState,
     user: Id,
+    space: store::Space,
     title: &str,
     why: &str,
     parent: Option<Id>,
@@ -262,11 +278,19 @@ pub(crate) async fn insert_node(
         NewKind::Goal { coverage } => ("goal", Some(coverage), None, None),
         NewKind::Task { estimate, clarity } => ("task", None, Some(estimate), Some(clarity)),
     };
+    let (team, person) = match space {
+        store::Space::Team(t) => (Some(t), None),
+        store::Space::Personal(u) => (None, Some(u)),
+    };
+    let new_id = crate::util::fresh_id();
     let mut tx = app.db.begin().await?;
     let id = sqlx::query_scalar!(
-        r#"INSERT INTO nodes (kind, title, why, owner_id, home_parent_id, coverage, clarity, estimate_days,
-                              statement_changed_at, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!""#,
+        r#"INSERT INTO nodes (id, team_id, space_user_id, kind, title, why, owner_id, home_parent_id, coverage, clarity,
+                              estimate_days, statement_changed_at, created_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!""#,
+        new_id,
+        team,
+        person,
         kind,
         title,
         why,
@@ -299,7 +323,7 @@ pub async fn create(State(app): State<Shared>, jar: CookieJar, Form(f): Form<New
     if !ctx.csrf_ok(&f.csrf) {
         return Ok(forbidden());
     }
-    let world = World::load(&app.db).await?;
+    let world = World::load(&app.db, ctx.user_id).await?;
     let parent: Option<Id> = match f.parent.trim() {
         "" => None,
         p => match p.parse() {
@@ -312,6 +336,21 @@ pub async fn create(State(app): State<Shared>, jar: CookieJar, Form(f): Form<New
     {
         return Ok(forbidden());
     }
+    // A goal lives in its parent's space; a top-level one where the person chose (T1).
+    let space = match parent {
+        Some(p) => world.nodes[&p].space,
+        None => match f.space.trim() {
+            "" | "personal" => store::Space::Personal(ctx.user_id),
+            t => match t.parse::<Id>() {
+                Ok(t) if crate::teams::is_member(&app.db, t, ctx.user_id).await? => store::Space::Team(t),
+                _ => return Ok(forbidden()),
+            },
+        },
+    };
+    let chosen_team = match space {
+        store::Space::Team(t) => Some(t),
+        _ => None,
+    };
     let (title, why) = (views::clean(&f.title, false), views::clean(&f.why, true));
     let (title, why) = (title.as_str(), why.as_str());
     let error = views::check_title(title)
@@ -325,12 +364,13 @@ pub async fn create(State(app): State<Shared>, jar: CookieJar, Form(f): Form<New
             username: &ctx.username,
             initials: initials(&ctx.username),
             parents: parent_options(&world, ctx.user_id, parent, None),
+            teams: crate::teams::space_options(&app.db, ctx.user_id, chosen_team).await?,
             error: Some(error),
             title,
             why,
         });
     }
-    let id = insert_node(&app, ctx.user_id, title, why, parent, NewKind::Goal { coverage: "low" }).await?;
+    let id = insert_node(&app, ctx.user_id, space, title, why, parent, NewKind::Goal { coverage: "low" }).await?;
     Ok(Redirect::to(&format!("/goals/{id}")).into_response())
 }
 
@@ -383,6 +423,15 @@ struct GoalPage<'a> {
     /// This goal's own rough size, for the form shown while it has no steps.
     size_min: String,
     size_max: String,
+    /// "Personal", the team's name, or "Shared from …".
+    space: String,
+    personal: bool,
+    /// Members of the goal's team may share it (T4): its shares, and where else it could go.
+    can_share: bool,
+    shares: Vec<(Id, String, bool)>,
+    share_targets: Vec<Option_>,
+    /// A top-level Personal goal can move into one of the owner's teams (T27).
+    move_targets: Vec<Option_>,
 }
 
 /// The forecast at the top of a goal page.
@@ -420,7 +469,7 @@ pub async fn show(
     }
     let names = store::usernames(&app.db).await?;
     let forecasts = crate::forecast::current(&app, &world).await?;
-    let fc = forecasts.by_node.get(&id).filter(|_| goal.achieved_at.is_none() && goal.archived_at.is_none());
+    let fc = forecasts.get(&id).filter(|_| goal.achieved_at.is_none() && goal.archived_at.is_none());
     let steps = views::steps(&world, ctx.user_id, id, fc.map(|f| &f.criticality));
     let needed_inside: std::collections::HashSet<Id> =
         steps.iter().flat_map(|s| s.deps.split(' ').filter_map(|d| d.parse::<Id>().ok())).collect();
@@ -440,7 +489,7 @@ pub async fn show(
         views::unsized_below(&world, ctx.user_id, id).into_iter().filter(|c| c.href != goal.href()).collect();
     let band = match fc.filter(|_| !empty || goal.size.is_some()) {
         Some(f) => {
-            let cals = crate::forecast::calendars(&app.db).await?;
+            let cals = crate::forecast::calendars(&app.db, &world).await?;
             let cal = goal.owner_id.and_then(|o| cals.get(&o).cloned()).unwrap_or_default();
             let d = crate::forecast::dated(f, &cal);
             Some(Band {
@@ -460,7 +509,7 @@ pub async fn show(
                         .collect::<Vec<_>>()
                         .join(",")
                 ),
-                updated: crate::util::ago(forecasts.computed_at, crate::now())
+                updated: crate::util::ago(forecasts.computed_at(id), crate::now())
                     .to_lowercase()
                     .replace("active now", "just now"),
                 chart: views::histogram_svg(&f.bins, f.max, f.p50, f.p85),
@@ -486,7 +535,32 @@ pub async fn show(
     let people = crate::people::view(&app.db, &world, ctx.user_id, id, access).await?;
     let history = views::history(&app.db, &world, ctx.user_id, id).await?;
     let retention = store::retention_days(&app.db).await?;
+    let labels = crate::teams::space_labels(&app.db, &world).await?;
+    let personal = matches!(goal.space, store::Space::Personal(_));
+    let can_share = matches!(goal.space, store::Space::Team(_))
+        && world.owns_space(goal.space)
+        && !world.is_private(id)
+        && goal.archived_at.is_none();
+    let (shares, share_targets) = match goal.space {
+        store::Space::Team(t) if world.owns_space(goal.space) => (
+            crate::teams::shares_of(&app.db, id).await?,
+            if can_share { crate::teams::share_targets(&app.db, ctx.user_id, t, id).await? } else { Vec::new() },
+        ),
+        _ => (Vec::new(), Vec::new()),
+    };
+    let top_level = world.parents.get(&id).is_none_or(Vec::is_empty);
+    let move_targets = if personal && top_level && goal.archived_at.is_none() {
+        crate::teams::move_targets(&app.db, ctx.user_id).await?
+    } else {
+        Vec::new()
+    };
     page(GoalPage {
+        space: labels.get(&goal.space).cloned().unwrap_or_default(),
+        personal,
+        can_share,
+        shares,
+        share_targets,
+        move_targets,
         people,
         history,
         done: views::done_text(q.done.as_deref()),
@@ -520,6 +594,7 @@ pub async fn show(
         parent_options: parent_options(&world, ctx.user_id, None, Some(id))
             .into_iter()
             .filter(|o| !world.parents.get(&id).is_some_and(|p| p.contains(&o.value)))
+            .filter(|o| world.graph.same_space(id, o.value))
             .collect(),
         risks,
         path_risks,
@@ -591,7 +666,7 @@ pub async fn add_step(
         let Ok(size) = parse_size(&f.size_min, &f.size_max) else {
             return Ok(Redirect::to(&format!("/goals/{id}?error=size#add")).into_response());
         };
-        let new = insert_node(&app, ctx.user_id, title, "", Some(id), NewKind::Goal { coverage }).await?;
+        let new = insert_node(&app, ctx.user_id, goal.space, title, "", Some(id), NewKind::Goal { coverage }).await?;
         if let Some((lo, hi)) = size {
             sqlx::query!("UPDATE nodes SET size_min_days = ?, size_max_days = ? WHERE id = ?", lo, hi, new)
                 .execute(&app.db)
@@ -604,11 +679,14 @@ pub async fn add_step(
         };
         let clarity =
             if matches!(f.clarity.as_str(), "low" | "medium" | "high") { f.clarity.as_str() } else { "medium" };
-        insert_node(&app, ctx.user_id, title, "", Some(id), NewKind::Task { estimate, clarity }).await?
+        insert_node(&app, ctx.user_id, goal.space, title, "", Some(id), NewKind::Task { estimate, clarity }).await?
     };
     if let Ok(needs) = f.needs.trim().parse::<Id>() {
-        let world = World::load(&app.db).await?;
-        if world.access(ctx.user_id, needs).can_read() && !world.would_loop(None, Some((new_id, needs))) {
+        let world = World::load(&app.db, ctx.user_id).await?;
+        if world.access(ctx.user_id, needs).can_read()
+            && world.graph.same_space(new_id, needs)
+            && !world.would_loop(None, Some((new_id, needs)))
+        {
             let t = now();
             sqlx::query!("INSERT INTO dependencies (node_id, needs_id, added_at) VALUES (?, ?, ?)", new_id, needs, t)
                 .execute(&app.db)

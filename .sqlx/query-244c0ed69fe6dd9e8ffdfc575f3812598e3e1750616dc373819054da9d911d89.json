@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE transfers SET status = 'cancelled', resolved_at = ? WHERE (from_user = ? OR to_user = ?) AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "244c0ed69fe6dd9e8ffdfc575f3812598e3e1750616dc373819054da9d911d89"
+}

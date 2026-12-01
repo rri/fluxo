@@ -16,6 +16,7 @@
     <h1>{{ title }}</h1>
     {% if !why.is_empty() %}<p class="why">{{ why }}</p>{% endif %}
     <div class="meta">
+      <span class="pill space-pill">{{ space }}</span>
       <span class="pill">Owner: {{ owner }}</span>
       <span class="pill{% if coverage == "full" %} green{% else %} amber{% endif %}">Coverage {{ coverage }}</span>
       {% if private %}<span class="pill">Private</span>{% endif %}
@@ -156,6 +157,23 @@
 
   {% include "_people.html" %}
 
+  {% if !personal && (can_share || !shares.is_empty()) %}
+  <section id="sharing" aria-labelledby="sharing-h">
+    <div class="section-head"><h2 id="sharing-h">Shared with other teams</h2><span class="hint">They can read and watch it, and everything beneath it that isn’t private</span></div>
+    <ul class="list card">
+      {% for s in shares %}<li class="row"><span class="grow">{{ s.1 }}{% if s.2 %} <span class="pill outline">waiting for them to accept</span>{% endif %}</span>
+        <form method="post" action="/teams/shares/{{ s.0 }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="answer" value="stop"><button class="btn sm ghost">{% if s.2 %}Withdraw{% else %}Stop sharing{% endif %}</button></form></li>{% endfor %}
+      {% if shares.is_empty() %}<li class="row small muted">Only your team can see it.</li>{% endif %}
+      {% if can_share %}
+      <li>{% if share_targets.is_empty() %}<p class="small muted">No other team can receive it: there are none in your team’s hierarchy, or their policies don’t allow it.</p>{% else %}
+        <form class="row wrap" method="post" action="/nodes/{{ id }}/share"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <select name="to" class="input grow min-200" aria-label="Team to share with">{% for o in share_targets %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>
+        <button class="btn">Share</button></form>{% endif %}</li>
+      {% endif %}
+    </ul>
+  </section>
+  {% endif %}
+
   <section id="links-h" aria-labelledby="feeds-h">
     <div class="section-head"><h2 id="feeds-h">Feeds</h2><span class="hint">{% if feeds.is_empty() %}No goal in fluxo yet{% else %}The goals this one contributes to{% endif %}</span></div>
     {% if !feeds.is_empty() || (can_edit && !parent_options.is_empty()) %}
@@ -190,7 +208,8 @@
           <input type="radio" name="coverage" id="gc-f" value="full"{% if coverage == "full" %} checked{% endif %}><label for="gc-f">Full</label>
         </span>
         <span class="help">Anything short of full adds unknown work to the forecast. Break the goal down further to raise coverage.</span></div>
-      <label class="check small mt-12"><input type="checkbox" name="private" value="1"{% if private_here %} checked{% endif %}><span><b>Private.</b> Only people with a role on this goal, or a goal above it, can see it and everything beneath it.</span></label>
+      {% if personal %}{% if private_here %}<input type="hidden" name="private" value="1">{% endif %}{% else %}
+      <label class="check small mt-12"><input type="checkbox" name="private" value="1"{% if private_here %} checked{% endif %}><span><b>Private.</b> Only team members with a role on this goal, or a goal above it, can see it and everything beneath it. Private goals can’t be shared with other teams.</span></label>{% endif %}
       <div class="form-actions"><button class="btn">Save</button></div>
     </form>
     <div class="card card-pad mt-12">
@@ -202,6 +221,18 @@
         <span class="grow small">Outcome reached?</span><button class="btn sm">Mark achieved</button></form>
       {% endif %}
     </div>
+    {% if personal && !archived && feeds.is_empty() %}
+    <div class="card card-pad mt-12" id="move">
+      {% if move_targets.is_empty() %}
+      <p class="small"><b id="move-h">Move into a team</b><br><span class="xs muted">It’s in your Personal space, so only you can see it. <a href="/teams">Create or join a team</a> to work on it with others.</span></p>
+      {% else %}
+      <form class="inline" method="post" action="/goals/{{ id }}/move"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <span class="grow desc"><b class="small" id="move-h">Move into a team</b><br><span class="xs muted">Everything beneath it moves too, and every member of the team can then see it. It can’t move back.</span></span>
+        <select name="team" class="input input-sm w-auto" aria-label="Team">{% for o in move_targets %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>
+        <button class="btn sm">Move</button></form>
+      {% endif %}
+    </div>
+    {% endif %}
     {% if !archived %}
     <div class="card card-pad mt-12 danger-zone">
       <form class="inline" method="post" action="/nodes/{{ id }}/archive"><input type="hidden" name="csrf" value="{{ csrf }}">

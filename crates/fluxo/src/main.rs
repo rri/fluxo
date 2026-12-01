@@ -31,7 +31,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use fluxo_web::auth::secrets::SecretBox;
-use fluxo_web::{AppState, MIGRATOR, router};
+use fluxo_web::{AppState, router};
 use serde::Deserialize;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
@@ -132,7 +132,7 @@ async fn open_db(data_dir: &Path) -> Result<SqlitePool, BoxError> {
         .foreign_keys(true)
         .busy_timeout(Duration::from_secs(5));
     let db = SqlitePoolOptions::new().max_connections(8).connect_with(options).await?;
-    MIGRATOR.run(&db).await?;
+    fluxo_web::migrate(&db).await?;
     Ok(db)
 }
 

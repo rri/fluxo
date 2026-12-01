@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO transfers (id, node_id, from_user, to_user, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "64a66ff0faf86d353754d8507f9ccaa27311d80bb2ca44a8e3a9ca09f57e621a"
+}

@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT i.id AS \"id!\", i.note, i.created_by, i.created_at, i.expires_at, i.used_by, i.answer, i.revoked_at\n           FROM team_invites i WHERE i.team_id = ? AND i.created_at > ? ORDER BY i.created_at DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "note",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "created_by",
+        "ordinal": 2,
+        "type_info": "Integer"
+      },
+      {
+        "name": "created_at",
+        "ordinal": 3,
+        "type_info": "Integer"
+      },
+      {
+        "name": "expires_at",
+        "ordinal": 4,
+        "type_info": "Integer"
+      },
+      {
+        "name": "used_by",
+        "ordinal": 5,
+        "type_info": "Integer"
+      },
+      {
+        "name": "answer",
+        "ordinal": 6,
+        "type_info": "Text"
+      },
+      {
+        "name": "revoked_at",
+        "ordinal": 7,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "c89e919cba667dff1e131b10da7f0da5820ee89045652cd0bf1a990d35602a21"
+}

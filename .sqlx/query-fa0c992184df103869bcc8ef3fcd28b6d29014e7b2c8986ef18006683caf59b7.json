@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT read_upto_at FROM update_reads WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "read_upto_at",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fa0c992184df103869bcc8ef3fcd28b6d29014e7b2c8986ef18006683caf59b7"
+}

@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO nodes (id, team_id, space_user_id, kind, title, why, owner_id, home_parent_id, coverage, clarity,\n                              estimate_days, statement_changed_at, created_by, created_at)\n           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 14
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "e9a9c858065d6b18cf6bb74a39df4ec34d59931377b94adb6a476a8b7801117d"
+}

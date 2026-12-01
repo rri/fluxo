@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE shares SET status = 'active', answered_by = ?, answered_at = ? WHERE id = ? AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "7934446b502134a48f950e0161c3ec54520a62196bb32ceb6604ddfef69a7058"
+}

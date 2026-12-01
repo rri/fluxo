@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM team_members WHERE team_id = ? AND user_id = ?\n           AND (SELECT COUNT(*) FROM team_members WHERE team_id = ?) > 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "11fb21abe98962aa73bbcc8878c9e07826e5481ee626f9d05975e8a5444ace18"
+}

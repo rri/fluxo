@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT team_id, space_user_id FROM nodes WHERE archived_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "team_id",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "space_user_id",
+        "ordinal": 1,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "c4bbfc81a411faa9e9469b2cc2387508dd2c6b4778664167656a76628abc1725"
+}

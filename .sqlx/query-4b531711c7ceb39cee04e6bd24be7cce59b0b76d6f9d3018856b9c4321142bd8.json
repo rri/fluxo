@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO update_reads (user_id, last_read_event_id, read_upto_at) VALUES (?, 0, ?)\n         ON CONFLICT (user_id) DO UPDATE SET read_upto_at = MAX(read_upto_at, excluded.read_upto_at)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "4b531711c7ceb39cee04e6bd24be7cce59b0b76d6f9d3018856b9c4321142bd8"
+}

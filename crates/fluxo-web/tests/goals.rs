@@ -8,12 +8,13 @@ use axum::http::StatusCode;
 async fn new_goal(app: &App, c: &str, title: &str, parent: Option<i64>) -> i64 {
     let token = csrf(&send(app, "GET", "/goals/new", Some(c), None).await.body);
     let p = parent.map(|p| p.to_string()).unwrap_or_default();
+    let space = everyone(app).await;
     let r = send(
         app,
         "POST",
         "/goals",
         Some(c),
-        Some(&format!("csrf={token}&title={}&why=Because&parent={p}", enc(title))),
+        Some(&format!("csrf={token}&title={}&why=Because&parent={p}&space={space}", enc(title))),
     )
     .await;
     let loc = r.location.expect("redirect to the new goal");
@@ -32,7 +33,7 @@ async fn add_task(app: &App, c: &str, goal: i64, title: &str, estimate: &str, ne
     )
     .await;
     assert_eq!(r.location.as_deref(), Some(format!("/goals/{goal}#path").as_str()));
-    sqlx::query_scalar("SELECT MAX(id) FROM nodes").fetch_one(&app.db).await.unwrap()
+    newest_node(app).await
 }
 
 async fn token(app: &App, c: &str, path: &str) -> String {
@@ -166,7 +167,8 @@ async fn access_follows_ownership_roles_and_privacy() {
     )
     .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
-    assert!(send(&app, "GET", "/goals", Some(&kofi), None).await.body.contains("open to everyone"));
+    let list = send(&app, "GET", "/goals", Some(&kofi), None).await.body;
+    assert!(list.contains(r#"<span class="pill space-pill">Everyone</span>"#), "it shows which team it's in");
 
     // A Contributor changes the path, but not the goal itself.
     sqlx::query("INSERT INTO memberships (node_id, user_id, role, invited_at) VALUES (?, ?, 'contributor', 0)")
@@ -375,7 +377,7 @@ async fn archive_restore_and_purge() {
     assert!(page.contains("This goal is archived and will be permanently deleted on "));
     let r = send(&app, "GET", "/settings", Some(&c), None).await;
     assert!(r.body.contains("Archived goals and tasks"));
-    assert!(r.body.contains("· Goal · 1 more step</span>"));
+    assert!(!r.body.contains("· Goal · 1 more step</span>"), "Administrators don't see anyone's goals (T17)");
     assert!(r.body.contains(r#"<option value="30" selected>30 days</option>"#), "kept 30 days by default");
     assert!(send(&app, "GET", "/goals", Some(&c), None).await.body.contains("<b class=\"small grow\">Archived</b>"));
 
@@ -399,7 +401,8 @@ async fn archive_restore_and_purge() {
         .await
         .unwrap();
     assert_eq!(fluxo_web::nodes::purge_archived(&app.db).await.ok(), Some(2));
-    let left: Vec<String> = sqlx::query_scalar("SELECT title FROM nodes ORDER BY id").fetch_all(&app.db).await.unwrap();
+    let left: Vec<String> =
+        sqlx::query_scalar("SELECT title FROM nodes ORDER BY title").fetch_all(&app.db).await.unwrap();
     assert_eq!(left, vec!["Other", "Shared"], "what only it held is gone; shared work stays");
     let home: Option<i64> = sqlx::query_scalar("SELECT home_parent_id FROM nodes WHERE id = ?")
         .bind(shared)

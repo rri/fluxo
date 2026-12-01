@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT to_team FROM shares WHERE node_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "to_team",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1a48a0e355248de79dcbcb2caaff013ec0aca95fb91750635358d2ad582f91fc"
+}

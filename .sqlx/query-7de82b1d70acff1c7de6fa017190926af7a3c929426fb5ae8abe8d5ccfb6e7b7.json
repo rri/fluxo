@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE team_invites SET used_by = ?, used_at = ?, answer = ?\n         WHERE token_hash = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "7de82b1d70acff1c7de6fa017190926af7a3c929426fb5ae8abe8d5ccfb6e7b7"
+}

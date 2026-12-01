@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE nodes SET owner_id = ?, previous_owner_id = NULL, unowned_since = NULL\n                 WHERE id = ? AND team_id = ? AND owner_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "e9209224e5481b4707109bb8642f2f7b3ac9fd6aef175b44d0b0a17e202fd13f"
+}

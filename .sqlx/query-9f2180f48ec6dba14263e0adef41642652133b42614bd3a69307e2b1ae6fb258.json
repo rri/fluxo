@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT m.goal_id AS \"goal_id!\", m.p50_days, m.p85_days, m.at FROM forecast_marks m JOIN nodes n ON n.id = m.goal_id\n           WHERE n.space_user_id = ? OR n.team_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "goal_id!",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "p50_days",
+        "ordinal": 1,
+        "type_info": "Float"
+      },
+      {
+        "name": "p85_days",
+        "ordinal": 2,
+        "type_info": "Float"
+      },
+      {
+        "name": "at",
+        "ordinal": 3,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9f2180f48ec6dba14263e0adef41642652133b42614bd3a69307e2b1ae6fb258"
+}

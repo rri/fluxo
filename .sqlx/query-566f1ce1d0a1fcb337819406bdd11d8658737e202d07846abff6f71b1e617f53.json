@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE transfers SET status = 'cancelled', resolved_at = ?\n             WHERE status = 'pending' AND to_user NOT IN (SELECT value FROM json_each(?))\n               AND node_id IN (SELECT id FROM nodes WHERE team_id = ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "566f1ce1d0a1fcb337819406bdd11d8658737e202d07846abff6f71b1e617f53"
+}

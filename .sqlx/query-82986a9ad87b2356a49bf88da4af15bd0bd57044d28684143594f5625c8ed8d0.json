@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT from_team FROM shares WHERE to_team = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "from_team",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "82986a9ad87b2356a49bf88da4af15bd0bd57044d28684143594f5625c8ed8d0"
+}

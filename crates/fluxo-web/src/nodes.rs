@@ -27,7 +27,7 @@ pub(crate) async fn with_access(
     {
         return Ok(Err(forbidden()));
     }
-    let world = World::load(&app.db).await?;
+    let world = World::load(&app.db, ctx.user_id).await?;
     let access = world.access(ctx.user_id, id);
     if !access.can_read() {
         return Ok(Err(not_found()));
@@ -51,7 +51,7 @@ fn back_to(world: &World, id: Id, query: &str, anchor: &str) -> Response {
 
 macro_rules! gate {
     ($app:expr, $jar:expr, $csrf:expr, $id:expr, $need:expr) => {
-        match with_access(&$app, &$jar, Some(&$csrf), $id, $need).await? {
+        match $crate::nodes::with_access(&$app, &$jar, Some(&$csrf), $id, $need).await? {
             Ok(x) => x,
             Err(r) => return Ok(r),
         }
@@ -97,7 +97,9 @@ pub async fn parents(
     }
     match f.action.as_str() {
         "add" => {
+            // Links stay inside one space (T2); the target must be a goal the person works on.
             let target_ok = world.nodes.get(&f.goal).is_some_and(|g| g.is_goal() && g.archived_at.is_none())
+                && world.graph.same_space(id, f.goal)
                 && world.access(ctx.user_id, f.goal).can_contribute();
             if !target_ok {
                 return Ok(forbidden());
@@ -164,6 +166,7 @@ pub async fn needs(
     match f.action.as_str() {
         "add" => {
             let visible = world.nodes.get(&f.other).is_some_and(|n| n.archived_at.is_none())
+                && world.graph.same_space(id, f.other)
                 && world.access(ctx.user_id, f.other).can_read();
             if !visible || f.other == id {
                 return Ok(back_to(&world, id, "", "links-h"));
@@ -229,9 +232,11 @@ pub async fn add_risk(
     }
     let t = now();
     let mut tx = app.db.begin().await?;
+    let new_id = crate::util::fresh_id();
     let rid = sqlx::query_scalar!(
-        r#"INSERT INTO risks (node_id, title, impact_min_days, impact_max_days, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, ?) RETURNING id AS "id!""#,
+        r#"INSERT INTO risks (id, node_id, title, impact_min_days, impact_max_days, created_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!""#,
+        new_id,
         id,
         title,
         min,
@@ -273,11 +278,10 @@ pub async fn risk(
     if let Err(r) = require_user(&app, &jar).await? {
         return Ok(r);
     }
-    let Some(r) = sqlx::query!("SELECT node_id, title FROM risks WHERE id = ?", rid).fetch_optional(&app.db).await?
-    else {
-        return Ok(not_found());
-    };
-    let (node_id, risk_title) = (r.node_id, r.title);
+    let r = sqlx::query!("SELECT node_id, title FROM risks WHERE id = ?", rid).fetch_optional(&app.db).await?;
+    // A missing risk takes the same path as one in someone else's space (node 0 is never
+    // readable), so timing doesn't tell them apart.
+    let (node_id, risk_title) = r.map(|r| (r.node_id, r.title)).unwrap_or((0, String::new()));
     let (ctx, world, _) = gate!(app, jar, f.csrf, node_id, Access::Contribute);
     match f.action.as_str() {
         "likelihood" => {
@@ -379,10 +383,31 @@ pub(crate) fn doomed(world: &World, id: Id) -> Vec<Id> {
 }
 
 /// Delete, for good, every item archived longer ago than the retention period, with everything
-/// beneath it that feeds nothing else. Returns how many items went.
+/// beneath it that feeds nothing else. One space at a time (T20). Returns how many items went.
 pub async fn purge_archived(db: &sqlx::SqlitePool) -> Result<usize> {
     let cutoff = now() - store::retention_days(db).await? * 86_400;
-    let world = World::load(db).await?;
+    let spaces: Vec<store::Space> = sqlx::query!(
+        "SELECT DISTINCT team_id, space_user_id FROM nodes WHERE archived_at IS NOT NULL AND archived_at <= ?",
+        cutoff
+    )
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .filter_map(|r| match (r.team_id, r.space_user_id) {
+        (Some(t), _) => Some(store::Space::Team(t)),
+        (None, Some(u)) => Some(store::Space::Personal(u)),
+        _ => None,
+    })
+    .collect();
+    let mut total = 0;
+    for space in spaces {
+        total += purge_space(db, space, cutoff).await?;
+    }
+    Ok(total)
+}
+
+async fn purge_space(db: &sqlx::SqlitePool, space: store::Space, cutoff: i64) -> Result<usize> {
+    let world = World::load_space(db, space).await?;
     let mut due: Vec<Id> =
         world.nodes.values().filter(|n| n.archived_at.is_some_and(|a| a <= cutoff)).map(|n| n.id).collect();
     // Shallowest first, so an archived goal takes along archived steps beneath it.

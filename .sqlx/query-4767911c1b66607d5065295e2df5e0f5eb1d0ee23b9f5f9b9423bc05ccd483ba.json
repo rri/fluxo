@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.id AS \"id!\", t.name FROM teams t JOIN team_members m ON m.team_id = t.id\n               WHERE m.user_id = ? AND t.parent_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "4767911c1b66607d5065295e2df5e0f5eb1d0ee23b9f5f9b9423bc05ccd483ba"
+}

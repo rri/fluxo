@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH RECURSIVE\n             up(id) AS (SELECT value FROM json_each(?)\n                        UNION SELECT t.parent_id FROM teams t JOIN up ON t.id = up.id WHERE t.parent_id IS NOT NULL),\n             down(id) AS (SELECT t.id FROM teams t WHERE t.id IN (SELECT id FROM up) AND t.parent_id IS NULL\n                          UNION SELECT t.id FROM teams t JOIN down ON t.parent_id = down.id)\n           SELECT id AS \"id!\", name, parent_id, share_in, share_in_accept, share_out, name_visible,\n                  ceil_share_in, ceil_share_out, ceil_names\n           FROM teams WHERE id IN (SELECT id FROM down)",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "parent_id",
+        "ordinal": 2,
+        "type_info": "Integer"
+      },
+      {
+        "name": "share_in",
+        "ordinal": 3,
+        "type_info": "Integer"
+      },
+      {
+        "name": "share_in_accept",
+        "ordinal": 4,
+        "type_info": "Integer"
+      },
+      {
+        "name": "share_out",
+        "ordinal": 5,
+        "type_info": "Integer"
+      },
+      {
+        "name": "name_visible",
+        "ordinal": 6,
+        "type_info": "Integer"
+      },
+      {
+        "name": "ceil_share_in",
+        "ordinal": 7,
+        "type_info": "Integer"
+      },
+      {
+        "name": "ceil_share_out",
+        "ordinal": 8,
+        "type_info": "Integer"
+      },
+      {
+        "name": "ceil_names",
+        "ordinal": 9,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "281c46453e78228018ab5395015809d86ae3a451cab2a5f188de4523a3c95b3c"
+}

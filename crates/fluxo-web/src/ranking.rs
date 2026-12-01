@@ -14,8 +14,8 @@ use std::collections::{HashMap, HashSet};
 
 use sqlx::SqlitePool;
 
-use crate::forecast::{self, Forecasts, OpenRisk, Tweak};
-use crate::store::{Id, World};
+use crate::forecast::{self, OpenRisk, Tweak, View};
+use crate::store::{Id, Space, World};
 use crate::views::days;
 use crate::{AppState, Result};
 
@@ -55,6 +55,7 @@ pub struct Item {
     pub startable: Option<Id>,
     tweak: Tweak,
     tops: Vec<Id>,
+    space: Space,
 }
 
 /// Top-level goals `id` ultimately feeds (not archived or achieved).
@@ -84,11 +85,11 @@ fn tops(world: &World, id: Id) -> Vec<Id> {
     out
 }
 
-fn crit(f: &Forecasts, goal: Id, node: Id) -> f64 {
+fn crit(f: &View, goal: Id, node: Id) -> f64 {
     if goal == node {
         return 1.0;
     }
-    f.by_node.get(&goal).and_then(|g| g.criticality.get(&node)).copied().unwrap_or(0.0) as f64
+    f.get(&goal).and_then(|g| g.criticality.get(&node)).copied().unwrap_or(0.0) as f64
 }
 
 fn spread(clarity: Option<&str>) -> (f64, f64) {
@@ -104,8 +105,12 @@ fn pct(x: f64) -> String {
 }
 
 /// Everything rankable for `user`, best first. Gains for the top items are exact.
-pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &Forecasts, user: Id) -> Result<Vec<Item>> {
-    let risks = forecast::open_risks(db).await?;
+pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &View, user: Id) -> Result<Vec<Item>> {
+    // Only the person's own spaces: nothing elsewhere is theirs to act on.
+    let mut risks = Vec::new();
+    for space in world.spaces().into_iter().filter(|s| world.owns_space(*s)) {
+        risks.extend(forecast::open_risks(db, space).await?);
+    }
     let mut items = Vec::new();
     let can_act = |id: Id| world.access(user, id).can_contribute() && world.nodes[&id].archived_at.is_none();
     let goal_names = |ts: &[Id]| {
@@ -161,6 +166,7 @@ pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &Forecasts,
                 startable: (n.status == "todo" && blocker.is_none()).then_some(n.id),
                 tweak: Tweak::SettleTask(n.id),
                 tops: ts.clone(),
+                space: n.space,
             });
         }
         if n.is_goal() && n.achieved_at.is_none() {
@@ -181,10 +187,11 @@ pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &Forecasts,
                     startable: None,
                     tweak: Tweak::None,
                     tops: Vec::new(),
+                    space: n.space,
                 }),
                 (false, _, Some(cov @ ("partial" | "low"))) => {
                     let share = if cov == "partial" { 0.25 } else { 0.75 };
-                    let own = f.by_node.get(&n.id).map(|g| g.p50).unwrap_or(0.0);
+                    let own = f.get(&n.id).map(|g| g.p50).unwrap_or(0.0);
                     let known = own / (1.0 + share / 2.0);
                     let unknown = known * share / 2.0;
                     let c: f64 = gts.iter().map(|g| crit(f, *g, n.id)).sum();
@@ -205,6 +212,7 @@ pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &Forecasts,
                         startable: None,
                         tweak: Tweak::FullCoverage(n.id),
                         tops: gts,
+                        space: n.space,
                     });
                 }
                 _ => {}
@@ -240,6 +248,7 @@ pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &Forecasts,
             startable: None,
             tweak: Tweak::DropRisk(r.id),
             tops: ts,
+            space: n.space,
         });
     }
 
@@ -259,18 +268,27 @@ fn sort(items: &mut [Item]) {
     });
 }
 
-/// Replace the estimates of the top items with exact rechecks, cached per forecast fingerprint
-/// and shared by everyone (an item's effect doesn't depend on who's looking).
+/// Replace the estimates of the top items with exact rechecks, cached per space and forecast
+/// fingerprint, and shared by everyone in the space (an item's effect doesn't depend on who's
+/// looking).
 async fn refine(app: &AppState, world: &World, risks: &[OpenRisk], items: &mut [Item]) -> Result<()> {
-    let fingerprint =
-        app.forecasts.lock().expect("forecast cache lock").as_ref().map(|f| f.fingerprint.clone()).unwrap_or_default();
+    let fingerprint = |space: Space| {
+        app.forecasts
+            .lock()
+            .expect("forecast cache lock")
+            .get(&space)
+            .map(|f| f.fingerprint.clone())
+            .unwrap_or_default()
+    };
     let mut todo: Vec<usize> = Vec::new();
     {
         let cache = app.rechecks.lock().expect("recheck cache lock");
         for (i, it) in
             items.iter_mut().enumerate().filter(|(_, it)| it.gain.is_some() && it.tweak != Tweak::None).take(EXACT)
         {
-            match cache.get(&(fingerprint.clone(), it.tweak)) {
+            let hit =
+                cache.get(&it.space).filter(|(fp, _)| *fp == fingerprint(it.space)).and_then(|(_, m)| m.get(&it.tweak));
+            match hit {
                 Some(&g) => {
                     it.gain = Some(g);
                     it.exact = true;
@@ -282,27 +300,47 @@ async fn refine(app: &AppState, world: &World, risks: &[OpenRisk], items: &mut [
     if todo.is_empty() {
         return Ok(());
     }
-    let all_tops: Vec<Id> = {
-        let mut v: Vec<Id> = todo.iter().flat_map(|&i| items[i].tops.clone()).collect();
-        v.sort_unstable();
-        v.dedup();
-        v
-    };
-    let base = forecast::means(world, risks, Tweak::None, &all_tops).await?;
-    for i in todo {
-        let after = forecast::means(world, risks, items[i].tweak, &items[i].tops).await?;
-        let gain: f64 = items[i]
-            .tops
+    let mut spaces: Vec<Space> = todo.iter().map(|&i| items[i].space).collect();
+    spaces.sort_unstable();
+    spaces.dedup();
+    for space in spaces {
+        let here: Vec<usize> = todo.iter().copied().filter(|&i| items[i].space == space).collect();
+        let space_risks: Vec<OpenRisk> = risks
             .iter()
-            .map(|g| (base.get(g).copied().unwrap_or(0.0) - after.get(g).copied().unwrap_or(0.0)).max(0.0))
-            .sum();
-        items[i].gain = Some(gain);
-        items[i].exact = true;
-        let mut cache = app.rechecks.lock().expect("recheck cache lock");
-        if cache.keys().next().is_some_and(|(fp, _)| *fp != fingerprint) {
-            cache.clear(); // a new forecast: old rechecks no longer apply
+            .filter(|r| world.nodes.get(&r.node).is_some_and(|n| n.space == space))
+            .map(|r| OpenRisk {
+                id: r.id,
+                node: r.node,
+                title: r.title.clone(),
+                likelihood: r.likelihood,
+                min: r.min,
+                max: r.max,
+            })
+            .collect();
+        let all_tops: Vec<Id> = {
+            let mut v: Vec<Id> = here.iter().flat_map(|&i| items[i].tops.clone()).collect();
+            v.sort_unstable();
+            v.dedup();
+            v
+        };
+        let fp = fingerprint(space);
+        let base = forecast::means(app, world, space, &space_risks, Tweak::None, &all_tops).await?;
+        for i in here {
+            let after = forecast::means(app, world, space, &space_risks, items[i].tweak, &items[i].tops).await?;
+            let gain: f64 = items[i]
+                .tops
+                .iter()
+                .map(|g| (base.get(g).copied().unwrap_or(0.0) - after.get(g).copied().unwrap_or(0.0)).max(0.0))
+                .sum();
+            items[i].gain = Some(gain);
+            items[i].exact = true;
+            let mut cache = app.rechecks.lock().expect("recheck cache lock");
+            let entry = cache.entry(space).or_insert_with(|| (fp.clone(), HashMap::new()));
+            if entry.0 != fp {
+                *entry = (fp.clone(), HashMap::new()); // a new forecast: old rechecks no longer apply
+            }
+            entry.1.insert(items[i].tweak, gain);
         }
-        cache.insert((fingerprint.clone(), items[i].tweak), gain);
     }
     Ok(())
 }
@@ -316,4 +354,5 @@ pub async fn snoozed(db: &SqlitePool, user: Id, today: &str) -> Result<HashSet<S
         .collect())
 }
 
-pub type RecheckCache = HashMap<(Vec<u8>, Tweak), f64>;
+/// Per space: the forecast fingerprint the rechecks belong to, and each recheck's gain.
+pub type RecheckCache = HashMap<Space, (Vec<u8>, HashMap<Tweak, f64>)>;

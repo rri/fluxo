@@ -154,7 +154,7 @@ html.js .no-js { display: none !important; }
   .topbar .iconbtn { margin-right: 4px; }
 }
 .mainnav { display: flex; align-items: center; gap: 4px; }
-/* Phones (G8): Focus and Goals become large floating buttons at the bottom right, high enough to
+/* Phones (G8): Focus, Goals and Teams become large floating buttons at the bottom right, high enough to
    clear the home indicator and the strip where a tap opens Safari's toolbar instead. */
 @media (max-width: 640px) {
   /* A backdrop filter would make the bar, not the screen, the floating buttons' frame. */
@@ -168,7 +168,7 @@ html.js .no-js { display: none !important; }
     box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
   }
   .mainnav .navlink {
-    min-height: 56px; min-width: 92px; padding: 0 18px; justify-content: center;
+    min-height: 56px; min-width: 80px; padding: 0 14px; justify-content: center;
     border-radius: 999px; font-size: 16px; font-weight: 550; color: var(--text-2);
   }
   .mainnav .navlink[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }

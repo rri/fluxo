@@ -15,7 +15,15 @@ async fn token(app: &App, c: &str, path: &str) -> String {
 async fn goal(app: &App, c: &str, title: &str, parent: Option<i64>) -> i64 {
     let t = token(app, c, "/goals/new").await;
     let p = parent.map(|p| p.to_string()).unwrap_or_default();
-    let r = send(app, "POST", "/goals", Some(c), Some(&format!("csrf={t}&title={}&why=&parent={p}", enc(title)))).await;
+    let space = everyone(app).await;
+    let r = send(
+        app,
+        "POST",
+        "/goals",
+        Some(c),
+        Some(&format!("csrf={t}&title={}&why=&parent={p}&space={space}", enc(title))),
+    )
+    .await;
     r.location.unwrap().trim_start_matches("/goals/").parse().unwrap()
 }
 
@@ -29,7 +37,7 @@ async fn task(app: &App, c: &str, goal: i64, title: &str) -> i64 {
         Some(&format!("csrf={t}&title={}&kind=task&estimate=2&clarity=low", enc(title))),
     )
     .await;
-    sqlx::query_scalar("SELECT MAX(id) FROM nodes").fetch_one(&app.db).await.unwrap()
+    newest_node(app).await
 }
 
 /// A request with its raw response headers and body bytes.

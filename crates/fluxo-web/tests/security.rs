@@ -213,7 +213,7 @@ async fn g10_user_text_is_escaped_everywhere_it_shows() {
     .await;
     send(&app, "POST", "/settings/profile", Some(&ada), Some(&format!("csrf={t}&display_name={}", enc(evil)))).await;
     send(&app, "POST", "/settings/admin/invites", Some(&ada), Some(&format!("csrf={t}&note={}", enc(evil)))).await;
-    let task: i64 = sqlx::query_scalar("SELECT MAX(id) FROM nodes").fetch_one(&app.db).await.unwrap();
+    let task: i64 = newest_node(&app).await;
     for path in
         ["/".to_string(), "/goals".into(), g.clone(), format!("/tasks/{task}"), "/settings".into(), "/goals/new".into()]
     {

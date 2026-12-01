@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT l.child_id, l.parent_id FROM node_parents l JOIN nodes n ON n.id = l.child_id\n         WHERE n.space_user_id = ? OR n.team_id IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [
+      {
+        "name": "child_id",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "parent_id",
+        "ordinal": 1,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f62cdc11dcd7658333cc0445529b0d84fd023e42d72a870f4d6b8bbb1c99bd6c"
+}

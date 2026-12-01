@@ -59,15 +59,6 @@ pub struct CodeRow {
     pub active: bool,
 }
 
-pub struct ArchivedRow {
-    pub title: String,
-    pub kind: &'static str,
-    pub owner: String,
-    pub archived: String,
-    pub purge: String,
-    pub also: usize,
-}
-
 /// A day off, or a run of consecutive days off, as one chip.
 pub struct DayOff {
     pub from: String,
@@ -81,11 +72,9 @@ pub struct AdminView {
     pub codes: Vec<CodeRow>,
     pub issued: Option<crate::recovery::Issued>,
     pub lookup: String,
-    pub archived: Vec<ArchivedRow>,
     pub people: Vec<crate::admin::AdminPerson>,
     pub admins: usize,
     pub retention: i64,
-    pub unowned: Vec<crate::admin::UnownedRow>,
 }
 
 /// Things shown once on the page that follows an action.
@@ -97,6 +86,8 @@ pub struct Shown {
     pub lookup: String,
     /// New 2FA recovery codes, and whether this is first-time setup.
     pub codes: Option<(Vec<String>, bool)>,
+    /// A team invitation link just made: (team, link).
+    pub team_invite: Option<(i64, String)>,
 }
 
 /// Shown values waiting for the redirect that follows a post, by session. Never written to disk.
@@ -180,9 +171,6 @@ fn notice(q: &Notice, who: &str) -> (&'static str, Runs, bool) {
             let after = vec![(" is no longer an ".into(), false), ("Administrator".into(), true), (".".into(), false)];
             return ("roles", about("", after), false);
         }
-        (Some("assigned"), false) => {
-            return ("unowned", about("Offered to ", plain(". It stays here until they accept.")), false);
-        }
         _ => {}
     }
     if let Some(k) = q.done.as_deref() {
@@ -217,7 +205,6 @@ fn notice(q: &Notice, who: &str) -> (&'static str, Runs, bool) {
             "throttled-pw" => ("password", crate::throttle::MESSAGE),
             "throttled-tfa" => ("tfa", crate::throttle::MESSAGE),
             "last-admin" => ("roles", "There has to be at least one Administrator. Make someone else one first."),
-            "no-user" => ("unowned", "No one has that username."),
             "calendar-tz" => ("calendar", "Enter a time zone name like Europe/Lisbon or America/New_York."),
             "off-dates" => ("days-off", "Pick a start date, and an end date on or after it."),
             "off-long" => ("days-off", "Add at most a year at a time."),
@@ -254,7 +241,7 @@ fn day_off_chips(days: &[String]) -> Vec<DayOff> {
         .collect()
 }
 
-fn link_base(headers: &HeaderMap, secure: bool) -> String {
+pub(crate) fn link_base(headers: &HeaderMap, secure: bool) -> String {
     let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("localhost");
     format!("{}://{host}", if secure { "https" } else { "http" })
 }
@@ -338,31 +325,14 @@ async fn render(app: &AppState, ctx: &Ctx, n: (&str, Runs, bool), shown: Shown) 
                 CodeRow { id: r.id, username: r.username, issued_by, created: date(r.created_at), status, active }
             })
             .collect();
+        // Administrators see nothing of teams or anyone's goals (T17): only the retention setting.
         let retention = crate::store::retention_days(&app.db).await?;
-        let world = crate::store::World::load(&app.db).await?;
-        let names = crate::store::usernames(&app.db).await?;
-        let mut archived: Vec<&crate::store::Node> = world.nodes.values().filter(|n| n.archived_at.is_some()).collect();
-        archived.sort_by_key(|n| std::cmp::Reverse(n.archived_at));
-        let archived = archived
-            .into_iter()
-            .map(|n| ArchivedRow {
-                title: n.title.clone(),
-                kind: if n.is_goal() { "Goal" } else { "Task" },
-                owner: n.owner_id.and_then(|o| names.get(&o).cloned()).unwrap_or_else(|| "no one".into()),
-                archived: n.archived_at.map(date).unwrap_or_default(),
-                purge: n.archived_at.map(|a| date(a + retention * 86_400)).unwrap_or_default(),
-                also: crate::nodes::doomed(&world, n.id).len() - 1,
-            })
-            .collect();
         let people = crate::admin::people(&app.db, ctx.user_id).await?;
         let admins = people.iter().filter(|p| p.is_admin).count();
-        let unowned = crate::admin::unowned(&app.db, &world).await?;
         Some(AdminView {
             people,
             admins,
             retention,
-            unowned,
-            archived,
             signup_mode,
             invites,
             codes,
@@ -671,8 +641,10 @@ pub async fn create_invite(
     let hash = crate::account::token_hash(&token);
     let note: String = crate::views::clean(&f.note, false).chars().take(100).collect();
     let (t, expires) = (now(), now() + INVITE_DAYS * 86_400);
-    let id = sqlx::query!(
-        "INSERT INTO signup_invites (token_hash, created_by, note, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+    let id = crate::util::fresh_id();
+    sqlx::query!(
+        "INSERT INTO signup_invites (id, token_hash, created_by, note, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+        id,
         hash,
         ctx.user_id,
         note,
@@ -680,8 +652,7 @@ pub async fn create_invite(
         expires
     )
     .execute(&app.db)
-    .await?
-    .last_insert_rowid();
+    .await?;
     // The link is shown once, next to its invitation, and never stored.
     let base = app.public_url.clone().unwrap_or_else(|| link_base(&headers, app.secure_cookies));
     let link = format!("{base}/join/{token}");

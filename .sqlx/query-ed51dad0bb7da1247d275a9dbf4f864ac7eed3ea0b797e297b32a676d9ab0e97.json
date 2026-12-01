@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO team_events (team_id, actor_id, about_user, kind, detail, at) VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "ed51dad0bb7da1247d275a9dbf4f864ac7eed3ea0b797e297b32a676d9ab0e97"
+}

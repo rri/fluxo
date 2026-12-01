@@ -345,7 +345,7 @@
     }).catch(function () {});
   }
 
-  /* ---------- Keyboard: g f → Focus, g g → Goals, g s → Settings ---------- */
+  /* ---------- Keyboard: g f → Focus, g g → Goals, g t → Teams, g s → Settings ---------- */
   var g = false;
   document.addEventListener('keydown', function (e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -354,6 +354,7 @@
     if (e.key === 'g') { g = true; setTimeout(function () { g = false; }, 800); return; }
     if (g && e.key === 'f') location.href = '/';
     if (g && e.key === 's') location.href = '/settings';
+    if (g && e.key === 't') location.href = '/teams';
     g = false;
   });
 })();

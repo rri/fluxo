@@ -12,7 +12,7 @@ use fluxo_core::access::{Access, Role};
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::nodes::{gate, not_found, with_access};
+use crate::nodes::{gate, not_found};
 use crate::store::{self, Id, World};
 use crate::{Result, Shared, forbidden, initials, now, page, require_user};
 
@@ -35,6 +35,12 @@ pub struct PersonRow {
 pub struct PeopleView {
     pub rows: Vec<PersonRow>,
     pub can_invite: bool,
+    /// Members of the item's team who could be invited (T16): no role here yet, not the owner.
+    pub candidates: Vec<crate::views::Option_>,
+    /// Members of the item's team who could be offered ownership.
+    pub heirs: Vec<crate::views::Option_>,
+    /// Looking at another team's shared goal: its people stay out of view.
+    pub foreign: bool,
     /// Signed-in reader of a public item with no role: offer "Watch".
     pub can_watch: bool,
     /// Holds a role directly on this item and isn't its owner: offer "Leave" / "Stop watching".
@@ -42,13 +48,34 @@ pub struct PeopleView {
     pub transfer_to: String,
 }
 
-/// Who's on `id`: its owner, roles held here, and roles inherited from goals above.
+/// Who's on `id`: its owner, roles held here, and roles inherited from goals above. For someone
+/// outside the item's space (reading a shared goal), only their own Watch.
 pub async fn view(db: &sqlx::SqlitePool, world: &World, me: Id, id: Id, access: Access) -> Result<PeopleView> {
+    let node = &world.nodes[&id];
+    if !world.owns_space(node.space) {
+        let watching = sqlx::query_scalar!(
+            "SELECT COUNT(*) FROM memberships WHERE node_id = ? AND user_id = ? AND status = 'active'",
+            id,
+            me
+        )
+        .fetch_one(db)
+        .await?
+            > 0;
+        return Ok(PeopleView {
+            rows: Vec::new(),
+            can_invite: false,
+            candidates: Vec::new(),
+            heirs: Vec::new(),
+            foreign: true,
+            can_watch: access == Access::Read && node.archived_at.is_none(),
+            my_direct_role: if watching { "watcher".into() } else { String::new() },
+            transfer_to: String::new(),
+        });
+    }
     let names = store::usernames(db).await?;
     let name = |u: Id| names.get(&u).cloned().unwrap_or_else(|| "someone".into());
     let mut rows = Vec::new();
     let mut seen = HashSet::new();
-    let node = &world.nodes[&id];
     if let Some(o) = node.owner_id {
         seen.insert(o);
         rows.push(PersonRow {
@@ -137,9 +164,22 @@ pub async fn view(db: &sqlx::SqlitePool, world: &World, me: Id, id: Id, access: 
     let transfer = sqlx::query!(r#"SELECT to_user FROM transfers WHERE node_id = ? AND status = 'pending'"#, id)
         .fetch_optional(db)
         .await?;
+    // Roles and ownership go only to members of the item's team (T16); Personal items have none.
+    let team_members = match node.space {
+        store::Space::Team(t) => crate::teams::members(db, t).await?,
+        store::Space::Personal(_) => Vec::new(),
+    };
+    let has_role: HashSet<Id> = rows.iter().filter(|r| r.from.is_empty()).map(|r| r.user).collect();
+    let option = |(u, n): &(Id, String)| crate::views::Option_ { value: *u, label: n.clone(), selected: false };
+    let candidates = team_members.iter().filter(|(u, _)| !has_role.contains(u)).map(option).collect();
+    let heirs = team_members.iter().filter(|(u, _)| node.owner_id != Some(*u)).map(option).collect();
+    let personal = matches!(node.space, store::Space::Personal(_));
     Ok(PeopleView {
         rows,
-        can_invite: access.is_owner() && node.archived_at.is_none(),
+        can_invite: access.is_owner() && node.archived_at.is_none() && !personal,
+        candidates,
+        heirs,
+        foreign: false,
         can_watch: access == Access::Read && node.archived_at.is_none() && !world.is_private(id),
         my_direct_role,
         transfer_to: transfer.map(|t| name(t.to_user)).unwrap_or_default(),
@@ -152,11 +192,16 @@ fn back(world: &World, id: Id, query: &str) -> Response {
     Redirect::to(&format!("{href}{q}#people")).into_response()
 }
 
-async fn user_by_name(db: &sqlx::SqlitePool, name: &str) -> Result<Option<Id>> {
-    let n = name.trim().to_lowercase();
-    Ok(sqlx::query_scalar!(r#"SELECT id AS "id!" FROM users WHERE username = ? AND deleted_at IS NULL"#, n)
-        .fetch_optional(db)
-        .await?)
+/// Is `user` a member of the team `node` lives in? (Personal items have no one else.)
+fn in_team(world: &World, node: Id, members: &HashSet<Id>, user: Id) -> bool {
+    matches!(world.nodes.get(&node).map(|n| n.space), Some(store::Space::Team(_))) && members.contains(&user)
+}
+
+async fn team_of(db: &sqlx::SqlitePool, world: &World, node: Id) -> Result<HashSet<Id>> {
+    Ok(match world.nodes.get(&node).map(|n| n.space) {
+        Some(store::Space::Team(t)) => crate::teams::members(db, t).await?.into_iter().map(|(u, _)| u).collect(),
+        _ => HashSet::new(),
+    })
 }
 
 // ---------------------------------------------------------------- invite, change, remove, watch, leave
@@ -165,8 +210,6 @@ async fn user_by_name(db: &sqlx::SqlitePool, name: &str) -> Result<Option<Id>> {
 pub struct PeopleForm {
     csrf: String,
     action: String,
-    #[serde(default)]
-    username: String,
     #[serde(default)]
     role: String,
     #[serde(default)]
@@ -187,9 +230,11 @@ pub async fn people(
             if !access.is_owner() {
                 return Ok(forbidden());
             }
-            let Some(u) = user_by_name(&app.db, &f.username).await? else {
-                return Ok(back(&world, id, "error=no-user"));
-            };
+            // Only members of the item's team can be invited (T16).
+            let u = f.user;
+            if !in_team(&world, id, &team_of(&app.db, &world, id).await?, u) {
+                return Ok(back(&world, id, "error=not-member"));
+            }
             if world.nodes[&id].owner_id == Some(u) {
                 return Ok(back(&world, id, "error=already"));
             }
@@ -262,7 +307,7 @@ pub async fn people(
                 store::record(&app.db, id, ctx.user_id, "member_left", json!({ "user": ctx.user_id })).await?;
             }
             // Leaving a private goal leaves nothing to look at.
-            if !World::load(&app.db).await?.access(ctx.user_id, id).can_read() {
+            if !World::load(&app.db, ctx.user_id).await?.access(ctx.user_id, id).can_read() {
                 return Ok(Redirect::to("/goals").into_response());
             }
         }
@@ -305,7 +350,7 @@ pub async fn invitation_page(State(app): State<Shared>, jar: CookieJar, Path(id)
     )
     .fetch_optional(&app.db)
     .await?;
-    let world = World::load(&app.db).await?;
+    let world = World::load(&app.db, ctx.user_id).await?;
     let (Some(m), Some(n)) = (m, world.nodes.get(&id)) else { return Ok(not_found()) };
     let names = store::usernames(&app.db).await?;
     let mut below = 0;
@@ -355,8 +400,10 @@ pub async fn invitation_answer(
         return Ok(forbidden());
     }
     let cutoff = now() - INVITE_DAYS * 86_400;
-    // An archived item can't be joined; the invitation waits in case it's restored.
-    if World::load(&app.db).await?.nodes.get(&id).is_none_or(|n| n.archived_at.is_some()) {
+    // An archived item can't be joined; the invitation waits in case it's restored. Nor can an item
+    // in a team the person has left.
+    let world = World::load(&app.db, ctx.user_id).await?;
+    if world.nodes.get(&id).is_none_or(|n| n.archived_at.is_some() || !world.owns_space(n.space)) {
         return Ok(Redirect::to("/").into_response());
     }
     if f.answer == "accept" {
@@ -373,7 +420,7 @@ pub async fn invitation_answer(
         .await?;
         if let Some(role) = role {
             store::record(&app.db, id, ctx.user_id, "member_joined", json!({ "role": role })).await?;
-            let href = World::load(&app.db).await?.nodes.get(&id).map(|n| n.href()).unwrap_or_else(|| "/".into());
+            let href = world.nodes.get(&id).map(|n| n.href()).unwrap_or_else(|| "/".into());
             return Ok(Redirect::to(&href).into_response());
         }
     } else {
@@ -395,7 +442,7 @@ pub struct TransferForm {
     csrf: String,
     action: String,
     #[serde(default)]
-    username: String,
+    user: Id,
     #[serde(default)]
     note: String,
 }
@@ -410,9 +457,11 @@ pub async fn transfer(
     let t = now();
     match f.action.as_str() {
         "request" => {
-            let Some(u) = user_by_name(&app.db, &f.username).await? else {
-                return Ok(back(&world, id, "error=no-user"));
-            };
+            // Ownership goes only to members of the item's team (T16).
+            let u = f.user;
+            if !in_team(&world, id, &team_of(&app.db, &world, id).await?, u) {
+                return Ok(back(&world, id, "error=not-member"));
+            }
             if world.nodes[&id].owner_id == Some(u) {
                 return Ok(back(&world, id, "error=already-owner"));
             }
@@ -426,8 +475,10 @@ pub async fn transfer(
             )
             .execute(&mut *tx)
             .await?;
+            let tid = crate::util::fresh_id();
             sqlx::query!(
-                "INSERT INTO transfers (node_id, from_user, to_user, note, created_at) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO transfers (id, node_id, from_user, to_user, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                tid,
                 id,
                 from,
                 u,
@@ -486,7 +537,7 @@ pub async fn transfer_page(State(app): State<Shared>, jar: CookieJar, Path(tid):
     )
     .fetch_optional(&app.db)
     .await?;
-    let world = World::load(&app.db).await?;
+    let world = World::load(&app.db, ctx.user_id).await?;
     let Some(tr) = tr else { return Ok(not_found()) };
     let Some(n) = world.nodes.get(&tr.node_id) else { return Ok(not_found()) };
     let names = store::usernames(&app.db).await?;
@@ -546,7 +597,9 @@ pub async fn transfer_answer(
     else {
         return Ok(Redirect::to("/").into_response());
     };
-    if f.answer != "accept" {
+    let world = World::load(&app.db, ctx.user_id).await?;
+    let member = world.nodes.get(&tr.node_id).is_some_and(|n| world.owns_space(n.space));
+    if f.answer != "accept" || !member {
         sqlx::query!("UPDATE transfers SET status = 'declined', resolved_at = ? WHERE id = ?", t, tid)
             .execute(&app.db)
             .await?;
@@ -594,7 +647,7 @@ pub async fn transfer_answer(
         json!({ "from": tr.from_user, "to": ctx.user_id }),
     )
     .await?;
-    let href = World::load(&app.db).await?.nodes.get(&tr.node_id).map(|n| n.href()).unwrap_or_else(|| "/".into());
+    let href = world.nodes.get(&tr.node_id).map(|n| n.href()).unwrap_or_else(|| "/".into());
     Ok(Redirect::to(&href).into_response())
 }
 

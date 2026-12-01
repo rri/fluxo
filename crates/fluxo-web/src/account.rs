@@ -97,9 +97,11 @@ async fn insert_user(
 ) -> Result<Option<i64>> {
     let t = now();
     let admin = is_admin as i64;
+    let new_id = crate::util::fresh_id();
     let id = sqlx::query_scalar!(
-        "INSERT INTO users (username, password_hash, is_administrator, created_at) VALUES (?, ?, ?, ?)
+        "INSERT INTO users (id, username, password_hash, is_administrator, created_at) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (username) DO NOTHING RETURNING id",
+        new_id,
         username,
         password_hash,
         admin,

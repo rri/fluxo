@@ -85,3 +85,25 @@ mod tests {
         assert_eq!(day_number("2026-02-30"), None);
     }
 }
+
+/// A fresh random ID for a row people can address (T23): from 2³² up to 2⁵³ (so it survives
+/// JavaScript numbers), so addresses don't reveal how many rows came before.
+pub fn fresh_id() -> i64 {
+    use rand::Rng;
+    const LO: u64 = 1 << 32;
+    const HI: u64 = 1 << 53;
+    let mut b = [0u8; 8];
+    rand::rng().fill_bytes(&mut b);
+    (LO + u64::from_le_bytes(b) % (HI - LO)) as i64
+}
+
+#[cfg(test)]
+mod id_tests {
+    #[test]
+    fn fresh_ids_are_in_range_and_differ() {
+        let a: Vec<i64> = (0..1000).map(|_| super::fresh_id()).collect();
+        assert!(a.iter().all(|&i| (1i64 << 32..1i64 << 53).contains(&i)));
+        let set: std::collections::HashSet<_> = a.iter().collect();
+        assert_eq!(set.len(), a.len());
+    }
+}

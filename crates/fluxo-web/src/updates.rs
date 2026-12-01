@@ -8,7 +8,7 @@ use fluxo_core::access::Access;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::store::{Id, World};
+use crate::store::{Id, Space, World};
 use crate::util::ago;
 use crate::{Result, now};
 
@@ -32,7 +32,6 @@ const UPDATE_KINDS: &[&str] = &[
 ];
 
 pub struct Event {
-    pub id: Id,
     pub node: Id,
     pub actor: Option<Id>,
     pub kind: String,
@@ -54,29 +53,70 @@ pub fn hears(world: &World, user: Id, node: Id) -> bool {
     world.role(user, node) >= Access::Watch
 }
 
-pub async fn recent(db: &SqlitePool, since: i64) -> Result<Vec<Event>> {
-    Ok(sqlx::query!(
-        r#"SELECT id AS "id!", node_id, actor_id, kind, detail, at FROM events WHERE at >= ? ORDER BY id DESC"#,
-        since
-    )
-    .fetch_all(db)
-    .await?
-    .into_iter()
-    .map(|r| Event {
-        id: r.id,
-        node: r.node_id,
-        actor: r.actor_id,
-        kind: r.kind,
-        detail: serde_json::from_str(&r.detail).unwrap_or(Value::Null),
-        at: r.at,
-    })
-    .collect())
+macro_rules! events_from {
+    ($rows:expr) => {
+        $rows
+            .into_iter()
+            .map(|r| Event {
+                node: r.node_id,
+                actor: r.actor_id,
+                kind: r.kind,
+                detail: serde_json::from_str(&r.detail).unwrap_or(Value::Null),
+                at: r.at,
+            })
+            .collect::<Vec<Event>>()
+    };
 }
 
-/// Updates for `user`, newest first.
+/// Events since `since` on items in the spaces `world` holds (its viewer's own spaces and the
+/// teams sharing with them), newest first. Nothing from any other space is read.
+pub async fn recent(db: &SqlitePool, world: &World, since: i64) -> Result<Vec<Event>> {
+    let teams = world.scope.all_teams_json();
+    let person = world.viewer;
+    let rows = sqlx::query!(
+        r#"SELECT e.node_id, e.actor_id, e.kind, e.detail, e.at FROM events e JOIN nodes n ON n.id = e.node_id
+           WHERE e.at >= ? AND (n.space_user_id = ? OR n.team_id IN (SELECT value FROM json_each(?)))
+           ORDER BY e.id DESC"#,
+        since,
+        person,
+        teams
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(events_from!(rows))
+}
+
+/// Events since `since` on items in one space, newest first.
+pub async fn recent_in_space(db: &SqlitePool, space: Space, since: i64) -> Result<Vec<Event>> {
+    let (person, team) = crate::forecast::space_params(space);
+    let rows = sqlx::query!(
+        r#"SELECT e.node_id, e.actor_id, e.kind, e.detail, e.at FROM events e JOIN nodes n ON n.id = e.node_id
+           WHERE e.at >= ? AND (n.space_user_id = ? OR n.team_id = ?)
+           ORDER BY e.id DESC"#,
+        since,
+        person,
+        team
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(events_from!(rows))
+}
+
+/// Every event on one item, newest first.
+pub async fn of_node(db: &SqlitePool, node: Id) -> Result<Vec<Event>> {
+    let rows = sqlx::query!(
+        r#"SELECT node_id, actor_id, kind, detail, at FROM events WHERE node_id = ? ORDER BY id DESC"#,
+        node
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(events_from!(rows))
+}
+
+/// Updates for `world`'s viewer, newest first.
 pub async fn for_user(db: &SqlitePool, world: &World, user: Id) -> Result<Vec<Event>> {
     let since = now() - KEEP_DAYS * 86_400;
-    Ok(recent(db, since)
+    Ok(recent(db, world, since)
         .await?
         .into_iter()
         .filter(|e| {
@@ -85,17 +125,19 @@ pub async fn for_user(db: &SqlitePool, world: &World, user: Id) -> Result<Vec<Ev
         .collect())
 }
 
-pub async fn last_read(db: &SqlitePool, user: Id) -> Result<Id> {
-    Ok(sqlx::query_scalar!("SELECT last_read_event_id FROM update_reads WHERE user_id = ?", user)
+/// Updates are read up to a time (T23: event IDs never appear in pages).
+pub async fn last_read(db: &SqlitePool, user: Id) -> Result<i64> {
+    Ok(sqlx::query_scalar!("SELECT read_upto_at FROM update_reads WHERE user_id = ?", user)
         .fetch_optional(db)
         .await?
         .unwrap_or(0))
 }
 
-pub async fn mark_read(db: &SqlitePool, user: Id, upto: Id) -> Result<()> {
+pub async fn mark_read(db: &SqlitePool, user: Id, upto: i64) -> Result<()> {
+    let upto = upto.min(now());
     sqlx::query!(
-        "INSERT INTO update_reads (user_id, last_read_event_id) VALUES (?, ?)
-         ON CONFLICT (user_id) DO UPDATE SET last_read_event_id = MAX(last_read_event_id, excluded.last_read_event_id)",
+        "INSERT INTO update_reads (user_id, last_read_event_id, read_upto_at) VALUES (?, 0, ?)
+         ON CONFLICT (user_id) DO UPDATE SET read_upto_at = MAX(read_upto_at, excluded.read_upto_at)",
         user,
         upto
     )
@@ -104,7 +146,7 @@ pub async fn mark_read(db: &SqlitePool, user: Id, upto: Id) -> Result<()> {
     Ok(())
 }
 
-/// Invitations and ownership transfers waiting for `user` to answer.
+/// Invitations, ownership transfers, shares and team proposals waiting for `user` to answer.
 pub async fn waiting_count(db: &SqlitePool, user: Id) -> Result<i64> {
     let cutoff = now() - crate::people::INVITE_DAYS * 86_400;
     let invites = sqlx::query_scalar!(
@@ -119,21 +161,24 @@ pub async fn waiting_count(db: &SqlitePool, user: Id) -> Result<i64> {
         sqlx::query_scalar!("SELECT COUNT(*) FROM transfers WHERE to_user = ? AND status = 'pending'", user)
             .fetch_one(db)
             .await?;
-    Ok(invites + transfers)
+    let teams = crate::teams::waiting_count(db, user).await?;
+    Ok(invites + transfers + teams)
 }
 
 /// The number on the Focus button: unread Updates plus things waiting on you.
 pub async fn badge(db: &SqlitePool, user: Id) -> Result<usize> {
-    let world = World::load(db).await?;
+    let world = World::load(db, user).await?;
     let read = last_read(db, user).await?;
-    let unread = for_user(db, &world, user).await?.iter().filter(|e| e.id > read).count();
+    let unread = for_user(db, &world, user).await?.iter().filter(|e| e.at > read).count()
+        + crate::teams::updates_for(db, user).await?.iter().filter(|e| e.at > read).count();
     Ok(unread + waiting_count(db, user).await? as usize)
 }
 
 /// One line of an Update or history entry, ready for a page. Text is escaped by the template;
 /// `subject`/`href` render as a link.
 pub struct Line {
-    pub id: Id,
+    /// When it happened (Unix seconds), for ordering and read marks.
+    pub at: i64,
     pub before: String,
     pub subject: String,
     pub href: String,
@@ -237,7 +282,7 @@ fn cause_text(c: &Value, world: &World, names: &HashMap<Id, String>, me: Id) -> 
     }
 }
 
-pub fn describe(e: &Event, world: &World, names: &HashMap<Id, String>, me: Id, read: Id) -> Line {
+pub fn describe(e: &Event, world: &World, names: &HashMap<Id, String>, me: Id, read: i64) -> Line {
     let who = |u: Option<Id>| match u {
         Some(u) if u == me => "You".to_string(),
         Some(u) => names.get(&u).cloned().unwrap_or_else(|| "Someone".into()),
@@ -303,12 +348,17 @@ pub fn describe(e: &Event, world: &World, names: &HashMap<Id, String>, me: Id, r
         }
         "owner_changed" => {
             let to = who(e.detail["to"].as_i64());
-            let from = match e.detail["from"].as_i64() {
-                Some(_) => format!("Transferred from {}", who(e.detail["from"].as_i64())),
-                None => "Assigned by an Administrator".into(),
+            let from = match (e.detail["from"].as_i64(), e.detail["how"].as_str()) {
+                (_, Some("claimed")) => "Claimed: it had no owner".to_string(),
+                (_, Some("left_team")) => format!("{} left the team", who(e.detail["from"].as_i64())),
+                (Some(_), _) => format!("Transferred from {}", who(e.detail["from"].as_i64())),
+                (None, _) => "Assigned by an Administrator".into(),
             };
             (format!("{to} now own{}", if to == "You" { "" } else { "s" }), String::new(), from)
         }
+        "moved_to_team" => (format!("{actor} moved"), format!(" into {}", s(&e.detail["team"])), String::new()),
+        "shared" => (format!("{actor} shared"), format!(" with {}", s(&e.detail["team"])), String::new()),
+        "unshared" => (format!("{actor} stopped sharing"), format!(" with {}", s(&e.detail["team"])), String::new()),
         k => (format!("{actor}: {k} on"), String::new(), String::new()),
     };
     let home = node.and_then(|n| n.home_parent_id).map(|h| world.title_for(me, h));
@@ -318,7 +368,7 @@ pub fn describe(e: &Event, world: &World, names: &HashMap<Id, String>, me: Id, r
         (_, None) => context,
     };
     Line {
-        id: e.id,
+        at: e.at,
         before,
         subject,
         href,
@@ -326,25 +376,38 @@ pub fn describe(e: &Event, world: &World, names: &HashMap<Id, String>, me: Id, r
         context,
         why,
         when: ago(e.at, now()).replace("Active now", "just now").replace(" ago", ""),
-        unread: e.id > read,
+        unread: e.at > read,
     }
 }
 
 /// After a fresh forecast: note goals whose P50 or P85 moved by a working day or more since
 /// last reported, as `forecast_moved` events (dates in the goal owner's calendar).
-pub async fn note_forecast_moves(db: &SqlitePool, world: &World, f: &crate::forecast::Forecasts) -> Result<()> {
-    let marks: HashMap<Id, (f64, f64, i64)> =
-        sqlx::query!("SELECT goal_id, p50_days, p85_days, at FROM forecast_marks")
-            .fetch_all(db)
-            .await?
-            .into_iter()
-            .map(|r| (r.goal_id, (r.p50_days, r.p85_days, r.at)))
-            .collect();
+pub async fn note_forecast_moves(
+    db: &SqlitePool,
+    world: &World,
+    space: Space,
+    f: &crate::forecast::Forecasts,
+) -> Result<()> {
+    let (person, team) = crate::forecast::space_params(space);
+    let marks: HashMap<Id, (f64, f64, i64)> = sqlx::query!(
+        r#"SELECT m.goal_id AS "goal_id!", m.p50_days, m.p85_days, m.at FROM forecast_marks m JOIN nodes n ON n.id = m.goal_id
+           WHERE n.space_user_id = ? OR n.team_id = ?"#,
+        person,
+        team
+    )
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .map(|r| (r.goal_id, (r.p50_days, r.p85_days, r.at)))
+    .collect();
     // Changes since the oldest mark: the candidates for why a finish moved.
     let since = marks.values().map(|m| m.2).min().unwrap_or_else(now);
-    let changes: Vec<Event> =
-        recent(db, since).await?.into_iter().filter(|e| CAUSE_KINDS.contains(&e.kind.as_str())).collect();
-    let cals = crate::forecast::calendars(db).await?;
+    let changes: Vec<Event> = recent_in_space(db, space, since)
+        .await?
+        .into_iter()
+        .filter(|e| CAUSE_KINDS.contains(&e.kind.as_str()))
+        .collect();
+    let cals = crate::forecast::calendars(db, world).await?;
     let t = now();
     for (id, nf) in &f.by_node {
         let Some(n) = world.nodes.get(id) else { continue };

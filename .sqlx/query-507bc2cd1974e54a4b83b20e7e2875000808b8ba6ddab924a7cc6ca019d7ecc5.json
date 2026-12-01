@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO team_members (team_id, user_id, joined_at, invited_by) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "507bc2cd1974e54a4b83b20e7e2875000808b8ba6ddab924a7cc6ca019d7ecc5"
+}

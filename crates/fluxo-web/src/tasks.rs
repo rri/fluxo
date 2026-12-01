@@ -112,8 +112,13 @@ pub async fn show(
         n.id != id && n.archived_at.is_none() && !already.contains(&n.id) && world.access(user, n.id).can_read()
     };
     let mut nearby: Vec<&Node> = world.nodes.values().filter(candidate).filter(|n| siblings.contains(&n.id)).collect();
-    let mut elsewhere: Vec<&Node> =
-        world.nodes.values().filter(candidate).filter(|n| !siblings.contains(&n.id) && !n.is_goal()).collect();
+    // Needs stay inside the task's space (T2).
+    let mut elsewhere: Vec<&Node> = world
+        .nodes
+        .values()
+        .filter(candidate)
+        .filter(|n| !siblings.contains(&n.id) && !n.is_goal() && n.space == task.space)
+        .collect();
     nearby.sort_by_key(|n| (n.created_at, n.id));
     elsewhere.sort_by_cached_key(|n| views::path_label(&world, user, n));
     let opt = |n: &Node, label: String| Option_ { value: n.id, label, selected: false };
@@ -122,7 +127,7 @@ pub async fn show(
     let mut parent_options: Vec<&Node> = world
         .nodes
         .values()
-        .filter(|n| n.is_goal() && n.archived_at.is_none() && !current_parents.contains(&n.id))
+        .filter(|n| n.is_goal() && n.archived_at.is_none() && !current_parents.contains(&n.id) && n.space == task.space)
         .filter(|n| world.access(user, n.id).can_contribute())
         .collect();
     parent_options.sort_by_cached_key(|n| views::path_label(&world, user, n));
@@ -133,21 +138,21 @@ pub async fn show(
         .iter()
         .filter(|p| p.archived_at.is_none() && p.achieved_at.is_none() && world.access(user, p.id).can_read())
         .map(|p| {
-            let c = forecasts.by_node.get(&p.id).and_then(|f| f.criticality.get(&id)).copied().unwrap_or(0.0);
+            let c = forecasts.get(&p.id).and_then(|f| f.criticality.get(&id)).copied().unwrap_or(0.0);
             (p.title.clone(), p.href(), format!("{:.0}%", c * 100.0))
         })
         .collect();
-    let (done_p50, done_p85) =
-        match forecasts.by_node.get(&id).filter(|_| task.status != "done" && !current_parents.is_empty()) {
-            Some(f) => {
-                let cals = crate::forecast::calendars(&app.db).await?;
-                let home_owner = task.home_parent_id.and_then(|h| world.nodes.get(&h)).and_then(|h| h.owner_id);
-                let cal = home_owner.or(task.owner_id).and_then(|o| cals.get(&o).cloned()).unwrap_or_default();
-                let d = crate::forecast::dated(f, &cal);
-                (d.p50, d.p85)
-            }
-            None => (String::new(), String::new()),
-        };
+    let (done_p50, done_p85) = match forecasts.get(&id).filter(|_| task.status != "done" && !current_parents.is_empty())
+    {
+        Some(f) => {
+            let cals = crate::forecast::calendars(&app.db, &world).await?;
+            let home_owner = task.home_parent_id.and_then(|h| world.nodes.get(&h)).and_then(|h| h.owner_id);
+            let cal = home_owner.or(task.owner_id).and_then(|o| cals.get(&o).cloned()).unwrap_or_default();
+            let d = crate::forecast::dated(f, &cal);
+            (d.p50, d.p85)
+        }
+        None => (String::new(), String::new()),
+    };
     let people = crate::people::view(&app.db, &world, user, id, access).await?;
     let history = views::history(&app.db, &world, user, id).await?;
     let retention = crate::store::retention_days(&app.db).await?;

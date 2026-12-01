@@ -56,7 +56,7 @@ pub async fn pages(State(app): State<Shared>, jar: CookieJar) -> Result<Response
         Ok(c) => c,
         Err(r) => return Ok(r),
     };
-    let world = World::load(&app.db).await?;
+    let world = World::load(&app.db, ctx.user_id).await?;
     let mut items: Vec<_> = world
         .nodes
         .values()

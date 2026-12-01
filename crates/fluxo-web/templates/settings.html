@@ -188,29 +188,6 @@
     </div>
 
     <div class="admin-block">
-      <div class="section-head"><h3 id="unowned-h">Goals and tasks without an owner</h3></div>
-      {% call note("unowned") %}
-      {% if admin.unowned.is_empty() %}
-      <div class="card row small muted">Everything has an owner.</div>
-      {% else %}
-      <div class="card table-wrap">
-        <table class="data stack">
-          <thead><tr><th>Item</th><th>Previous owner</th><th>Part of</th><th>Since</th><th>New owner</th></tr></thead>
-          <tbody>
-          {% for u in admin.unowned %}
-            <tr><td><b>{{ u.title }}</b> <span class="xs faint">· {{ u.kind }}</span></td>
-              <td class="small" data-label="Previous owner">{{ u.was }}</td><td class="small" data-label="Part of">{{ u.home }}</td><td class="small" data-label="Since">{{ u.since }}</td>
-              <td>{% if !u.pending_to.is_empty() %}<span class="small">Offered to <b>{{ u.pending_to }}</b></span><br>{% endif %}
-                <form class="inline" method="post" action="/settings/admin/assign"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="node" value="{{ u.id }}">
-                  <input name="username" class="input input-sm w-160" placeholder="Username" aria-label="New owner for {{ u.title }}" autocapitalize="none" required><button class="btn sm">{% if u.pending_to.is_empty() %}Offer{% else %}Offer instead{% endif %}</button></form></td></tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% endif %}
-    </div>
-
-    <div class="admin-block">
       <div class="section-head"><h3 id="archived-h">Archived goals and tasks</h3></div>
       {% call note("archived") %}
       <form class="card row wrap" method="post" action="/settings/admin/retention" data-autosave>
@@ -219,21 +196,7 @@
         <select id="ret" name="days" class="input input-sm w-auto">{% for d in retention_choices %}<option value="{{ d }}"{% if *d == admin.retention %} selected{% endif %}>{{ d }} days</option>{% endfor %}</select>
         <button class="btn sm no-js">Save</button>
       </form>
-      {% if admin.archived.is_empty() %}
-      <div class="card row small muted mt-12">Nothing is archived.</div>
-      {% else %}
-      <div class="card table-wrap mt-12">
-        <table class="data stack">
-          <thead><tr><th>Item</th><th>Owner</th><th>Archived</th><th>Deletion date</th></tr></thead>
-          <tbody>
-          {% for a in admin.archived %}
-            <tr><td><b>{{ a.title }}</b> <span class="xs faint">· {{ a.kind }}{% if a.also > 0 %} · {{ a.also }} more step{% if a.also != 1 %}s{% endif %}{% endif %}</span></td>
-              <td class="small" data-label="Owner">{{ a.owner }}</td><td class="small" data-label="Archived">{{ a.archived }}</td><td class="small" data-label="Deletion date">{{ a.purge }}</td></tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% endif %}
+      <p class="xs faint mt-8">Owners archive and restore their own goals and tasks; Administrators don’t see them (they belong to their teams and people).</p>
     </div>
 
     <div class="admin-block">

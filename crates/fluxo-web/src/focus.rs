@@ -41,10 +41,10 @@ pub async fn show(State(app): State<Shared>, jar: CookieJar, Query(q): Query<Foc
         Ok(c) => c,
         Err(r) => return Ok(r),
     };
-    let world = World::load(&app.db).await?;
+    let world = World::load(&app.db, ctx.user_id).await?;
     // Seeing Focus is a good moment to bring forecasts up to date, so moves become Updates.
     let forecasts = crate::forecast::current(&app, &world).await?;
-    let cals = crate::forecast::calendars(&app.db).await?;
+    let cals = crate::forecast::calendars(&app.db, &world).await?;
     let today = cals.get(&ctx.user_id).cloned().unwrap_or_default().today(crate::now()).to_string();
     let hidden = crate::ranking::snoozed(&app.db, ctx.user_id, &today).await?;
     let ranked: Vec<crate::ranking::Item> = crate::ranking::rank(&app, &app.db, &world, &forecasts, ctx.user_id)
@@ -68,12 +68,24 @@ pub async fn show(State(app): State<Shared>, jar: CookieJar, Query(q): Query<Foc
         ranked.into_iter().filter(|i| show == "all" || i.kind.key() == show).take(30).collect();
     let names = store::usernames(&app.db).await?;
     let read = updates::last_read(&app.db, ctx.user_id).await?;
-    let events = updates::for_user(&app.db, &world, ctx.user_id).await?;
-    let unread = events.iter().filter(|e| e.id > read).count();
-    let more = events.len().saturating_sub(SHOWN);
-    let lines: Vec<Line> =
-        events.iter().take(SHOWN).map(|e| updates::describe(e, &world, &names, ctx.user_id, read)).collect();
-    let waiting = people::waiting(&app.db, &world, ctx.user_id).await?;
+    // Updates on goals and tasks, and on the person's teams, newest first.
+    let mut lines: Vec<Line> = updates::for_user(&app.db, &world, ctx.user_id)
+        .await?
+        .iter()
+        .map(|e| updates::describe(e, &world, &names, ctx.user_id, read))
+        .collect();
+    lines.extend(
+        crate::teams::updates_for(&app.db, ctx.user_id)
+            .await?
+            .iter()
+            .map(|e| crate::teams::describe(e, &names, ctx.user_id, read)),
+    );
+    lines.sort_by_key(|l| std::cmp::Reverse(l.at));
+    let unread = lines.iter().filter(|l| l.unread).count();
+    let more = lines.len().saturating_sub(SHOWN);
+    lines.truncate(SHOWN);
+    let mut waiting = people::waiting(&app.db, &world, ctx.user_id).await?;
+    waiting.extend(crate::teams::waiting(&app.db, ctx.user_id).await?);
     page(FocusPage {
         theme: &ctx.theme,
         nav: "focus",
@@ -94,6 +106,7 @@ pub async fn show(State(app): State<Shared>, jar: CookieJar, Query(q): Query<Foc
 #[derive(Deserialize)]
 pub struct ReadForm {
     csrf: String,
+    /// The time of the newest Update shown (T23: never an event ID).
     upto: i64,
 }
 
@@ -127,7 +140,8 @@ pub async fn snooze(State(app): State<Shared>, jar: CookieJar, Form(f): Form<Sno
     let ok =
         f.item.split_once(':').is_some_and(|(k, v)| matches!(k, "task" | "risk" | "goal") && v.parse::<i64>().is_ok());
     if ok {
-        let cals = crate::forecast::calendars(&app.db).await?;
+        let world = World::load(&app.db, ctx.user_id).await?;
+        let cals = crate::forecast::calendars(&app.db, &world).await?;
         let until = cals.get(&ctx.user_id).cloned().unwrap_or_default().first_day(crate::now()).to_string();
         sqlx::query!(
             "INSERT INTO focus_snoozes (user_id, item, until) VALUES (?, ?, ?)

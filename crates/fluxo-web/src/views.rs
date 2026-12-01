@@ -102,7 +102,11 @@ pub fn error_text(key: Option<&str>) -> Option<&'static str> {
         "risk" => "Give the risk a title, a likelihood from 0 to 100%, and an impact range in days (smallest first).",
         "title" => "Give it a title of up to 200 characters.",
         "estimate" => "Give the task an estimate in working days, like 3 or 0.5.",
-        "no-user" => "No one has that username.",
+        "not-member" => "Only members of this goal’s team can have a role on it or own it.",
+        "share" => "That goal can’t be shared with that team.",
+        "crossing" => {
+            "Something in this goal links to, or waits on, other work in your Personal space. Remove those links first; links can’t cross into a team."
+        }
         "already" => "They already have a role here.",
         "already-owner" => "They already own it.",
         "link-owner" => {
@@ -119,6 +123,9 @@ pub fn done_text(key: Option<&str>) -> Option<&'static str> {
     Some(match key? {
         "invited" => "Invitation sent. They’ll see it on their Focus page and can accept or decline it.",
         "transfer" => "Transfer requested. Nothing changes until they accept.",
+        "offered" => "Offered. It’s shared once a member of that team accepts it.",
+        "shared" => "Shared. Members of that team can now read and watch it.",
+        "claimed" => "It’s yours now.",
         _ => return None,
     })
 }
@@ -126,10 +133,9 @@ pub fn done_text(key: Option<&str>) -> Option<&'static str> {
 /// The item's own history: every recorded event, newest first (kept indefinitely).
 pub async fn history(db: &SqlitePool, world: &World, user: Id, id: Id) -> Result<Vec<crate::updates::Line>> {
     let names = crate::store::usernames(db).await?;
-    Ok(crate::updates::recent(db, 0)
+    Ok(crate::updates::of_node(db, id)
         .await?
         .into_iter()
-        .filter(|e| e.node == id)
         .take(30)
         .map(|e| crate::updates::describe(&e, world, &names, user, i64::MAX))
         .collect())
@@ -335,10 +341,13 @@ pub async fn path_risks(db: &SqlitePool, world: &World, user: Id, goal: Id) -> R
             }
         }
     }
+    // Only risks on items beneath this goal are read.
+    let ids = crate::store::json_ids(&below);
     let rows = sqlx::query!(
         r#"SELECT r.node_id, r.title, r.impact_min_days, r.impact_max_days,
                   (SELECT likelihood_pct FROM risk_likelihood l WHERE l.risk_id = r.id ORDER BY l.id DESC LIMIT 1) AS "p!: i64"
-           FROM risks r"#
+           FROM risks r WHERE r.node_id IN (SELECT value FROM json_each(?))"#,
+        ids
     )
     .fetch_all(db)
     .await?;

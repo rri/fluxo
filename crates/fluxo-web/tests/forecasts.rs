@@ -9,7 +9,15 @@ async fn token(app: &App, c: &str, path: &str) -> String {
 
 async fn goal(app: &App, c: &str, title: &str, coverage: &str) -> i64 {
     let t = token(app, c, "/goals/new").await;
-    let r = send(app, "POST", "/goals", Some(c), Some(&format!("csrf={t}&title={}&why=&parent=", enc(title)))).await;
+    let space = everyone(app).await;
+    let r = send(
+        app,
+        "POST",
+        "/goals",
+        Some(c),
+        Some(&format!("csrf={t}&title={}&why=&parent=&space={space}", enc(title))),
+    )
+    .await;
     let id: i64 = r.location.unwrap().trim_start_matches("/goals/").parse().unwrap();
     send(app, "POST", &format!("/goals/{id}/shape"), Some(c), Some(&format!("csrf={t}&coverage={coverage}"))).await;
     id
@@ -26,7 +34,7 @@ async fn task(app: &App, c: &str, goal: i64, title: &str, days: &str, needs: Opt
         Some(&format!("csrf={t}&title={}&kind=task&estimate={days}&clarity=high&needs={n}", enc(title))),
     )
     .await;
-    sqlx::query_scalar("SELECT MAX(id) FROM nodes").fetch_one(&app.db).await.unwrap()
+    newest_node(app).await
 }
 
 /// The value shown under a forecast label, e.g. `band(&body, "P50 finish")`.

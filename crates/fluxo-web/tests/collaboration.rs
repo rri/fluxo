@@ -11,7 +11,15 @@ async fn token(app: &App, c: &str, path: &str) -> String {
 
 async fn goal(app: &App, c: &str, title: &str) -> i64 {
     let t = token(app, c, "/goals/new").await;
-    let r = send(app, "POST", "/goals", Some(c), Some(&format!("csrf={t}&title={}&why=&parent=", enc(title)))).await;
+    let space = everyone(app).await;
+    let r = send(
+        app,
+        "POST",
+        "/goals",
+        Some(c),
+        Some(&format!("csrf={t}&title={}&why=&parent=&space={space}", enc(title))),
+    )
+    .await;
     let id: i64 = r.location.unwrap().trim_start_matches("/goals/").parse().unwrap();
     send(app, "POST", &format!("/goals/{id}/shape"), Some(c), Some(&format!("csrf={t}&coverage=full"))).await;
     id
@@ -27,7 +35,7 @@ async fn task(app: &App, c: &str, goal: i64, title: &str) -> i64 {
         Some(&format!("csrf={t}&title={}&kind=task&estimate=5&clarity=high", enc(title))),
     )
     .await;
-    sqlx::query_scalar("SELECT MAX(id) FROM nodes").fetch_one(&app.db).await.unwrap()
+    newest_node(app).await
 }
 
 /// The number on the Focus button, or 0.
@@ -49,7 +57,7 @@ async fn focus(app: &App, c: &str) -> String {
 #[tokio::test]
 async fn invite_accept_and_contribute() {
     let (app, _) = with_ada(false).await;
-    add_user(&app, "kofi", false).await;
+    let kofi_id = add_user(&app, "kofi", false).await;
     let ada = sign_in(&app, "ada", None).await;
     let kofi = sign_in(&app, "kofi", None).await;
     let g = goal(&app, &ada, "Launch").await;
@@ -60,16 +68,16 @@ async fn invite_accept_and_contribute() {
         "POST",
         &format!("/nodes/{g}/people"),
         Some(&ada),
-        Some(&format!("csrf={t}&action=invite&username=nobody&role=contributor")),
+        Some(&format!("csrf={t}&action=invite&user=12345&role=contributor")),
     )
     .await;
-    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=no-user#people").as_str()));
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=not-member#people").as_str()));
     let r = send(
         &app,
         "POST",
         &format!("/nodes/{g}/people"),
         Some(&ada),
-        Some(&format!("csrf={t}&action=invite&username=Kofi&role=contributor")),
+        Some(&format!("csrf={t}&action=invite&user={kofi_id}&role=contributor")),
     )
     .await;
     assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?done=invited#people").as_str()));
@@ -126,7 +134,7 @@ async fn invite_accept_and_contribute() {
 #[tokio::test]
 async fn declined_and_expired_invitations() {
     let (app, _) = with_ada(false).await;
-    add_user(&app, "kofi", false).await;
+    let kofi_id = add_user(&app, "kofi", false).await;
     let ada = sign_in(&app, "ada", None).await;
     let kofi = sign_in(&app, "kofi", None).await;
     let g = goal(&app, &ada, "G").await;
@@ -136,7 +144,7 @@ async fn declined_and_expired_invitations() {
         "POST",
         &format!("/nodes/{g}/people"),
         Some(&ada),
-        Some(&format!("csrf={t}&action=invite&username=kofi&role=watcher")),
+        Some(&format!("csrf={t}&action=invite&user={kofi_id}&role=watcher")),
     )
     .await;
     let kt = token(&app, &kofi, "/").await;
@@ -149,7 +157,7 @@ async fn declined_and_expired_invitations() {
         "POST",
         &format!("/nodes/{g}/people"),
         Some(&ada),
-        Some(&format!("csrf={t}&action=invite&username=kofi&role=watcher")),
+        Some(&format!("csrf={t}&action=invite&user={kofi_id}&role=watcher")),
     )
     .await;
     sqlx::query("UPDATE memberships SET invited_at = invited_at - 15 * 86400").execute(&app.db).await.unwrap();
@@ -260,7 +268,7 @@ async fn watchers_hear_about_outlook_changes_only() {
 #[tokio::test]
 async fn ownership_transfer_needs_acceptance() {
     let (app, _) = with_ada(false).await;
-    add_user(&app, "kofi", false).await;
+    let kofi_id = add_user(&app, "kofi", false).await;
     let ada = sign_in(&app, "ada", None).await;
     let kofi = sign_in(&app, "kofi", None).await;
     let g = goal(&app, &ada, "Hosting").await;
@@ -270,7 +278,7 @@ async fn ownership_transfer_needs_acceptance() {
         "POST",
         &format!("/nodes/{g}/transfer"),
         Some(&ada),
-        Some(&format!("csrf={t}&action=request&username=kofi&note=You+know+infra+best")),
+        Some(&format!("csrf={t}&action=request&user={kofi_id}&note=You+know+infra+best")),
     )
     .await;
     assert!(
@@ -305,7 +313,7 @@ async fn ownership_transfer_needs_acceptance() {
 #[tokio::test]
 async fn private_goals_are_not_watchable_but_invited_people_can_see_them() {
     let (app, _) = with_ada(false).await;
-    add_user(&app, "kofi", false).await;
+    let kofi_id = add_user(&app, "kofi", false).await;
     let ada = sign_in(&app, "ada", None).await;
     let kofi = sign_in(&app, "kofi", None).await;
     let g = goal(&app, &ada, "Secret").await;
@@ -318,7 +326,7 @@ async fn private_goals_are_not_watchable_but_invited_people_can_see_them() {
         "POST",
         &format!("/nodes/{g}/people"),
         Some(&ada),
-        Some(&format!("csrf={t}&action=invite&username=kofi&role=watcher")),
+        Some(&format!("csrf={t}&action=invite&user={kofi_id}&role=watcher")),
     )
     .await;
     assert!(

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE team_moves SET team_ok_by = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "fc23c45a3a5f0d82d9a37b437edd37a157dc8588852d43f7d24622676dabcca6"
+}

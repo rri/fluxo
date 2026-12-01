@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id AS \"user_id!\", workdays_mask, time_zone, days_off FROM user_calendar\n           WHERE user_id IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "workdays_mask",
+        "ordinal": 1,
+        "type_info": "Integer"
+      },
+      {
+        "name": "time_zone",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "days_off",
+        "ordinal": 3,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3df8befa5096fcdce66d5be787e0a336c1b76ad5a5a0c019c4cd2c4b63a458f9"
+}

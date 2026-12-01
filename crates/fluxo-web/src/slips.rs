@@ -12,7 +12,7 @@ use std::time::Duration;
 use fluxo_core::calendar::{self, Calendar};
 use sqlx::SqlitePool;
 
-use crate::store::{Id, World};
+use crate::store::{Id, Space, World};
 use crate::{AppState, Result, now};
 
 pub const SLIP_DAYS: i64 = 3;
@@ -44,17 +44,43 @@ pub async fn reset_mark(
     Ok(())
 }
 
-/// One pass: recalculate, then report goals whose P85 date slipped `SLIP_DAYS`+ working days.
+/// One pass over every space, one at a time: recalculate, then report goals whose P85 date slipped
+/// `SLIP_DAYS`+ working days.
 pub async fn check(app: &AppState) -> Result<usize> {
-    let world = World::load(&app.db).await?;
-    let f = crate::forecast::current(app, &world).await?;
-    let cals = crate::forecast::calendars(&app.db).await?;
-    let marks: HashMap<Id, String> = sqlx::query!("SELECT goal_id, p85_date FROM slip_marks")
-        .fetch_all(&app.db)
-        .await?
-        .into_iter()
-        .map(|r| (r.goal_id, r.p85_date))
-        .collect();
+    let spaces: Vec<Space> =
+        sqlx::query!("SELECT DISTINCT team_id, space_user_id FROM nodes WHERE archived_at IS NULL")
+            .fetch_all(&app.db)
+            .await?
+            .into_iter()
+            .filter_map(|r| match (r.team_id, r.space_user_id) {
+                (Some(t), _) => Some(Space::Team(t)),
+                (None, Some(u)) => Some(Space::Personal(u)),
+                _ => None,
+            })
+            .collect();
+    let mut reported = 0;
+    for space in spaces {
+        reported += check_space(app, space).await?;
+    }
+    Ok(reported)
+}
+
+async fn check_space(app: &AppState, space: Space) -> Result<usize> {
+    let world = World::load_space(&app.db, space).await?;
+    let f = crate::forecast::for_space(app, space, &world).await?;
+    let cals = crate::forecast::calendars(&app.db, &world).await?;
+    let (person, team) = crate::forecast::space_params(space);
+    let marks: HashMap<Id, String> = sqlx::query!(
+        r#"SELECT m.goal_id AS "goal_id!", m.p85_date FROM slip_marks m JOIN nodes n ON n.id = m.goal_id
+           WHERE n.space_user_id = ? OR n.team_id = ?"#,
+        person,
+        team
+    )
+    .fetch_all(&app.db)
+    .await?
+    .into_iter()
+    .map(|r| (r.goal_id, r.p85_date))
+    .collect();
     let mut reported = 0;
     for (id, nf) in &f.by_node {
         let Some(n) = world.nodes.get(id) else { continue };

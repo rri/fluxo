@@ -16,6 +16,12 @@
         <option value="">No goal in fluxo yet</option>
         {% for o in parents %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
       </select></div>
+    <div class="field"><label for="ng-s">Where it lives</label>
+      <select id="ng-s" name="space" class="input" aria-describedby="ng-s-hint">
+        <option value="personal">Personal: only you</option>
+        {% for o in teams %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}: the team</option>{% endfor %}
+      </select>
+      <p class="hint" id="ng-s-hint">A goal that feeds another lives where that goal does. Otherwise, choose: your Personal space, or one of your teams, whose members can all see it.</p></div>
     <div class="callout info mt-16">New goals start with <b>low coverage</b>, so their forecast is wide. Adding steps beneath a goal narrows it.</div>
     <div class="form-actions"><a class="btn ghost" href="/goals">Cancel</a><button class="btn primary">Create goal</button></div>
   </form>

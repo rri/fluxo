@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO signup_invites (id, token_hash, created_by, note, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "ed20c5b8512e25452daa470093ac99a3860ca41fa12e5d299033e7ac7c04607c"
+}

@@ -1,0 +1,45 @@
+{% extends "app.html" %}
+{% block title %}Teams{% endblock %}
+{% block main %}
+<main>
+  <div class="page-head"><div class="grow">
+    <h1>Teams</h1>
+    <p class="sub">Each team’s goals are visible only to its members. Teams can sit beneath one another; that decides who can share with whom, never who sees what.</p>
+  </div></div>
+
+  <section aria-labelledby="mine-h">
+    <div class="section-head"><h2 id="mine-h">Your teams</h2>{% if !outline.is_empty() %}<span class="hint">With the teams around them you can see</span>{% endif %}</div>
+    {% if outline.is_empty() %}
+    <div class="card card-pad empty">
+      <p><b>You’re not in a team yet.</b></p>
+      <p class="small muted">Create one below, or ask a member of a team for an invitation link. Until then, your goals live in your Personal space, where only you can see them.</p>
+    </div>
+    {% else %}
+    <ul class="list card team-tree">
+      {% for t in outline %}
+      <li class="row team-row depth-{% if t.depth > 6 %}6{% else %}{{ t.depth }}{% endif %}">
+        {% if t.member %}<a class="grow" href="/teams/{{ t.id }}"><b>{{ t.name }}</b></a><span class="faint small">{{ t.members }} member{% if t.members != 1 %}s{% endif %}</span>
+        {% else %}<span class="grow muted">{{ t.name }}</span><span class="faint small">not a member</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+
+  <section aria-labelledby="new-h">
+    <div class="section-head"><h2 id="new-h">New team</h2></div>
+    <form class="card card-pad" method="post" action="/teams">
+      {% if let Some(e) = error %}<p class="form-error" role="alert">{{ e }}</p>{% endif %}
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field"><label for="nt-name">Name</label><input id="nt-name" name="name" class="input" value="{{ name }}" maxlength="60" required{% if error.is_some() %} autofocus{% endif %}></div>
+      <div class="field"><label for="nt-parent">Beneath</label>
+        <select id="nt-parent" name="parent" class="input" aria-describedby="nt-parent-hint">
+          <option value="">No team: start a new hierarchy</option>
+          {% for o in parents %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+        </select>
+        <p class="hint" id="nt-parent-hint">You’ll be its first member. Being in the team above gives no one access to it.</p></div>
+      <div class="form-actions"><button class="btn primary">Create team</button></div>
+    </form>
+  </section>
+</main>
+{% endblock %}

@@ -15,14 +15,15 @@ pub async fn download(State(app): State<Shared>, jar: CookieJar) -> Result<Respo
         Ok(c) => c,
         Err(r) => return Ok(r),
     };
-    let world = World::load(&app.db).await?;
+    let world = World::load(&app.db, ctx.user_id).await?;
     let names = store::usernames(&app.db).await?;
     let name = |u: Option<i64>| u.and_then(|u| names.get(&u).cloned());
     let mut ids: Vec<i64> =
         world.nodes.keys().copied().filter(|id| world.access(ctx.user_id, *id).can_read()).collect();
     ids.sort_unstable();
     let visible: std::collections::HashSet<i64> = ids.iter().copied().collect();
-    let events = crate::updates::recent(&app.db, 0).await?;
+    let events = crate::updates::recent(&app.db, &world, 0).await?;
+    let labels = crate::teams::space_labels(&app.db, &world).await?;
     let mut items = Vec::new();
     for id in &ids {
         let n = &world.nodes[id];
@@ -39,6 +40,7 @@ pub async fn download(State(app): State<Shared>, jar: CookieJar) -> Result<Respo
         items.push(json!({
             "id": n.id,
             "kind": n.kind,
+            "space": labels.get(&n.space),
             "title": n.title,
             "what": n.what,
             "why": n.why,

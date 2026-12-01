@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT s.from_team, s.to_team, n.title, n.id AS \"node_id!\" FROM shares s JOIN nodes n ON n.id = s.node_id\n           WHERE s.from_team = ? OR s.to_team = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "from_team",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "to_team",
+        "ordinal": 1,
+        "type_info": "Integer"
+      },
+      {
+        "name": "title",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "node_id!",
+        "ordinal": 3,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "a120f19bc1bbad093e1bcb45ca167467dee306b8041458dcc93063c017a4c350"
+}

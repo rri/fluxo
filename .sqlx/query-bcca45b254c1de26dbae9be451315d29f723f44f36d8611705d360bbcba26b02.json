@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT e.team_id, t.name, e.actor_id, e.about_user, e.kind, e.detail, e.at,\n                  EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = e.team_id AND m.user_id = ?) AS \"member!: bool\"\n           FROM team_events e JOIN teams t ON t.id = e.team_id\n           WHERE e.at >= ?\n             AND ((e.team_id IN (SELECT team_id FROM team_members WHERE user_id = ?) AND e.actor_id IS NOT ?)\n                  OR (e.about_user = ? AND e.kind = 'removed'))\n           ORDER BY e.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "team_id",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "actor_id",
+        "ordinal": 2,
+        "type_info": "Integer"
+      },
+      {
+        "name": "about_user",
+        "ordinal": 3,
+        "type_info": "Integer"
+      },
+      {
+        "name": "kind",
+        "ordinal": 4,
+        "type_info": "Text"
+      },
+      {
+        "name": "detail",
+        "ordinal": 5,
+        "type_info": "Text"
+      },
+      {
+        "name": "at",
+        "ordinal": 6,
+        "type_info": "Integer"
+      },
+      {
+        "name": "member!: bool",
+        "ordinal": 7,
+        "type_info": "Null"
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "bcca45b254c1de26dbae9be451315d29f723f44f36d8611705d360bbcba26b02"
+}

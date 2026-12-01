@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO admin_codes (id, user_id, issued_by, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "27e9f8c77c383b3719dcf0cf3ab407b7718b1fbf2ee0ee451c10daa23b77f3c0"
+}

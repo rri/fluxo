@@ -62,8 +62,12 @@ async fn export_holds_what_you_can_see() {
     let ada = sign_in(&app, "ada", None).await;
     let kofi = sign_in(&app, "kofi", None).await;
     let t = csrf(&send(&app, "GET", "/goals/new", Some(&ada), None).await.body);
-    send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=Public&why=&parent="))).await;
-    let r = send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=Secret&why=&parent="))).await;
+    let space = everyone(&app).await;
+    send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=Public&why=&parent=&space={space}"))).await;
+    let space = everyone(&app).await;
+    let r =
+        send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=Secret&why=&parent=&space={space}")))
+            .await;
     let secret: i64 = r.location.unwrap().trim_start_matches("/goals/").parse().unwrap();
     send(
         &app,
@@ -94,7 +98,7 @@ async fn snapshots_are_complete_and_rotated() {
     std::fs::create_dir_all(&dir).unwrap();
     let opts = sqlx::sqlite::SqliteConnectOptions::new().filename(dir.join("fluxo.db")).create_if_missing(true);
     let db = sqlx::sqlite::SqlitePoolOptions::new().connect_with(opts).await.unwrap();
-    fluxo_web::MIGRATOR.run(&db).await.unwrap();
+    fluxo_web::migrate(&db).await.unwrap();
     sqlx::query("INSERT INTO users (username, password_hash, created_at) VALUES ('ada', 'x', 0)")
         .execute(&db)
         .await

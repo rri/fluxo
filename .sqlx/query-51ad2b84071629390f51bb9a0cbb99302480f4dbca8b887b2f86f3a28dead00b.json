@@ -1,0 +1,32 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT m.node_id, m.user_id, m.role FROM memberships m JOIN nodes n ON n.id = m.node_id\n             WHERE m.status = 'active'\n               AND (n.team_id IN (SELECT value FROM json_each(?))\n                    OR (m.user_id = ? AND n.team_id IN (SELECT value FROM json_each(?))))",
+  "describe": {
+    "columns": [
+      {
+        "name": "node_id",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "user_id",
+        "ordinal": 1,
+        "type_info": "Integer"
+      },
+      {
+        "name": "role",
+        "ordinal": 2,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "51ad2b84071629390f51bb9a0cbb99302480f4dbca8b887b2f86f3a28dead00b"
+}

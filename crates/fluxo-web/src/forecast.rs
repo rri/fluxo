@@ -2,9 +2,13 @@
 //! keep the result until anything it depends on changes.
 //!
 //! Decided 2026-11-16: forecasts are recalculated when a page needs one and the fingerprint of
-//! their inputs has changed; there is no background worker. The whole instance is simulated
-//! together so shared work slips consistently everywhere it's used. Results are in working days;
-//! pages turn them into dates with the goal owner's calendar (D20).
+//! their inputs has changed; there is no background worker. Results are in working days; pages
+//! turn them into dates with the goal owner's calendar (D20).
+//!
+//! Each space is simulated on its own (T21): spaces are sealed, so this gives the same results as
+//! simulating them together, but one team's edits never make another team's pages recompute or
+//! wait. Simulations already use every core, so only one runs at a time; each space has at most
+//! one waiting, and they're served first come, first served, so spaces take turns (P11).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -14,7 +18,7 @@ use fluxo_sim::{Clarity, Coverage, Model, Node as SimNode, Risk, Settings, Task}
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 
-use crate::store::{Id, World};
+use crate::store::{Id, Space, World};
 use crate::{AppState, Result, now};
 
 pub const RUNS: usize = 10_000;
@@ -43,6 +47,7 @@ pub struct Forecasts {
     pub by_node: HashMap<Id, NodeForecast>,
 }
 
+#[derive(Clone)]
 pub struct OpenRisk {
     pub id: Id,
     pub node: Id,
@@ -52,11 +57,24 @@ pub struct OpenRisk {
     pub max: f64,
 }
 
-pub async fn open_risks(db: &SqlitePool) -> Result<Vec<OpenRisk>> {
+/// (Personal person or -1, team or -1): a space as query parameters.
+pub fn space_params(space: Space) -> (Id, Id) {
+    match space {
+        Space::Personal(u) => (u, -1),
+        Space::Team(t) => (-1, t),
+    }
+}
+
+/// Open risks (likelihood above 0) on items in `space`.
+pub async fn open_risks(db: &SqlitePool, space: Space) -> Result<Vec<OpenRisk>> {
+    let (person, team) = space_params(space);
     Ok(sqlx::query!(
         r#"SELECT r.id AS "id!", r.node_id, r.title, r.impact_min_days, r.impact_max_days,
                   (SELECT likelihood_pct FROM risk_likelihood l WHERE l.risk_id = r.id ORDER BY l.id DESC LIMIT 1) AS "p!: i64"
-           FROM risks r ORDER BY r.id"#
+           FROM risks r JOIN nodes n ON n.id = r.node_id
+           WHERE n.space_user_id = ? OR n.team_id = ? ORDER BY r.id"#,
+        person,
+        team
     )
     .fetch_all(db)
     .await?
@@ -66,9 +84,10 @@ pub async fn open_risks(db: &SqlitePool) -> Result<Vec<OpenRisk>> {
     .collect())
 }
 
-/// Nodes that take part: not archived.
-pub fn included(world: &World) -> Vec<Id> {
-    let mut ids: Vec<Id> = world.nodes.values().filter(|n| n.archived_at.is_none()).map(|n| n.id).collect();
+/// Nodes of `space` that take part: not archived.
+pub fn included(world: &World, space: Space) -> Vec<Id> {
+    let mut ids: Vec<Id> =
+        world.nodes.values().filter(|n| n.archived_at.is_none() && n.space == space).map(|n| n.id).collect();
     ids.sort_unstable();
     ids
 }
@@ -190,52 +209,114 @@ fn histogram(sorted: &[f32]) -> (Vec<u32>, f64) {
     (bins, max)
 }
 
-/// The current forecasts, recalculated first if anything they depend on changed.
-pub async fn current(app: &AppState, world: &World) -> Result<Arc<Forecasts>> {
-    let ids = included(world);
-    let risks = open_risks(&app.db).await?;
-    let fp = fingerprint(world, &ids, &risks);
-    if let Some(f) = app.forecasts.lock().expect("forecast cache lock").as_ref()
-        && f.fingerprint == fp
-    {
-        return Ok(f.clone());
+/// Forecasts for everything a page's World holds, one part per space.
+#[derive(Default)]
+pub struct View {
+    parts: HashMap<Space, Arc<Forecasts>>,
+    index: HashMap<Id, Space>,
+}
+
+impl View {
+    pub fn get(&self, id: &Id) -> Option<&NodeForecast> {
+        self.index.get(id).and_then(|s| self.parts.get(s)).and_then(|f| f.by_node.get(id))
     }
-    let (model, index) = build(world, &ids, &risks, Tweak::None);
-    let targets: Vec<(usize, bool)> = ids.iter().map(|id| (index[id], world.nodes[id].is_goal())).collect();
-    let computed = tokio::task::spawn_blocking(move || -> std::result::Result<_, String> {
-        let compiled = model.compile().map_err(|e| e.to_string())?;
-        Ok(compiled.run_for(Settings { runs: RUNS, seed: SEED, parallel: true }, &targets))
-    })
-    .await??;
-    let by_index: HashMap<usize, Id> = index.iter().map(|(id, i)| (*i, *id)).collect();
-    let by_node = computed
-        .goals
-        .into_iter()
-        .map(|g| {
-            let id = by_index[&g.goal];
-            let (bins, max) = histogram(&g.finishes);
-            let criticality =
-                g.criticality.iter().enumerate().filter(|(_, c)| **c > 0.0).map(|(i, c)| (by_index[&i], *c)).collect();
-            (id, NodeForecast { p50: g.percentile(0.5), p85: g.percentile(0.85), bins, max, criticality })
+
+    /// When the forecast covering `id` was computed.
+    pub fn computed_at(&self, id: Id) -> i64 {
+        self.index.get(&id).and_then(|s| self.parts.get(s)).map(|f| f.computed_at).unwrap_or_else(now)
+    }
+
+    pub fn part(&self, space: Space) -> Option<&Arc<Forecasts>> {
+        self.parts.get(&space)
+    }
+}
+
+/// The current forecasts for every space in `world`, each recalculated first if anything it
+/// depends on changed. Shared goals use their own team's forecast, loaded as that space alone.
+pub async fn current(app: &AppState, world: &World) -> Result<View> {
+    let mut view = View::default();
+    for space in world.spaces() {
+        let f = if world.owns_space(space) {
+            for_space(app, space, world).await?
+        } else {
+            let whole = World::load_space(&app.db, space).await?;
+            for_space(app, space, &whole).await?
+        };
+        view.index.extend(f.by_node.keys().map(|id| (*id, space)));
+        view.parts.insert(space, f);
+    }
+    Ok(view)
+}
+
+/// One space's forecast. `world` must hold that space whole.
+pub async fn for_space(app: &AppState, space: Space, world: &World) -> Result<Arc<Forecasts>> {
+    let ids = included(world, space);
+    let risks = open_risks(&app.db, space).await?;
+    let fp = fingerprint(world, &ids, &risks);
+    let cached = |app: &AppState| {
+        app.forecasts.lock().expect("forecast cache lock").get(&space).filter(|f| f.fingerprint == fp).cloned()
+    };
+    if let Some(f) = cached(app) {
+        return Ok(f);
+    }
+    // One computation per space at a time: whoever waits here gets the result just made.
+    let lock = app.forecast_locks.lock().expect("forecast locks").entry(space).or_default().clone();
+    let _space = lock.lock().await;
+    if let Some(f) = cached(app) {
+        return Ok(f);
+    }
+    let f = {
+        let _slot = app.simulations.acquire().await.map_err(|e| crate::AppError(e.to_string()))?;
+        let (model, index) = build(world, &ids, &risks, Tweak::None);
+        let targets: Vec<(usize, bool)> = ids.iter().map(|id| (index[id], world.nodes[id].is_goal())).collect();
+        let computed = tokio::task::spawn_blocking(move || -> std::result::Result<_, String> {
+            let compiled = model.compile().map_err(|e| e.to_string())?;
+            Ok(compiled.run_for(Settings { runs: RUNS, seed: SEED, parallel: true }, &targets))
         })
-        .collect();
-    let f = Arc::new(Forecasts { fingerprint: fp, computed_at: now(), runs: RUNS, by_node });
-    *app.forecasts.lock().expect("forecast cache lock") = Some(f.clone());
-    crate::updates::note_forecast_moves(&app.db, world, &f).await?;
+        .await??;
+        let by_index: HashMap<usize, Id> = index.iter().map(|(id, i)| (*i, *id)).collect();
+        let by_node = computed
+            .goals
+            .into_iter()
+            .map(|g| {
+                let id = by_index[&g.goal];
+                let (bins, max) = histogram(&g.finishes);
+                let criticality = g
+                    .criticality
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| **c > 0.0)
+                    .map(|(i, c)| (by_index[&i], *c))
+                    .collect();
+                (id, NodeForecast { p50: g.percentile(0.5), p85: g.percentile(0.85), bins, max, criticality })
+            })
+            .collect();
+        Arc::new(Forecasts { fingerprint: fp, computed_at: now(), runs: RUNS, by_node })
+    };
+    app.forecasts.lock().expect("forecast cache lock").insert(space, f.clone());
+    crate::updates::note_forecast_moves(&app.db, world, space, &f).await?;
     Ok(f)
 }
 
-/// Working calendars by person, for turning working days into dates.
-pub async fn calendars(db: &SqlitePool) -> Result<HashMap<Id, Calendar>> {
-    Ok(sqlx::query!("SELECT user_id, workdays_mask, time_zone, days_off FROM user_calendar")
-        .fetch_all(db)
-        .await?
-        .into_iter()
-        .map(|r| {
-            let days: Vec<String> = serde_json::from_str(&r.days_off).unwrap_or_default();
-            (r.user_id, Calendar::new(r.workdays_mask, &r.time_zone, &days))
-        })
-        .collect())
+/// Working calendars of the people who own something in `world` (and the viewer), for turning
+/// working days into dates.
+pub async fn calendars(db: &SqlitePool, world: &World) -> Result<HashMap<Id, Calendar>> {
+    let people: std::collections::HashSet<Id> =
+        world.nodes.values().filter_map(|n| n.owner_id).chain([world.viewer]).collect();
+    let people = crate::store::json_ids(&people);
+    Ok(sqlx::query!(
+        r#"SELECT user_id AS "user_id!", workdays_mask, time_zone, days_off FROM user_calendar
+           WHERE user_id IN (SELECT value FROM json_each(?))"#,
+        people
+    )
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .map(|r| {
+        let days: Vec<String> = serde_json::from_str(&r.days_off).unwrap_or_default();
+        (r.user_id, Calendar::new(r.workdays_mask, &r.time_zone, &days))
+    })
+    .collect())
 }
 
 /// Dates for a forecast, in the calendar of the goal's owner.
@@ -258,10 +339,19 @@ pub fn dated(f: &NodeForecast, cal: &Calendar) -> Dated {
 /// Runs used for Focus rechecks (common random numbers keep them precise).
 pub const RECHECK_RUNS: usize = 2_000;
 
-/// Mean finish (working days) of each of `goals` under `tweak`, from [`RECHECK_RUNS`] runs.
-pub async fn means(world: &World, risks: &[OpenRisk], tweak: Tweak, goals: &[Id]) -> Result<HashMap<Id, f64>> {
-    let ids = included(world);
+/// Mean finish (working days) of each of `goals` (all in `space`) under `tweak`, from
+/// [`RECHECK_RUNS`] runs. Takes the shared simulation slot, like any forecast.
+pub async fn means(
+    app: &AppState,
+    world: &World,
+    space: Space,
+    risks: &[OpenRisk],
+    tweak: Tweak,
+    goals: &[Id],
+) -> Result<HashMap<Id, f64>> {
+    let ids = included(world, space);
     let (model, index) = build(world, &ids, risks, tweak);
+    let _slot = app.simulations.acquire().await.map_err(|e| crate::AppError(e.to_string()))?;
     let targets: Vec<(usize, bool)> = goals.iter().filter_map(|g| index.get(g).map(|&i| (i, false))).collect();
     let by_index: HashMap<usize, Id> = index.iter().map(|(id, i)| (*i, *id)).collect();
     let f = tokio::task::spawn_blocking(move || -> std::result::Result<_, String> {

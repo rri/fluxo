@@ -8,6 +8,7 @@ pub mod backup;
 pub mod forecast;
 pub mod session;
 pub mod slips;
+pub mod upgrade;
 pub mod util;
 
 mod account;
@@ -22,8 +23,9 @@ mod ranking;
 mod recovery;
 mod settings;
 mod signin;
-mod store;
+pub mod store;
 mod tasks;
+mod teams;
 mod throttle;
 mod twofa;
 mod updates;
@@ -49,6 +51,13 @@ use session::{Session, Stage};
 /// Database migrations, embedded at build time from the workspace `migrations/` folder.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
+/// Bring a database up to date: the migrations, then the one-time move to teams.
+pub async fn migrate(db: &SqlitePool) -> std::result::Result<(), String> {
+    MIGRATOR.run(db).await.map_err(|e| e.to_string())?;
+    upgrade::run(db).await.map_err(|e| e.0)?;
+    Ok(())
+}
+
 pub struct AppState {
     pub db: SqlitePool,
     pub secrets: SecretBox,
@@ -57,8 +66,12 @@ pub struct AppState {
     pub secure_cookies: bool,
     /// Set once the first Administrator exists; until then every page leads to /setup.
     pub setup_done: AtomicBool,
-    /// The latest forecasts and the fingerprint of what they were computed from.
-    pub forecasts: std::sync::Mutex<Option<Arc<forecast::Forecasts>>>,
+    /// The latest forecast of each space, with the fingerprint of what it was computed from.
+    pub forecasts: std::sync::Mutex<std::collections::HashMap<store::Space, Arc<forecast::Forecasts>>>,
+    /// One forecast computation per space at a time.
+    pub forecast_locks: std::sync::Mutex<std::collections::HashMap<store::Space, Arc<tokio::sync::Mutex<()>>>>,
+    /// Simulations use every core, so one runs at a time; waiters are served in turn (P11).
+    pub simulations: tokio::sync::Semaphore,
     /// Focus rechecks ("what if this were resolved"), keyed by forecast fingerprint.
     pub rechecks: std::sync::Mutex<ranking::RecheckCache>,
     /// Invitation links and recovery codes waiting to be shown after a redirect.
@@ -79,6 +92,8 @@ impl AppState {
             secure_cookies,
             setup_done: AtomicBool::new(false),
             forecasts: Default::default(),
+            forecast_locks: Default::default(),
+            simulations: tokio::sync::Semaphore::new(1),
             rechecks: Default::default(),
             flash: Default::default(),
             public_url: None,
@@ -134,6 +149,14 @@ pub fn router(state: Shared) -> Router {
         .route("/risks/{id}", post(nodes::risk))
         .route("/nodes/{id}/people", post(people::people))
         .route("/nodes/{id}/transfer", post(people::transfer))
+        .route("/nodes/{id}/share", post(teams::share))
+        .route("/goals/{id}/move", post(teams::move_goal))
+        .route("/teams", get(teams::index).post(teams::create))
+        .route("/teams/{id}", get(teams::show).post(teams::act))
+        .route("/teams/{id}/policy", post(teams::policy))
+        .route("/teams/moves/{id}", post(teams::answer_move))
+        .route("/teams/shares/{id}", post(teams::answer_share))
+        .route("/teams/join/{token}", get(teams::join_page).post(teams::join_answer))
         .route("/invitations/{id}", get(people::invitation_page).post(people::invitation_answer))
         .route("/transfers/{id}", get(people::transfer_page).post(people::transfer_answer))
         .route("/settings", get(settings::show))
@@ -153,7 +176,6 @@ pub fn router(state: Shared) -> Router {
         .route("/settings/admin/invites/revoke", post(settings::revoke_invite))
         .route("/settings/admin/recovery", post(settings::issue_recovery_code))
         .route("/settings/admin/role", post(admin::set_role))
-        .route("/settings/admin/assign", post(admin::assign))
         .route("/settings/delete", get(admin::delete_page).post(admin::delete_submit))
         .route("/settings/admin/recovery/revoke", post(settings::revoke_recovery_code))
         .route("/static/{file}", get(asset))

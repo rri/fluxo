@@ -1,10 +1,15 @@
 //! Who can do what with a goal or task.
 //!
-//! - **Reading:** everything is visible to every signed-in person unless it's private. An item is
-//!   private if it, or any goal on its **home-parent chain**, is marked private (decided
-//!   2026-11-16). Private items are visible only to people with a role on them or above them.
+//! - **Spaces** (docs/teams.md, T1): every item lives in one space, a team or one person's
+//!   Personal space. Nothing is ever visible outside its space except through a share.
+//! - **Reading inside a space:** a Personal space is its person's alone. In a team, members read
+//!   everything that isn't private. An item is private if it, or any goal on its **home-parent
+//!   chain**, is marked private; private items are visible only to members with a role on them or
+//!   above them.
+//! - **Shares** (T3): members of a team a goal is shared with can read it and everything beneath
+//!   it that isn't private, and can watch it. Nothing more, whatever role rows say.
 //! - **Roles** flow down from **every** parent goal; the nearest one wins (D17). Owning an item, or
-//!   any goal above it, makes you an owner of it.
+//!   any goal above it, makes you an owner of it. Roles count only for people inside the space.
 //! - Archived items are visible only to their owners (so they can restore or delete them).
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -40,8 +45,22 @@ pub enum Role {
     Watcher,
 }
 
+/// Where an item lives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Space {
+    Team(Id),
+    Personal(Id),
+}
+
+impl Default for Space {
+    fn default() -> Self {
+        Space::Personal(0)
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Node {
+    pub space: Space,
     pub owner: Option<Id>,
     pub home: Option<Id>,
     pub parents: Vec<Id>,
@@ -55,9 +74,57 @@ pub struct Graph {
     pub nodes: HashMap<Id, Node>,
     /// Active memberships: (node, user) → role.
     pub roles: HashMap<(Id, Id), Role>,
+    /// Team → its members.
+    pub members: HashMap<Id, HashSet<Id>>,
+    /// Item → the teams it's actively shared with (the item and everything beneath it).
+    pub shares: HashMap<Id, Vec<Id>>,
 }
 
 impl Graph {
+    /// Is `user` inside `space`: its person, or a member of its team?
+    pub fn in_space(&self, user: Id, space: Space) -> bool {
+        match space {
+            Space::Personal(u) => u == user,
+            Space::Team(t) => self.members.get(&t).is_some_and(|m| m.contains(&user)),
+        }
+    }
+
+    /// Is `id`, or a goal above it, shared with a team `user` belongs to?
+    pub fn shared_with(&self, user: Id, id: Id) -> bool {
+        self.upward(id)
+            .any(|i| self.shares.get(&i).is_some_and(|ts| ts.iter().any(|t| self.in_space(user, Space::Team(*t)))))
+    }
+
+    /// Every item `user` reaches through shares, in one pass (see [`Graph::shared_with`]).
+    pub fn shared_reach(&self, user: Id) -> HashSet<Id> {
+        let roots: Vec<Id> = self
+            .shares
+            .iter()
+            .filter(|(_, ts)| ts.iter().any(|t| self.in_space(user, Space::Team(*t))))
+            .map(|(n, _)| *n)
+            .filter(|n| self.nodes.contains_key(n))
+            .collect();
+        if roots.is_empty() {
+            return HashSet::new();
+        }
+        let mut children: HashMap<Id, Vec<Id>> = HashMap::new();
+        for (&c, n) in &self.nodes {
+            for &p in &n.parents {
+                children.entry(p).or_default().push(c);
+            }
+        }
+        let mut out: HashSet<Id> = roots.iter().copied().collect();
+        let mut stack = roots;
+        while let Some(i) = stack.pop() {
+            for &c in children.get(&i).map(Vec::as_slice).unwrap_or(&[]) {
+                if out.insert(c) {
+                    stack.push(c);
+                }
+            }
+        }
+        out
+    }
+
     /// Private if the node or any goal on its home-parent chain is marked private.
     pub fn is_private(&self, id: Id) -> bool {
         let mut seen = HashSet::new();
@@ -246,28 +313,48 @@ impl Graph {
         out
     }
 
-    /// Access from a precomputed role (from [`Graph::roles_for`]) and private set.
-    pub fn access_with(&self, id: Id, role: Access, private: &HashSet<Id>) -> Access {
-        let Some(n) = self.nodes.get(&id) else { return Access::None };
+    /// The one rule, given the person's role (ignoring privacy), whether the item is private,
+    /// and whether it reaches them through a share.
+    fn decide(&self, user: Id, n: &Node, role: Access, private: bool, shared: bool) -> Access {
+        if !self.in_space(user, n.space) {
+            // Outside the space: only a share lets anyone in, to read or watch, never to change.
+            if n.archived || private || !shared {
+                return Access::None;
+            }
+            return if role >= Access::Watch { Access::Watch } else { Access::Read };
+        }
+        if let Space::Personal(_) = n.space {
+            // A Personal space is its person's alone: they own everything in it, archived or not.
+            return Access::Own;
+        }
         if n.archived {
             return if role == Access::Own { Access::Own } else { Access::None };
         }
         if role > Access::None {
             return role;
         }
-        if private.contains(&id) { Access::None } else { Access::Read }
+        if private { Access::None } else { Access::Read }
+    }
+
+    /// Access from a precomputed role (from [`Graph::roles_for`]), private set and shared reach
+    /// (from [`Graph::shared_reach`]).
+    pub fn access_with(&self, user: Id, id: Id, role: Access, private: &HashSet<Id>, reach: &HashSet<Id>) -> Access {
+        let Some(n) = self.nodes.get(&id) else { return Access::None };
+        self.decide(user, n, role, private.contains(&id), reach.contains(&id))
     }
 
     pub fn access(&self, user: Id, id: Id) -> Access {
         let Some(n) = self.nodes.get(&id) else { return Access::None };
         let role = self.role(user, id);
-        if n.archived {
-            return if role == Access::Own { Access::Own } else { Access::None };
+        self.decide(user, n, role, self.is_private(id), self.shared_with(user, id))
+    }
+
+    /// Do two items live in the same space? Links and needs may only join such items (T2).
+    pub fn same_space(&self, a: Id, b: Id) -> bool {
+        match (self.nodes.get(&a), self.nodes.get(&b)) {
+            (Some(x), Some(y)) => x.space == y.space,
+            _ => false,
         }
-        if role > Access::None {
-            return role;
-        }
-        if self.is_private(id) { Access::None } else { Access::Read }
     }
 
     /// Everyone who owns `id`: its owner and the owner of every goal above it.
@@ -298,8 +385,17 @@ impl Graph {
 mod tests {
     use super::*;
 
+    const TEAM: Id = 1;
+
     fn node(owner: Option<Id>, parents: &[Id]) -> Node {
-        Node { owner, home: parents.first().copied(), parents: parents.to_vec(), private: false, archived: false }
+        Node {
+            space: Space::Team(TEAM),
+            owner,
+            home: parents.first().copied(),
+            parents: parents.to_vec(),
+            private: false,
+            archived: false,
+        }
     }
 
     // 1 (ada) ─┬─ 2 (goal, kofi) ── 4 (task)
@@ -315,6 +411,7 @@ mod tests {
         g.nodes.insert(5, node(Some(ada), &[3, 2]));
         g.nodes.insert(6, node(Some(lin), &[]));
         g.nodes.insert(7, node(Some(lin), &[6]));
+        g.members.insert(TEAM, [ada, kofi, lin].into());
         g
     }
 
@@ -334,7 +431,47 @@ mod tests {
         assert!(!g.is_private(4));
         assert_eq!(g.access(12, 5), Access::None, "lin has no role, and 5 is private");
         assert_eq!(g.access(11, 5), Access::Own, "kofi owns 2, which 5 also feeds");
-        assert_eq!(g.access(12, 4), Access::Read, "public items are readable by everyone");
+        assert_eq!(g.access(12, 4), Access::Read, "items that aren't private are readable by the team");
+    }
+
+    #[test]
+    fn nothing_crosses_a_space_without_a_share() {
+        let mut g = graph();
+        let outsider = 20;
+        for id in 1..=7 {
+            assert_eq!(g.access(outsider, id), Access::None, "{id} is the team's");
+        }
+        // Even a role row (left over, or forged) gives an outsider nothing.
+        g.roles.insert((1, outsider), Role::Contributor);
+        g.nodes.get_mut(&6).unwrap().owner = Some(outsider);
+        assert_eq!(g.access(outsider, 1), Access::None);
+        assert_eq!(g.access(outsider, 7), Access::None);
+        // A Personal space is its person's alone.
+        g.nodes.insert(30, Node { space: Space::Personal(outsider), owner: Some(outsider), ..Node::default() });
+        assert_eq!(g.access(outsider, 30), Access::Own);
+        assert_eq!(g.access(10, 30), Access::None, "ada isn't in outsider's Personal space");
+        g.roles.insert((30, 10), Role::Watcher);
+        assert_eq!(g.access(10, 30), Access::None, "roles count only inside the space");
+    }
+
+    #[test]
+    fn shares_give_read_and_watch_beneath_and_never_more() {
+        let mut g = graph();
+        let (other_team, bo) = (2, 21);
+        g.members.insert(other_team, [bo].into());
+        g.shares.insert(1, vec![other_team]);
+        assert_eq!(g.access(bo, 1), Access::Read);
+        assert_eq!(g.access(bo, 2), Access::Read, "everything beneath");
+        assert_eq!(g.access(bo, 4), Access::Read);
+        assert_eq!(g.access(bo, 3), Access::None, "3 is private in the owning team");
+        assert_eq!(g.access(bo, 5), Access::None, "5's home is private");
+        assert_eq!(g.access(bo, 6), Access::None, "not beneath the shared goal");
+        g.roles.insert((2, bo), Role::Contributor);
+        assert_eq!(g.access(bo, 2), Access::Watch, "a role row can't lift a share above Watch");
+        g.nodes.get_mut(&4).unwrap().archived = true;
+        assert_eq!(g.access(bo, 4), Access::None, "archived items are for owners");
+        let reach = g.shared_reach(bo);
+        assert_eq!(reach, [1, 2, 3, 4, 5].into());
     }
 
     #[test]
@@ -382,6 +519,11 @@ mod tests {
         };
         for _ in 0..300 {
             let mut g = Graph::default();
+            // Two teams and Personal spaces; people 10..14, some in each team.
+            for t in [1, 2] {
+                let m: HashSet<Id> = (10..14).filter(|_| rand(2) == 0).collect();
+                g.members.insert(t, m);
+            }
             let size = 1 + rand(40) as Id;
             for id in 1..=size {
                 // Parents only among earlier items, so there are no loops (as in fluxo).
@@ -395,9 +537,19 @@ mod tests {
                     }
                 }
                 let owner = if rand(5) == 0 { None } else { Some(10 + rand(4) as Id) };
+                // Items share their first parent's space (spaces are sealed); tops pick one.
+                let space = match parents.first().and_then(|p| g.nodes.get(p)) {
+                    Some(p) => p.space,
+                    None => match rand(3) {
+                        0 => Space::Personal(10 + rand(4) as Id),
+                        n => Space::Team(n as Id),
+                    },
+                };
+                parents.retain(|p| g.nodes[p].space == space);
                 g.nodes.insert(
                     id,
                     Node {
+                        space,
                         owner,
                         home: parents.first().copied(),
                         parents,
@@ -410,13 +562,30 @@ mod tests {
                 let role = if rand(2) == 0 { Role::Watcher } else { Role::Contributor };
                 g.roles.insert((1 + rand(size as u64) as Id, 10 + rand(4) as Id), role);
             }
+            for _ in 0..rand(3) {
+                let n = 1 + rand(size as u64) as Id;
+                if let Space::Team(t) = g.nodes[&n].space {
+                    g.shares.entry(n).or_default().push(3 - t);
+                }
+            }
             let private = g.private_set();
             for user in 10..14 {
                 let roles = g.roles_for(user);
+                let reach = g.shared_reach(user);
                 for &id in g.nodes.keys() {
                     assert_eq!(roles[&id], g.role(user, id), "role of {user} on {id} in {g:?}");
-                    assert_eq!(g.access_with(id, roles[&id], &private), g.access(user, id));
+                    let a = g.access(user, id);
+                    assert_eq!(g.access_with(user, id, roles[&id], &private, &reach), a);
                     assert_eq!(private.contains(&id), g.is_private(id));
+                    assert_eq!(reach.contains(&id), g.shared_with(user, id));
+                    // Isolation: outside the space, only a share gives anything, and at most Watch.
+                    let n = &g.nodes[&id];
+                    if !g.in_space(user, n.space) {
+                        assert!(a <= Access::Watch, "{user} on {id} in {g:?}");
+                        if a > Access::None {
+                            assert!(g.shared_with(user, id) && !g.is_private(id) && !n.archived);
+                        }
+                    }
                 }
             }
             let x = 1 + rand(size as u64) as Id;

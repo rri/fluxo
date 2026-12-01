@@ -71,8 +71,10 @@ pub(crate) async fn issue(app: &crate::AppState, admin_id: i64, username: &str) 
     )
     .execute(&mut *tx)
     .await?;
+    let code_id = crate::util::fresh_id();
     sqlx::query!(
-        "INSERT INTO admin_codes (user_id, issued_by, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO admin_codes (id, user_id, issued_by, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+        code_id,
         user_id,
         admin_id,
         h,

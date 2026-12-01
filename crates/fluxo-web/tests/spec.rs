@@ -8,6 +8,10 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use tower::ServiceExt;
 
+async fn uid(app: &App, name: &str) -> i64 {
+    sqlx::query_scalar("SELECT id FROM users WHERE username = ?").bind(name).fetch_one(&app.db).await.unwrap()
+}
+
 async fn token(app: &App, c: &str, path: &str) -> String {
     csrf(&send(app, "GET", path, Some(c), None).await.body)
 }
@@ -15,7 +19,15 @@ async fn token(app: &App, c: &str, path: &str) -> String {
 async fn goal(app: &App, c: &str, title: &str, parent: Option<i64>) -> i64 {
     let t = token(app, c, "/goals/new").await;
     let p = parent.map(|p| p.to_string()).unwrap_or_default();
-    let r = send(app, "POST", "/goals", Some(c), Some(&format!("csrf={t}&title={}&why=&parent={p}", enc(title)))).await;
+    let space = everyone(app).await;
+    let r = send(
+        app,
+        "POST",
+        "/goals",
+        Some(c),
+        Some(&format!("csrf={t}&title={}&why=&parent={p}&space={space}", enc(title))),
+    )
+    .await;
     r.location.unwrap().trim_start_matches("/goals/").parse().unwrap()
 }
 
@@ -29,7 +41,7 @@ async fn task(app: &App, c: &str, goal: i64, title: &str) -> i64 {
         Some(&format!("csrf={t}&title={}&kind=task&estimate=2&clarity=low", enc(title))),
     )
     .await;
-    sqlx::query_scalar("SELECT MAX(id) FROM nodes").fetch_one(&app.db).await.unwrap()
+    newest_node(app).await
 }
 
 async fn make_private(app: &App, c: &str, g: i64) {
@@ -73,7 +85,7 @@ async fn snapshot(app: &App) -> String {
 }
 
 /// Every POST route, with a form that has every field any of them needs.
-fn post_routes(g: i64, t: i64, r: i64) -> Vec<String> {
+fn post_routes(g: i64, t: i64, r: i64, team: i64) -> Vec<String> {
     let mut v: Vec<String> = [
         "/updates/read",
         "/focus/snooze",
@@ -96,7 +108,6 @@ fn post_routes(g: i64, t: i64, r: i64) -> Vec<String> {
         "/settings/admin/recovery",
         "/settings/admin/recovery/revoke",
         "/settings/admin/role",
-        "/settings/admin/assign",
         "/settings/delete",
         "/reset-password",
     ]
@@ -114,6 +125,15 @@ fn post_routes(g: i64, t: i64, r: i64) -> Vec<String> {
     v.push(format!("/risks/{r}"));
     v.push(format!("/invitations/{g}"));
     v.push("/transfers/1".into());
+    // Teams.
+    v.push("/teams".into());
+    v.push(format!("/teams/{team}"));
+    v.push(format!("/teams/{team}/policy"));
+    v.push("/teams/moves/1".into());
+    v.push("/teams/shares/1".into());
+    v.push("/teams/join/abc".into());
+    v.push(format!("/nodes/{g}/share"));
+    v.push(format!("/goals/{g}/move"));
     v
 }
 
@@ -121,7 +141,7 @@ const EVERY_FIELD: &str = "title=x&why=x&what=x&kind=task&estimate=1&clarity=hig
 &goal=1&other=1&likelihood=50&min=1&max=2&username=kofi&role=watcher&user=2&note=x&answer=accept&display_name=x\
 &current=a+long+enough+password&new=another+long+password&confirm=ada&theme=dark&time_zone=UTC&days_off=&d0=1\
 &session=x&code=123456&password=a+long+enough+password&mode=open&invite=1&admin=0&node=1&status=done&upto=999\
-&item=task:1&achieved=1&parent=&remaining=1&needs=&size_min=&size_max=";
+&item=task:1&achieved=1&parent=&remaining=1&needs=&size_min=&size_max=&space=personal&to=1&target=&team=1";
 
 #[tokio::test]
 async fn g3_every_action_needs_the_form_token() {
@@ -139,9 +159,12 @@ async fn g3_every_action_needs_the_form_token() {
         Some(&format!("csrf={tk}&title=Vendor&likelihood=40&min=1&max=3")),
     )
     .await;
-    let r: i64 = sqlx::query_scalar("SELECT MAX(id) FROM risks").fetch_one(&app.db).await.unwrap();
+    let r: i64 = sqlx::query_scalar("SELECT risk_id FROM risk_likelihood ORDER BY id DESC LIMIT 1")
+        .fetch_one(&app.db)
+        .await
+        .unwrap();
     let before = snapshot(&app).await;
-    for path in post_routes(g, t, r) {
+    for path in post_routes(g, t, r, everyone(&app).await) {
         for bad in ["csrf=wrong&", ""] {
             let res = send(&app, "POST", &path, Some(&ada), Some(&format!("{bad}{EVERY_FIELD}"))).await;
             assert!(
@@ -179,7 +202,7 @@ async fn v1_signed_out_visitors_are_sent_to_sign_in() {
         let r = send(&app, "GET", path, None, None).await;
         assert_eq!(r.location.as_deref(), Some("/login"), "GET {path}");
     }
-    for path in post_routes(g, t, 1) {
+    for path in post_routes(g, t, 1, everyone(&app).await) {
         if path == "/logout" {
             continue;
         }
@@ -271,6 +294,7 @@ async fn g8_v2_s3_what_each_kind_of_person_sees() {
     let kofi = sign_in(&app, "kofi", None).await;
     let focus = send(&app, "GET", "/", Some(&kofi), None).await.body;
     assert!(focus.contains(r#"href="/goals">Goals</a>"#), "Goals is a plain link");
+    assert!(focus.contains(r#"href="/teams">Teams</a>"#), "and so is Teams (T24)");
     assert!(focus.contains(r#"href="/" aria-current="page">Focus"#));
     assert!(focus.contains("Sign out") && focus.contains(r#"href="/settings""#));
     let goals = send(&app, "GET", "/goals", Some(&kofi), None).await.body;
@@ -288,7 +312,6 @@ async fn g8_v2_s3_what_each_kind_of_person_sees() {
         ("/settings/admin/invites", "note=x".into()),
         ("/settings/admin/recovery", "username=ada".into()),
         ("/settings/admin/role", "user=2&admin=1".into()),
-        ("/settings/admin/assign", "node=1&username=kofi".into()),
         ("/settings/admin/invites/revoke", "invite=1".into()),
         ("/settings/admin/recovery/revoke", "code=1".into()),
         ("/settings/admin/retention", "days=7".into()),
@@ -380,10 +403,13 @@ async fn fo5_gp1_gp4_t1_titles_of_private_goals_never_leak() {
         "POST",
         &format!("/nodes/{t}/transfer"),
         Some(&ada),
-        Some(&format!("csrf={tk}&action=request&username=lin&note=")),
+        Some(&format!("csrf={tk}&action=request&user={}&note=", uid(&app, "lin").await)),
     )
     .await;
-    let tid: i64 = sqlx::query_scalar("SELECT MAX(id) FROM transfers").fetch_one(&app.db).await.unwrap();
+    let tid: i64 = sqlx::query_scalar("SELECT id FROM transfers ORDER BY created_at DESC LIMIT 1")
+        .fetch_one(&app.db)
+        .await
+        .unwrap();
     let offer = send(&app, "GET", &format!("/transfers/{tid}"), Some(&lin), None).await.body;
     assert!(offer.contains("Schema") && !offer.contains("Secret plan"));
 
@@ -492,7 +518,7 @@ async fn d3_i1_handover_replaces_earlier_offers_and_archived_invitations_wait() 
         "POST",
         &format!("/nodes/{g}/transfer"),
         Some(&ada),
-        Some(&format!("csrf={t}&action=request&username=lin&note=")),
+        Some(&format!("csrf={t}&action=request&user={}&note=", uid(&app, "lin").await)),
     )
     .await;
     send(
@@ -500,7 +526,7 @@ async fn d3_i1_handover_replaces_earlier_offers_and_archived_invitations_wait() 
         "POST",
         &format!("/nodes/{g}/people"),
         Some(&ada),
-        Some(&format!("csrf={t}&action=invite&username=lin&role=contributor")),
+        Some(&format!("csrf={t}&action=invite&user={}&role=contributor", uid(&app, "lin").await)),
     )
     .await;
     // Archived: lin's invitation can't be accepted.
@@ -515,21 +541,22 @@ async fn d3_i1_handover_replaces_earlier_offers_and_archived_invitations_wait() 
     assert_eq!(status, "pending");
     send(&app, "POST", &format!("/nodes/{g}/restore"), Some(&ada), Some(&format!("csrf={t}"))).await;
 
+    // Deleting the account cancels offers it made (D3): the goal now waits to be claimed (T13).
     send(
         &app,
         "POST",
         "/settings/delete",
         Some(&ada),
-        Some(&format!("csrf={t}&confirm=ada&password=a+long+enough+password&to_{g}={kofi_id}")),
+        Some(&format!("csrf={t}&confirm=ada&password=a+long+enough+password")),
     )
     .await;
-    let pending: Vec<i64> =
-        sqlx::query_scalar("SELECT to_user FROM transfers WHERE node_id = ? AND status = 'pending'")
-            .bind(g)
-            .fetch_all(&app.db)
-            .await
-            .unwrap();
-    assert_eq!(pending, vec![kofi_id], "one pending offer, to the chosen person");
+    let pending: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM transfers WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
+    assert_eq!(pending, 0, "no offer outlives the person who made it");
+    let owner: Option<i64> =
+        sqlx::query_scalar("SELECT owner_id FROM nodes WHERE id = ?").bind(g).fetch_one(&app.db).await.unwrap();
+    assert_eq!(owner, None);
+    let _ = kofi_id;
 }
 
 #[tokio::test]
@@ -609,7 +636,15 @@ async fn go6_a_malformed_parent_creates_nothing() {
     let ada = sign_in(&app, "ada", None).await;
     let t = token(&app, &ada, "/goals/new").await;
     for parent in ["abc", "9223372036854775808", "1.5", "-1", "999"] {
-        let r = send(&app, "POST", "/goals", Some(&ada), Some(&format!("csrf={t}&title=x&why=&parent={parent}"))).await;
+        let space = everyone(&app).await;
+        let r = send(
+            &app,
+            "POST",
+            "/goals",
+            Some(&ada),
+            Some(&format!("csrf={t}&title=x&why=&parent={parent}&space={space}")),
+        )
+        .await;
         assert!(matches!(r.status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN), "parent {parent}: {}", r.status);
     }
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM nodes").fetch_one(&app.db).await.unwrap();
@@ -637,14 +672,16 @@ async fn pf1_a_very_deep_tree_stays_cheap_for_everyone() {
     let (app, _) = with_ada(false).await;
     add_user(&app, "kofi", false).await;
     let t0 = fluxo_web::now();
+    let team = everyone(&app).await;
     let mut tx = app.db.begin().await.unwrap();
     for id in 1..=3000i64 {
         let parent = (id > 1).then_some(id - 1);
         sqlx::query(
-            "INSERT INTO nodes (id, kind, title, owner_id, home_parent_id, coverage, statement_changed_at, created_by, created_at)
-             VALUES (?, 'goal', ?, 1, ?, 'low', ?, 1, ?)",
+            "INSERT INTO nodes (id, team_id, kind, title, owner_id, home_parent_id, coverage, statement_changed_at, created_by, created_at)
+             VALUES (?, ?, 'goal', ?, 1, ?, 'low', ?, 1, ?)",
         )
         .bind(id)
+        .bind(team)
         .bind(format!("Depth {id}"))
         .bind(parent)
         .bind(t0)
@@ -854,7 +891,7 @@ async fn fo1_fo2_fo3_focus_sections_in_order_and_updates_age_out() {
         "POST",
         &format!("/nodes/{g}/people"),
         Some(&ada),
-        Some(&format!("csrf={t}&action=invite&username=kofi&role=contributor")),
+        Some(&format!("csrf={t}&action=invite&user={}&role=contributor", uid(&app, "kofi").await)),
     )
     .await;
     let lin = sign_in(&app, "lin", None).await;
@@ -1013,7 +1050,7 @@ async fn d2_t1_a_declined_transfer_leaves_the_owner_in_place() {
         "POST",
         &format!("/nodes/{g}/transfer"),
         Some(&ada),
-        Some(&format!("csrf={t}&action=request&username=kofi&note=")),
+        Some(&format!("csrf={t}&action=request&user={}&note=", uid(&app, "kofi").await)),
     )
     .await;
     let id: i64 = sqlx::query_scalar("SELECT id FROM transfers").fetch_one(&app.db).await.unwrap();
@@ -1029,7 +1066,6 @@ async fn d2_t1_a_declined_transfer_leaves_the_owner_in_place() {
     let ada_id: i64 =
         sqlx::query_scalar("SELECT id FROM users WHERE username = 'ada'").fetch_one(&app.db).await.unwrap();
     assert_eq!((owner, unowned), (Some(ada_id), None), "still ada's; nothing for the Administrators");
-    assert!(send(&app, "GET", "/settings", Some(&ada), None).await.body.contains("Everything has an owner."));
 }
 
 #[tokio::test]

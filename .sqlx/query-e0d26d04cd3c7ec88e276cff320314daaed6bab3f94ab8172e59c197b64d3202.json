@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT share_in_accept FROM teams WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "share_in_accept",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e0d26d04cd3c7ec88e276cff320314daaed6bab3f94ab8172e59c197b64d3202"
+}

@@ -24,7 +24,7 @@
   <section id="updates" aria-labelledby="upd-h">
     <div class="section-head"><h2 id="upd-h">Updates</h2><span class="hint">{% if unread > 0 %}{{ unread }} unread{% else %}All read{% endif %} · last 90 days</span>
       {% if unread > 0 %}{% if let Some(first) = updates.first() %}
-      <form class="right" method="post" action="/updates/read"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="upto" value="{{ first.id }}"><button class="btn sm ghost">Mark all read</button></form>
+      <form class="right" method="post" action="/updates/read"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="upto" value="{{ first.at }}"><button class="btn sm ghost">Mark all read</button></form>
       {% endif %}{% endif %}</div>
     {% if updates.is_empty() %}
     <div class="card card-pad small muted">Nothing yet. Changes to goals you own, contribute to or watch appear here.</div>

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT previous_owner_id, unowned_since FROM nodes WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "previous_owner_id",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "unowned_since",
+        "ordinal": 1,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "dc8a24aa63942df6396adf3a7d2d08608138b7d8fb4db2ad37118fe6f4845d07"
+}

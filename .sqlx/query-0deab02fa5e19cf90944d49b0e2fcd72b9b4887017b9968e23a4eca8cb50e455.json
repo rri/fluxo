@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT m.goal_id AS \"goal_id!\", m.p85_date FROM slip_marks m JOIN nodes n ON n.id = m.goal_id\n           WHERE n.space_user_id = ? OR n.team_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "goal_id!",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "p85_date",
+        "ordinal": 1,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "0deab02fa5e19cf90944d49b0e2fcd72b9b4887017b9968e23a4eca8cb50e455"
+}
