@@ -174,7 +174,7 @@ pub async fn show(
         title: task.title.clone(),
         what: task.what.clone(),
         why: task.why.clone(),
-        owner: views::owner_label(task.owner_id, user, &names),
+        owner: views::owner_label(&world, id, user, &names),
         estimate: views::days(estimate).trim_end_matches('d').to_string(),
         clarity,
         spread,

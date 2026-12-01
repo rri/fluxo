@@ -213,7 +213,12 @@ async fn g20_the_offline_list_is_the_persons_own_readable_pages() {
         format!("/tasks/{my_task}"),
         format!("/tasks/{below}"),
     ];
-    assert_eq!(got, want.iter().map(String::as_str).collect::<Vec<_>>());
+    assert_eq!(got[..2], ["/", "/goals"]);
+    let (mut got_rest, mut want_rest) = (got[2..].to_vec(), want[2..].iter().map(String::as_str).collect::<Vec<_>>());
+    assert!(got_rest[..2].iter().all(|p| p.starts_with("/goals/")), "goals first");
+    got_rest.sort_unstable();
+    want_rest.sort_unstable();
+    assert_eq!(got_rest, want_rest);
     assert!(!got.contains(&format!("/goals/{elsewhere}").as_str()));
 
     // Signed out: sent to sign in, like any page.

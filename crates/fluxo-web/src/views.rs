@@ -141,8 +141,13 @@ pub async fn history(db: &SqlitePool, world: &World, user: Id, id: Id) -> Result
         .collect())
 }
 
-pub fn owner_label(owner: Option<Id>, me: Id, names: &HashMap<Id, String>) -> String {
-    match owner {
+/// Who owns an item, as the viewer may see it: never a name from another team's space.
+pub fn owner_label(world: &World, id: Id, me: Id, names: &HashMap<Id, String>) -> String {
+    let Some(n) = world.nodes.get(&id) else { return "someone".into() };
+    if !world.owns_space(n.space) {
+        return "a member of that team".into();
+    }
+    match n.owner_id {
         Some(o) if o == me => "you".into(),
         Some(o) => names.get(&o).cloned().unwrap_or_else(|| "someone".into()),
         None => "no one yet".into(),

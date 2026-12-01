@@ -222,8 +222,11 @@ fn days(v: &Value) -> String {
 
 /// One change behind a moved finish, as a sentence. Titles follow what `me` may see.
 fn cause_text(c: &Value, world: &World, names: &HashMap<Id, String>, me: Id) -> String {
+    // People of a team that shared this aren't named to its readers.
+    let foreign = c["node"].as_i64().and_then(|n| world.nodes.get(&n)).is_some_and(|n| !world.owns_space(n.space));
     let actor = match c["actor"].as_i64() {
         Some(u) if u == me => "You".to_string(),
+        Some(_) if foreign => "Someone".into(),
         Some(u) => names.get(&u).cloned().unwrap_or_else(|| "Someone".into()),
         None => "fluxo".into(),
     };
@@ -283,8 +286,11 @@ fn cause_text(c: &Value, world: &World, names: &HashMap<Id, String>, me: Id) -> 
 }
 
 pub fn describe(e: &Event, world: &World, names: &HashMap<Id, String>, me: Id, read: i64) -> Line {
+    // People of a team that shared this aren't named to its readers.
+    let foreign = world.nodes.get(&e.node).is_some_and(|n| !world.owns_space(n.space));
     let who = |u: Option<Id>| match u {
         Some(u) if u == me => "You".to_string(),
+        Some(_) if foreign => "Someone".into(),
         Some(u) => names.get(&u).cloned().unwrap_or_else(|| "Someone".into()),
         None => "fluxo".into(),
     };

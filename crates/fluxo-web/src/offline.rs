@@ -63,7 +63,8 @@ pub async fn pages(State(app): State<Shared>, jar: CookieJar) -> Result<Response
         .filter(|n| n.archived_at.is_none())
         .filter(|n| world.role(ctx.user_id, n.id) >= Access::Watch && world.access(ctx.user_id, n.id).can_read())
         .collect();
-    items.sort_by_key(|n| (!n.is_goal(), n.id));
+    // Goals first, then oldest first (IDs are random, so they don't order anything).
+    items.sort_by_key(|n| (!n.is_goal(), n.created_at, n.id));
     let pages: Vec<String> = ["/".to_string(), "/goals".to_string()]
         .into_iter()
         .chain(items.iter().take(MAX_ITEMS).map(|n| n.href()))

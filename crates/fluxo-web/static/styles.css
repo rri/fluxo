@@ -168,7 +168,7 @@ html.js .no-js { display: none !important; }
     box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
   }
   .mainnav .navlink {
-    min-height: 56px; min-width: 80px; padding: 0 14px; justify-content: center;
+    min-height: 56px; min-width: 80px; padding: 0 12px; justify-content: center;
     border-radius: 999px; font-size: 16px; font-weight: 550; color: var(--text-2);
   }
   .mainnav .navlink[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
@@ -243,6 +243,14 @@ section + section { margin-top: 36px; }
 }
 .card-pad { padding: 18px 20px; }
 .list { list-style: none; margin: 0; padding: 0; }
+/* Teams (T24): your trees, indented by depth; a small heading inside a card. */
+.team-tree .team-row { padding-left: 16px; }
+.team-tree .depth-1 { padding-left: 36px; }
+.team-tree .depth-2 { padding-left: 56px; }
+.team-tree .depth-3 { padding-left: 76px; }
+.team-tree .depth-4, .team-tree .depth-5, .team-tree .depth-6 { padding-left: 96px; }
+.team-tree .team-row[class*="depth-"]:not(.depth-0)::before { content: "└"; color: var(--text-3); margin-right: -4px; }
+.card-title { margin: 0; padding: 12px 16px 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .list > li + li { border-top: 1px solid var(--border); }
 .row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
 
@@ -461,6 +469,7 @@ textarea.input { height: auto; min-height: 72px; padding: 10px 12px; resize: ver
 .goal-card:hover { text-decoration: none; background: var(--surface-2); }
 .goal-card .eyebrow { font: 600 10px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
 .goal-card h2 { font-size: 20px; margin-top: 4px; }
+.goal-card .space-pill { float: right; margin-left: 8px; }
 .goal-card .why { color: var(--text-2); font-size: 14px; margin-top: 4px; max-width: 62ch; }
 .goal-card .facts { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; font-size: 13px; color: var(--text-2); }
 .goal-card .facts b { font: 600 13px var(--mono); color: var(--text); }
@@ -500,6 +509,10 @@ table.data th { text-align: left; font-size: 12px; font-weight: 550; color: var(
 table.data td { padding: 10px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 table.data tr:last-child td { border-bottom: 0; }
 table.data .num { text-align: right; }
+/* A team's policy: one row per relation, a checkbox per kind of contact. */
+table.data.policy th[scope="row"] { color: var(--text); font-weight: 450; white-space: normal; }
+table.data.policy td { text-align: center; }
+table.data.policy input { width: 18px; height: 18px; }
 .issued { border: 1.5px dashed var(--accent); border-radius: var(--radius); padding: 16px 18px; background: var(--accent-soft); }
 .issued .code { font: 600 22px var(--mono); letter-spacing: .08em; color: var(--text); }
 .callout { display: block; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--amber-soft); color: var(--text); font-size: 13px; }
@@ -647,6 +660,7 @@ h3.label { margin-bottom: 8px; }
   table.data.stack tr:last-child { border-bottom: 0; }
   table.data.stack td { padding: 2px 0; border: 0; }
   table.data.stack td:empty { display: none; }
+  table.data.stack tbody th { display: block; padding: 0 0 4px; border: 0; }
   table.data.stack td[data-label]::before { content: attr(data-label); display: inline-block; min-width: 8.5em; font-size: 12px; color: var(--text-3); }
   table.data.stack td > form { margin-top: 6px; }
   table.data.stack tr.fresh td { padding: 0; }

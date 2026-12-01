@@ -295,14 +295,16 @@ test('a goal shows its forecast', async ({ page }, info) => {
   }
 });
 
-test('invite someone to a goal; they accept and it shows up for both', async ({ page, browser }, info) => {
+test('make a team, bring someone in with a link, move a goal in and invite them to it', async ({ page, browser }, info) => {
   await signInAsAda(page, info);
-  await page.goto('/goals');
-  await page.getByRole('link', { name: /Launch the beta/ }).click();
-  await page.getByLabel('Username to invite').fill(state.invitee);
-  await page.locator('#people').getByRole('button', { name: 'Invite' }).click();
-  await expect(page.getByText('Invitation sent.')).toBeVisible();
-  await expect(page.getByText('Invited · Contributor')).toBeVisible();
+  await page.goto('/teams');
+  await expect(page.getByText('You’re not in a team yet.')).toBeVisible();
+  await page.getByLabel('Name').fill('Core');
+  await page.getByRole('button', { name: 'Create team' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Core' })).toBeVisible();
+  await page.getByRole('button', { name: 'Make a link' }).click();
+  const link = await page.locator('#new-link').inputValue();
+  expect(link).toContain('/teams/join/');
 
   const other = await browser.newContext({ javaScriptEnabled: js(info) });
   const them = await other.newPage();
@@ -310,6 +312,24 @@ test('invite someone to a goal; they accept and it shows up for both', async ({ 
   await them.getByLabel('Username').fill(state.invitee);
   await them.getByLabel('Password').fill('a completely new password'); // set in the locked-out test
   await them.getByRole('button', { name: 'Sign in' }).click();
+  await them.goto(new URL(link).pathname);
+  await them.getByRole('button', { name: 'Join team' }).click();
+  await expect(them.getByRole('heading', { level: 1, name: 'Core' })).toBeVisible();
+  // Personal goals stay out of view.
+  await them.goto('/goals');
+  await expect(them.getByRole('link', { name: /Launch the beta/ })).toHaveCount(0);
+
+  await page.goto('/goals');
+  await page.getByRole('link', { name: /Launch the beta/ }).click();
+  await page.getByLabel('Team', { exact: true }).selectOption({ label: 'Core' });
+  await page.getByRole('button', { name: 'Move' }).click();
+  await expect(page.locator('.space-pill')).toHaveText('Core');
+  await page.getByLabel('Team member to invite').selectOption({ label: state.invitee });
+  await page.locator('#people').getByRole('button', { name: 'Invite' }).click();
+  await expect(page.getByText('Invitation sent.')).toBeVisible();
+  await expect(page.getByText('Invited · Contributor')).toBeVisible();
+
+  await them.goto('/');
   await expect(them.locator('.navlink .count')).toHaveText('1');
   await expect(them.getByRole('heading', { name: 'Waiting on you' })).toBeVisible();
   await them.getByRole('link', { name: 'Review' }).click();
@@ -319,7 +339,7 @@ test('invite someone to a goal; they accept and it shows up for both', async ({ 
   await other.close();
 
   await page.goto('/');
-  await expect(page.getByText(`${state.invitee} joined`)).toBeVisible();
+  await expect(page.getByText(`${state.invitee} joined`).first()).toBeVisible();
 });
 
 test('Focus ranks next steps and can start one', async ({ page }, info) => {
@@ -347,6 +367,9 @@ test('keyboard shortcuts go to real pages (G11)', async ({ page }, info) => {
   await page.keyboard.press('g');
   await expect(page).toHaveURL(/\/goals$/);
   await expect(page.getByRole('heading', { name: 'Goals', level: 1 })).toBeVisible();
+  await page.keyboard.press('g');
+  await page.keyboard.press('t');
+  await expect(page).toHaveURL(/\/teams$/);
   await page.keyboard.press('g');
   await page.keyboard.press('s');
   await expect(page).toHaveURL(/\/settings$/);
@@ -404,7 +427,9 @@ test('every page meets WCAG 2.1 AA in light and dark (G15)', async ({ browser },
   const goal = await page.getByRole('link', { name: /Launch the beta/ }).getAttribute('href');
   await page.goto(goal);
   const task = await page.locator('a[href^="/tasks/"]').first().getAttribute('href');
-  for (const path of ['/', '/goals', goal, task, '/goals/new', '/settings', '/settings/2fa/setup', '/settings/delete', '/goals/999999']) {
+  await page.goto('/teams');
+  const team = await page.locator('.team-tree a').first().getAttribute('href');
+  for (const path of ['/', '/goals', goal, task, '/goals/new', '/teams', team, '/teams/join/not-a-real-link', '/settings', '/settings/2fa/setup', '/settings/delete', '/goals/999999']) {
     await page.goto(path);
     problems.push(...(await accessibilityProblems(page)));
   }
@@ -444,12 +469,14 @@ test('every page fits a phone screen (G17)', async ({ browser }, info) => {
   const goal = await page.getByRole('link', { name: /Launch the beta/ }).getAttribute('href');
   await page.goto(goal);
   const task = await page.locator('a[href^="/tasks/"]').first().getAttribute('href');
-  for (const path of ['/', '/goals', goal, task, '/goals/new', '/settings', '/settings/2fa/setup', '/settings/delete', '/goals/999999']) await check(path);
+  await page.goto('/teams');
+  const team = await page.locator('.team-tree a').first().getAttribute('href');
+  for (const path of ['/', '/goals', goal, task, '/goals/new', '/teams', team, '/teams/join/not-a-real-link', '/settings', '/settings/2fa/setup', '/settings/delete', '/goals/999999']) await check(path);
   await context.close();
   expect(problems).toEqual([]);
 });
 
-test('on phones, Focus and Goals float at the bottom right (G8)', async ({ browser }, info) => {
+test('on phones, Focus, Goals and Teams float at the bottom right (G8)', async ({ browser }, info) => {
   const context = await browser.newContext({ ...info.project.use, viewport: { width: 390, height: 800 } });
   const page = await context.newPage();
   await signInAsAda(page, info);
@@ -458,10 +485,10 @@ test('on phones, Focus and Goals float at the bottom right (G8)', async ({ brows
   const box = await nav.boundingBox();
   expect(box.y + box.height).toBeLessThanOrEqual(800 - 24); // clear of the bottom edge
   expect(390 - (box.x + box.width)).toBeLessThanOrEqual(24); // at the right
-  for (const name of [/^Focus/, 'Goals']) {
+  for (const name of [/^Focus/, 'Goals', 'Teams']) {
     const b = await nav.getByRole('link', { name }).boundingBox();
     expect(b.height).toBeGreaterThanOrEqual(56);
-    expect(b.width).toBeGreaterThanOrEqual(88);
+    expect(b.width).toBeGreaterThanOrEqual(80);
   }
   // Only there: nothing in the top bar, and the end of the page isn't covered.
   await expect(page.locator('.topbar-inner > a.navlink')).toHaveCount(0);
