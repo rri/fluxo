@@ -948,6 +948,8 @@ pub struct PolicyRow {
     pub inherited: bool,
     /// What the team above has for this row ("1"/"0"), to show at once when Inherited is ticked.
     pub up: [&'static str; 3],
+    /// No team can be in this relation to a team with no parent; it still passes on when inherited.
+    pub not_here: bool,
     pub share_in: bool,
     pub share_out: bool,
     pub name: bool,
@@ -1192,6 +1194,7 @@ pub async fn show(
                 flag(up.share_out & r.bit() != 0),
                 flag(up.name_visible & r.bit() != 0),
             ],
+            not_here: !has_parent && r.needs_a_parent(),
             share_in: p.share_in & r.bit() != 0,
             share_out: p.share_out & r.bit() != 0,
             name: p.name_visible & r.bit() != 0,
@@ -1214,7 +1217,7 @@ pub async fn show(
                 what.push("names");
             }
             let shown = if f.name_visible(a, &mine) { f.teams[&a].name.clone() } else { "A team above".into() };
-            (!what.is_empty()).then(|| format!("{shown} keeps {} inside its part of the tree.", what.join(", ")))
+            (!what.is_empty()).then(|| format!("{shown} keeps {} inside its part of the hierarchy.", what.join(", ")))
         })
         .collect();
     // Items without an owner, for any member to claim (T13, P15). Private ones are named only for

@@ -548,3 +548,41 @@ test('pages stay readable offline, read-only, and leave with the person (G20)', 
   await expect(page.getByRole('heading', { name: 'Not saved on this device' })).toBeVisible();
   await context.close();
 });
+
+test('inheriting a policy locks what it affects; unticking keeps the values (HI5)', async ({ page }, info) => {
+  test.skip(!js(info), 'the locking is a JavaScript enhancement; without it the server ignores inherited values');
+  await signInAsAda(page, info);
+  await page.goto('/teams');
+  await page.getByLabel('Name').fill('Apps');
+  await page.getByLabel('Beneath').selectOption({ label: 'Core' });
+  await page.getByRole('button', { name: 'Create team' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Apps' })).toBeVisible();
+  const all = page.locator('[data-inherit-all]');
+  const rowInherit = page.locator('[name="inherit_siblings"]');
+  const value = page.locator('[name="in_siblings"]');
+  // Starts inheriting everything: every row's Inherited is ticked and locked, and so are its values.
+  await expect(all).toBeChecked();
+  await expect(rowInherit).toBeChecked();
+  await expect(rowInherit).toBeDisabled();
+  await expect(value).toBeDisabled();
+  await expect(page.locator('[name="accept"]')).toBeDisabled();
+  // Unticking everything keeps the values, now editable.
+  await all.uncheck();
+  await expect(rowInherit).not.toBeChecked();
+  await expect(value).toBeEnabled();
+  await expect(value).toBeChecked();
+  // One row: change it, then inherit it again (the value from Core comes back, locked) and let go.
+  await value.uncheck();
+  await rowInherit.check();
+  await expect(value).toBeChecked();
+  await expect(value).toBeDisabled();
+  await rowInherit.uncheck();
+  await expect(value).toBeChecked();
+  await expect(value).toBeEnabled();
+  // A team at the top shows the options, turned off.
+  await page.goto('/teams');
+  await page.locator('.team-tree a', { hasText: 'Core' }).click();
+  await expect(page.locator('[data-inherit-all]')).toBeDisabled();
+  await expect(page.locator('[name="inherit_siblings"]')).toBeDisabled();
+  await expect(page.getByText('Core has no team above it, so there’s nothing to inherit.')).toBeVisible();
+});

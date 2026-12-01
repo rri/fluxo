@@ -481,4 +481,12 @@ async fn go8_goals_need_a_why() {
     assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=why#edit").as_str()));
     let page = send(&app, "GET", &format!("/goals/{g}?error=why"), Some(&c), None).await.body;
     assert!(page.contains("Say why it matters"));
+
+    // Goals from before keep an empty why: owners are asked for one, and cards say it's missing.
+    sqlx::query("UPDATE nodes SET why = '' WHERE id = ?").bind(sub).execute(&app.db).await.unwrap();
+    let page = send(&app, "GET", &format!("/goals/{sub}"), Some(&c), None).await.body;
+    assert!(page.contains(r##"<a href="#g-why">Say why this goal matters</a>"##));
+    sqlx::query("UPDATE nodes SET why = '' WHERE id = ?").bind(g).execute(&app.db).await.unwrap();
+    let list = send(&app, "GET", "/goals", Some(&c), None).await.body;
+    assert!(list.contains(r#"<p class="why missing">Why it matters isn’t set yet.</p>"#));
 }

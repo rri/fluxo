@@ -22,7 +22,7 @@
       <a class="goal-card" href="{{ g.href }}">
         <span class="card-top"><span class="eyebrow">Goal{% if !g.role.is_empty() %} · {{ g.role }}{% endif %}{% if g.private %} · private{% endif %}{% if g.achieved %} · achieved{% endif %}</span><span class="pill space-pill">{{ g.space }}</span></span>
         <h2 title="{{ g.title }}">{{ g.title }}</h2>
-        <p class="why">{{ g.why }}</p>
+        <p class="why{% if g.why.is_empty() %} missing{% endif %}">{% if g.why.is_empty() %}Why it matters isn’t set yet.{% else %}{{ g.why }}{% endif %}</p>
         <div class="facts">{% if !g.forecast.is_empty() %}<span><b>{{ g.forecast }}</b></span>{% endif %}<span>Coverage <b>{{ g.coverage }}</b></span>{% if !g.critical_now.is_empty() %}<span class="crit">Critical now <b>{{ g.critical_now }}</b></span>{% endif %}</div>
       </a>
     </div>

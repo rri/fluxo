@@ -470,16 +470,18 @@ textarea.input { height: auto; min-height: 72px; padding: 10px 12px; resize: ver
 .goal-card .eyebrow { font: 600 10px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
 .goal-card h2 { font-size: 20px; margin-top: 4px; }
 .page-head .eyebrow { font: 600 10px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
-/* Every card takes the same lines: label and space, a one-line title, two lines of why, one of
-   facts. Longer text is cut with an ellipsis (the full title is in the tooltip and on the page). */
+/* Every card takes the same lines: label and space, a one-line title, the why (one line, two on
+   phones), one line of facts. Longer text is cut with an ellipsis (the full title is in the tooltip and on the page). */
 .goal-card .card-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .goal-card .card-top .eyebrow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .goal-card .space-pill { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .goal-card h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.goal-card .why { line-height: 1.5; height: 3em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.goal-card .why { line-height: 1.5; height: 1.5em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; }
+@media (max-width: 640px) { .goal-card .why { height: 3em; -webkit-line-clamp: 2; line-clamp: 2; } }
+.why.missing, .why.missing a { color: var(--text-3); font-style: italic; }
 .goal-card .facts > span { flex: none; }
 .goal-card .facts > .crit { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.goal-card .why { color: var(--text-2); font-size: 14px; margin-top: 4px; max-width: 62ch; }
+.goal-card .why { color: var(--text-2); font-size: 14px; margin-top: 4px; }
 .goal-card .facts { display: flex; gap: 18px; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; margin-top: 12px; font-size: 13px; color: var(--text-2); }
 .goal-card .facts b { font: 600 13px var(--mono); color: var(--text); }
 .goal-stack > * + * { margin-top: 14px; }
@@ -511,13 +513,21 @@ textarea.input { height: auto; min-height: 72px; padding: 10px 12px; resize: ver
 table.data { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.data th { text-align: left; font-size: 12px; font-weight: 550; color: var(--text-3); padding: 10px 16px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 table.data td { padding: 10px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-table.data tr:last-child td { border-bottom: 0; }
+table.data tr:last-child td, table.data tbody tr:last-child th { border-bottom: 0; }
 table.data .num { text-align: right; }
 /* A team's policy: one row per relation, a checkbox per kind of contact. */
 table.data.policy th[scope="row"] { color: var(--text); font-weight: 450; white-space: normal; }
 table.data.policy td { text-align: center; }
 table.data.policy input { width: 18px; height: 18px; }
-table.data.policy tr.inherited th { color: var(--text-2); }
+table.data.policy tr.inherited th .row-name { color: var(--text-2); }
+table.data.policy th .row-name { display: block; }
+table.data.policy .inherit-row { display: inline-flex; margin-top: 4px; font-weight: 400; color: var(--text-2); gap: 6px; }
+table.data.policy .inherit-row input { width: 14px; height: 14px; }
+table.data.policy .not-here { display: block; margin-top: 2px; font-weight: 400; white-space: normal; }
+.accept-row { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.accept-row > .check:first-child { flex: 0 1 auto; }
+.accept-row .inherit-row { color: var(--text-2); }
+.inherit-off { margin: 2px 0 0 28px; }
 table.data.policy input:disabled { opacity: .55; }
 .issued { border: 1.5px dashed var(--accent); border-radius: var(--radius); padding: 16px 18px; background: var(--accent-soft); }
 .issued .code { font: 600 22px var(--mono); letter-spacing: .08em; color: var(--text); }
@@ -667,7 +677,7 @@ h3.label { margin-bottom: 8px; }
   table.data.stack td { padding: 2px 0; border: 0; }
   table.data.stack td:empty { display: none; }
   table.data.stack tbody th { display: block; padding: 0 0 4px; border: 0; }
-  table.data.policy.stack td { text-align: left; }
+  table.data.policy.stack td { display: flex; justify-content: space-between; align-items: center; max-width: 280px; text-align: left; }
   table.data.stack td[data-label]::before { content: attr(data-label); display: inline-block; min-width: 8.5em; font-size: 12px; color: var(--text-3); }
   table.data.stack td > form { margin-top: 6px; }
   table.data.stack tr.fresh td { padding: 0; }

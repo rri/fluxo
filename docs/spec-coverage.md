@@ -121,4 +121,4 @@ and Firefox. Keep this table in step with the spec: a rule with no test here is 
 | IS4 | teams::t23_ids_are_random_and_updates_read_by_time · util id_tests |
 | IS5 | teams::t19_upgrade_moves_everything_into_personal_spaces |
 | GO8 | goals::go8_goals_need_a_why · browser "break a goal down and track a task" (the browser asks for it) |
-| HI5 | teams::hi5_policies_can_be_inherited_whole_or_row_by_row · core teams::inherited_rows_follow_the_team_above_all_the_way_up · core teams::inheriting_never_loosens_a_limit_above |
+| HI5 | teams::hi5_policies_can_be_inherited_whole_or_row_by_row · browser "inheriting a policy locks what it affects; unticking keeps the values (HI5)" · core teams::inherited_rows_follow_the_team_above_all_the_way_up · core teams::inheriting_never_loosens_a_limit_above |

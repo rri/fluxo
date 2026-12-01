@@ -14,7 +14,7 @@
   <div class="plaque" id="top">
     <span class="eyebrow">{% include "mark.html" %}Goal</span>
     <h1>{{ title }}</h1>
-    {% if !why.is_empty() %}<p class="why">{{ why }}</p>{% endif %}
+    {% if !why.is_empty() %}<p class="why">{{ why }}</p>{% else if is_owner && !archived %}<p class="why missing"><a href="#g-why">Say why this goal matters</a></p>{% endif %}
     <div class="meta">
       <span class="pill space-pill">{{ space }}</span>
       <span class="pill">Owner: {{ owner }}</span>

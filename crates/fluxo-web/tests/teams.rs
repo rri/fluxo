@@ -951,13 +951,17 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
     assert_eq!(inherit(red).await, (63, 1));
     assert_eq!(inherit(acme).await, (0, 0), "nothing above Acme to inherit from");
     let page = body(&app, &ada, &format!("/teams/{red}")).await;
-    assert!(
-        page.contains("<b>Use Acme’s policy</b>")
-            && page.contains(r#"name="inherit_all" value="1" data-inherit-all checked"#)
-    );
-    assert!(
-        !body(&app, &ada, &format!("/teams/{acme}")).await.contains("inherit_all"),
-        "no option without a team above"
+    assert!(page.contains("<b>Inherit everything from Acme</b>"));
+    assert!(page.contains(r#"name="inherit_all" value="1" data-inherit-all checked>"#));
+    // A team at the top sees the options, turned off, and why (nothing to hunt for).
+    let top = body(&app, &ada, &format!("/teams/{acme}")).await;
+    assert!(top.contains(r#"name="inherit_all" value="1" data-inherit-all disabled>"#));
+    assert!(top.contains("Acme has no team above it, so there’s nothing to inherit."));
+    assert_eq!(top.matches("data-inherit-row=").count(), 7, "six rows and Accept each share");
+    assert_eq!(
+        top.matches("None for Acme; applies to teams that inherit it").count(),
+        3,
+        "parent, siblings, further above"
     );
 
     // Blue (lin's) sits beside Red and shares freely; Red accepts at once through Acme's policy.
@@ -978,9 +982,10 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
     assert!(body(&app, &ada, "/").await.contains("Acme changed the policy that"));
     let page = body(&app, &ada, &format!("/teams/{red}")).await;
     assert!(
-        !page
-            .contains(r#"name="in_siblings" data-row="siblings" aria-label="Its siblings: may share with us" checked"#),
-        "shows what applies"
+        page.contains(
+            r#"name="in_siblings" data-row="siblings" data-up="0" aria-label="Sibling teams: can share goals with it">"#
+        ),
+        "shows what applies: off, as Acme has it"
     );
 
     // Red takes the siblings row back as its own (and keeps the rest inherited).

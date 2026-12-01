@@ -211,7 +211,7 @@ unattached tasks; pending invitations and transfers; unread updates.
 - **GO1** "+ New goal" button. Goals that feed no other goal in fluxo the person can see, theirs first, then ones they
   have a role on, then the rest. Every card takes the same four lines: its label (role, private,
   achieved) with its space ("Personal", the team's name, or "Shared from <team>"); the title on
-  one line; why it matters on two; and one line of facts (forecast P50 · P85 or "nebulous",
+  one line; why it matters on one line (two on phone widths), or "Why it matters isn’t set yet."; and one line of facts (forecast P50 · P85 or "nebulous",
   coverage, the step most critical now). Longer text ends with "…" (the full title is the
   tooltip). Cards don't count the goals or tasks beneath.
 - **GO2** No goals: "No goals yet." with a "+ New goal" button.
@@ -226,7 +226,8 @@ unattached tasks; pending invitations and transfers; unread updates.
 - **GO8** Every goal says why it matters (1–2,000 characters, after G13 cleaning): a new goal, a
   goal added as a step (the field shows when "Goal" is chosen, and is required then), and the
   statement when edited. Without one, the form comes back with "Say why it matters…" and
-  nothing is saved. Goals from before keep an empty why until next edited.
+  nothing is saved. Goals from before keep an empty why until next edited; their owners see "Say why
+  this goal matters" (to Goal settings) where it would be.
 - **GO7** A new goal with a parent lives in its parent's space. One with no parent goes where the
   person chooses, "Personal" (the default) or one of their teams; a team they're not in is
   refused (403). `/goals/new?team=<id>` preselects that team.
@@ -436,8 +437,15 @@ unattached tasks; pending invitations and transfers; unread updates.
   shares out go only to, and names are seen only from inside its subtree. Policies beneath can't
   loosen them. Teams beneath hear when limits above them change, and the policy section names the
   teams above whose limits apply.
-- **HI5** A team with a team above can inherit its policy whole ("Use <parent>’s policy") or row by
-  row ("Inherited" on each row, and on "Accept each share"). An inherited row takes the effective
+- **HI5** A team with a team above can inherit its policy whole ("Inherit everything from
+  <parent>") or row by row ("Inherited" under each row's name, and beside "Accept each share").
+  A team at the top sees these options turned off, with "… has no team above it, so there’s
+  nothing to inherit." Rows describe other teams relative to the team the policy applies to (it,
+  or a team beneath that inherits it); rows that can't match a team at the top (parent team,
+  sibling teams, teams further above) say "None for <team>; applies to teams that inherit it".
+  With JavaScript, ticking Inherited sets what it affects to the values from above and locks them;
+  "Inherit everything" ticks and locks every row; unticking keeps the values shown and makes them
+  editable. An inherited row takes the effective
   value of the same row above, all the way up, and follows any change there; the page shows the
   values that apply. A team made beneath another starts with everything inherited; a team with
   no parent has nothing to inherit. Limits are never inherited (those above apply anyway).

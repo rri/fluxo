@@ -64,15 +64,22 @@ impl Relation {
         }
     }
 
+    /// The row's name on a policy: other teams, by where they sit relative to the team the
+    /// policy applies to (which may be a team beneath, inheriting it).
     pub fn label(self) -> &'static str {
         match self {
-            Relation::Parent => "Its parent",
-            Relation::Child => "Its children",
-            Relation::Sibling => "Its siblings",
+            Relation::Parent => "Parent team",
+            Relation::Child => "Child teams",
+            Relation::Sibling => "Sibling teams",
             Relation::Ancestor => "Teams further above",
             Relation::Descendant => "Teams further below",
-            Relation::Rest => "The rest of the tree",
+            Relation::Rest => "All other teams in the hierarchy",
         }
+    }
+
+    /// Rows that can never match for a team with no parent (but still pass on when inherited).
+    pub fn needs_a_parent(self) -> bool {
+        matches!(self, Relation::Parent | Relation::Sibling | Relation::Ancestor)
     }
 }
 
