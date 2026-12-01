@@ -519,14 +519,17 @@ table.data .num { text-align: right; }
 table.data.policy th[scope="row"] { color: var(--text); font-weight: 450; white-space: normal; }
 table.data.policy td { text-align: center; }
 table.data.policy input { width: 18px; height: 18px; }
-table.data.policy tr.inherited th .row-name { color: var(--text-2); }
-table.data.policy th .row-name { display: block; }
-table.data.policy .inherit-row { display: inline-flex; margin-top: 4px; font-weight: 400; color: var(--text-2); gap: 6px; }
-table.data.policy .inherit-row input { width: 14px; height: 14px; }
-table.data.policy .not-here { display: block; margin-top: 2px; font-weight: 400; white-space: normal; }
-.accept-row { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-.accept-row > .check:first-child { flex: 0 1 auto; }
-.accept-row .inherit-row { color: var(--text-2); }
+table.data.policy tr.inherited th { color: var(--text-2); }
+.note-mark { color: var(--text-3); margin-left: 2px; }
+.approve { border: 0; padding: 0; margin-left: 0; margin-right: 0; min-width: 0; }
+.approve legend { padding: 0; margin-bottom: 6px; }
+.approve .approve-off { margin: 2px 0 0 28px; }
+.approve .inherit-row { margin: 6px 0 0 28px; color: var(--text-2); }
+.preview { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; background: var(--surface-2); }
+.preview h3 { font-size: 13px; margin: 0 0 6px; }
+.preview ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.preview li + li { margin-top: 3px; }
+.preview .ends { color: var(--red); }
 .inherit-off { margin: 2px 0 0 28px; }
 table.data.policy input:disabled { opacity: .55; }
 .issued { border: 1.5px dashed var(--accent); border-radius: var(--radius); padding: 16px 18px; background: var(--accent-soft); }

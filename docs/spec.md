@@ -438,20 +438,27 @@ unattached tasks; pending invitations and transfers; unread updates.
   loosen them. Teams beneath hear when limits above them change, and the policy section names the
   teams above whose limits apply.
 - **HI5** A team with a team above can inherit its policy whole ("Inherit everything from
-  <parent>") or row by row ("Inherited" under each row's name, and beside "Accept each share").
-  A team at the top sees these options turned off, with "… has no team above it, so there’s
-  nothing to inherit." Rows describe other teams relative to the team the policy applies to (it,
-  or a team beneath that inherits it); rows that can't match a team at the top (parent team,
-  sibling teams, teams further above) say "None for <team>; applies to teams that inherit it".
+  <parent>") or row by row (the Inherited column, and Inherited under the approval setting). A team
+  at the top sees these options turned off, with "… has no team above it, so there’s nothing to
+  inherit." Rows describe other teams relative to the team the policy applies to (it, or a team
+  beneath that inherits it); rows that can't match a team at the top (parent, sibling, further
+  above) carry a "*" explained under the table: they still apply to teams that inherit them.
+  An inherited row takes the effective value of the same row above, all the way up, and follows
+  any change there; the page shows the values that apply. A team made beneath another starts with
+  everything inherited. Limits are never inherited (those above apply anyway). Inheriting is a
+  default, not a limit: members beneath can set a row of their own. Teams beneath hear when a
+  change above alters what they inherit. A team that loses its parent keeps the values it had.
   With JavaScript, ticking Inherited sets what it affects to the values from above and locks them;
   "Inherit everything" ticks and locks every row; unticking keeps the values shown and makes them
-  editable. An inherited row takes the effective
-  value of the same row above, all the way up, and follows any change there; the page shows the
-  values that apply. A team made beneath another starts with everything inherited; a team with
-  no parent has nothing to inherit. Limits are never inherited (those above apply anyway).
-  Inheriting is a default, not a limit: members beneath can set a row of their own. Teams
-  beneath hear when a change above alters what they inherit. A team that loses its parent
-  (leaving it, or the parent ending) keeps the values it had, as its own.
+  editable. Reloading shows what's saved, not unsaved ticks.
+- **HI6** "When another team shares a goal with <team>": ticked, a member must approve each shared
+  goal first (it waits on the team page); unticked, every member can read it as soon as it's
+  shared. Policy changes are saved only by "Save policy". Before saving, a preview ("If you save")
+  lists, for each team the person can see, what it gains or loses (can share goals with it, can
+  receive its goals, can see its name), a change to approval, teams beneath that inherit the
+  change, and shares that would end (named where the person is in one of the two teams, otherwise
+  counted). With JavaScript it updates as the form changes; without, "Preview changes" shows it on
+  its own page with "Save policy" and "Back without saving".
 - **HI4** Any change to the hierarchy or a policy ends, at once, every share it no longer allows,
   and both teams hear why.
 

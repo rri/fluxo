@@ -300,7 +300,7 @@
       if (box.checked) c.checked = c.getAttribute('data-up') === '1';
       c.disabled = box.checked;
     });
-    var holder = box.closest('tr') || box.closest('.accept-row');
+    var holder = box.closest('tr') || box.closest('.approve');
     if (holder) holder.classList.toggle('inherited', box.checked);
   }
   if (inheritAll && !inheritAll.disabled) {
@@ -315,6 +315,26 @@
     rowBoxes.forEach(function (box) { box.addEventListener('change', function () { lockRow(box); }); });
     inheritAll.addEventListener('change', function () { setAll(true); });
     setAll(false);
+  }
+
+  // Live preview of a policy change: what saving would do, worked out by the server from the form
+  // as it stands (nothing is saved). Saving stays a deliberate click: these changes reach far.
+  var policyForm = $('[data-policy-form]');
+  var preview = $('#policy-preview');
+  if (policyForm && preview && window.fetch) {
+    var timer = null;
+    var ask = function () {
+      fetch(policyForm.getAttribute('action') + '/preview?fragment=1', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams(new FormData(policyForm)).toString()
+      }).then(function (r) { return r.ok ? r.text() : Promise.reject(); })
+        .then(function (html) { preview.innerHTML = html; preview.hidden = false; })
+        .catch(function () { preview.hidden = true; });
+    };
+    // After the inheritance boxes have updated what they lock and fill in.
+    policyForm.addEventListener('change', function () { clearTimeout(timer); timer = setTimeout(ask, 200); });
   }
 
   /* ---------- Offline (G20): saved copies are read-only, and so is everything while offline ----------

@@ -1,0 +1,14 @@
+<h3>If you save</h3>
+{% if impact.is_empty() %}
+<p class="small muted">Nothing changes for any team you can see.</p>
+{% else %}
+<ul>
+  {% for c in impact.changes %}
+  <li><b>{{ c.team }}</b>{% if !c.gains.is_empty() %} {% for g in c.gains %}{% if !loop.first %}, {% endif %}{{ g }}{% endfor %}{% endif %}{% if !c.gains.is_empty() && !c.loses.is_empty() %};{% endif %}{% if !c.loses.is_empty() %} <span class="ends">{% for l in c.loses %}{% if !loop.first %}, {% endif %}{{ l }}{% endfor %}</span>{% endif %}</li>
+  {% endfor %}
+  {% if let Some(a) = impact.approval %}<li>{{ a }}</li>{% endif %}
+  {% if !impact.inheriting.is_empty() %}<li>It also changes for teams that inherit it: {% for t in impact.inheriting %}{% if !loop.first %}, {% endif %}<b>{{ t }}</b>{% endfor %}.</li>{% endif %}
+  {% for e in impact.ending %}<li class="ends">Sharing of <b>{{ e.0 }}</b> from {{ e.1 }} to {{ e.2 }} ends.</li>{% endfor %}
+  {% if impact.ending_elsewhere > 0 %}<li class="ends">{{ impact.ending_elsewhere }} share{% if impact.ending_elsewhere != 1 %}s{% endif %} between other teams beneath {{ name }} end{% if impact.ending_elsewhere == 1 %}s{% endif %}.</li>{% endif %}
+</ul>
+{% endif %}

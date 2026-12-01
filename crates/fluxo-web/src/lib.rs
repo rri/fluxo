@@ -154,6 +154,7 @@ pub fn router(state: Shared) -> Router {
         .route("/teams", get(teams::index).post(teams::create))
         .route("/teams/{id}", get(teams::show).post(teams::act))
         .route("/teams/{id}/policy", post(teams::policy))
+        .route("/teams/{id}/policy/preview", post(teams::preview))
         .route("/teams/moves/{id}", post(teams::answer_move))
         .route("/teams/shares/{id}", post(teams::answer_share))
         .route("/teams/join/{token}", get(teams::join_page).post(teams::join_answer))

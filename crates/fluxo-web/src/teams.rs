@@ -1622,43 +1622,23 @@ pub async fn policy(
         Err(r) => return Ok(r),
     };
     let db = &app.db;
-    let on = |k: &str| f.contains_key(k);
-    let bits = |prefix: &str| {
-        Relation::ALL.iter().filter(|r| on(&format!("{prefix}_{}", r.key()))).map(|r| r.bit()).sum::<i64>()
-    };
     let before = forest(db, &HashSet::from([id])).await?;
     let Some(old) = before.teams.get(&id).map(|t| t.policy.clone()) else { return Ok(not_found()) };
-    // Inheriting needs a team above; a team with none keeps its own rows.
-    let has_parent = before.parent(id).is_some();
-    let all = has_parent && on("inherit_all");
-    let inherit_rows = if !has_parent {
-        0
-    } else if all {
-        fluxo_core::teams::WHOLE_TREE
-    } else {
-        bits("inherit")
-    };
-    let inherit_accept = has_parent && (all || on("inherit_accept"));
-    // Inherited rows keep their stored values (unused while inherited); the rest take the form's.
-    let keep = |submitted: i64, stored: i64| (submitted & !inherit_rows) | (stored & inherit_rows);
-    let share_in = keep(bits("in"), old.share_in);
-    let share_out = keep(bits("out"), old.share_out);
-    let name = keep(bits("name"), old.name_visible);
-    let accept = if inherit_accept { old.share_in_accept } else { on("accept") } as i64;
-    let (cin, cout, cnames) = (on("ceil_in") as i64, on("ceil_out") as i64, on("ceil_names") as i64);
-    let inherit_accept = inherit_accept as i64;
+    let new = read_policy(&f, &old, before.parent(id).is_some());
+    let (accept, inherit_accept) = (new.share_in_accept as i64, new.inherit_accept as i64);
+    let (cin, cout, cnames) = (new.ceil_share_in as i64, new.ceil_share_out as i64, new.ceil_names as i64);
     sqlx::query!(
         "UPDATE teams SET share_in = ?, share_in_accept = ?, share_out = ?, name_visible = ?,
                           ceil_share_in = ?, ceil_share_out = ?, ceil_names = ?, inherit_rows = ?, inherit_accept = ?
          WHERE id = ?",
-        share_in,
+        new.share_in,
         accept,
-        share_out,
-        name,
+        new.share_out,
+        new.name_visible,
         cin,
         cout,
         cnames,
-        inherit_rows,
+        new.inherit_rows,
         inherit_accept,
         id
     )
@@ -1678,6 +1658,196 @@ pub async fn policy(
     }
     reconcile_shares(db, &HashSet::from([id])).await?;
     Ok(back(id, "done=policy", "policy-h"))
+}
+
+/// The policy a submitted form asks for, as stored. Saving and previewing both use this, so a
+/// preview is exactly what saving would do. Inheriting needs a team above; inherited rows keep
+/// their stored values (unused while inherited) and the rest take the form's.
+fn read_policy(f: &HashMap<String, String>, old: &Policy, has_parent: bool) -> Policy {
+    let on = |k: &str| f.contains_key(k);
+    let bits = |prefix: &str| {
+        Relation::ALL.iter().filter(|r| on(&format!("{prefix}_{}", r.key()))).map(|r| r.bit()).sum::<i64>()
+    };
+    let all = has_parent && on("inherit_all");
+    let inherit_rows = match (has_parent, all) {
+        (false, _) => 0,
+        (true, true) => fluxo_core::teams::WHOLE_TREE,
+        (true, false) => bits("inherit"),
+    };
+    let inherit_accept = has_parent && (all || on("inherit_accept"));
+    let keep = |submitted: i64, stored: i64| (submitted & !inherit_rows) | (stored & inherit_rows);
+    Policy {
+        share_in: keep(bits("in"), old.share_in),
+        share_out: keep(bits("out"), old.share_out),
+        name_visible: keep(bits("name"), old.name_visible),
+        share_in_accept: if inherit_accept { old.share_in_accept } else { on("accept") },
+        ceil_share_in: on("ceil_in"),
+        ceil_share_out: on("ceil_out"),
+        ceil_names: on("ceil_names"),
+        inherit_rows,
+        inherit_accept,
+    }
+}
+
+/// One team whose dealings with this one would change.
+pub struct TeamChange {
+    pub team: String,
+    pub gains: Vec<&'static str>,
+    pub loses: Vec<&'static str>,
+}
+
+/// What saving a policy would do, for the person previewing it (who sees only what they could
+/// see anyway: teams whose names they can see, and goals of their own teams).
+#[derive(Default)]
+pub struct Impact {
+    pub changes: Vec<TeamChange>,
+    /// Teams beneath (that the person can see) whose inherited rows would change.
+    pub inheriting: Vec<String>,
+    /// Shares that would end: (goal, from team, to team).
+    pub ending: Vec<(String, String, String)>,
+    /// Shares between other teams beneath that would end (named only to their members).
+    pub ending_elsewhere: usize,
+    pub approval: Option<&'static str>,
+}
+
+impl Impact {
+    pub fn is_empty(&self) -> bool {
+        self.changes.is_empty()
+            && self.inheriting.is_empty()
+            && self.ending.is_empty()
+            && self.ending_elsewhere == 0
+            && self.approval.is_none()
+    }
+}
+
+async fn impact(db: &SqlitePool, viewer: Id, team: Id, before: &Forest, new: Policy) -> Result<Impact> {
+    let mut teams: Vec<CoreTeam> = before.teams.values().cloned().collect();
+    for t in &mut teams {
+        if t.id == team {
+            t.policy = new.clone();
+        }
+    }
+    let after = Forest::new(teams);
+    let mine = mine(db, viewer).await?;
+    let visible: Vec<Id> = before.visible_outline(&mine).into_iter().map(|(t, _)| t).collect();
+    let mut out = Impact::default();
+    for &t in visible.iter().filter(|t| **t != team) {
+        type Check = (&'static str, &'static str, fn(&Forest, Id, Id) -> bool);
+        let checks: [Check; 3] = [
+            ("can share goals with it", "can no longer share goals with it", |f, team, t| f.may_share(t, team)),
+            ("can receive its goals", "can no longer receive its goals", |f, team, t| f.may_share(team, t)),
+            ("can see its name", "can no longer see its name", |f, team, t| {
+                f.allows(team, t, fluxo_core::teams::Rule::Name)
+            }),
+        ];
+        let (mut gains, mut loses) = (Vec::new(), Vec::new());
+        for (gain, lose, check) in checks {
+            match (check(before, team, t), check(&after, team, t)) {
+                (false, true) => gains.push(gain),
+                (true, false) => loses.push(lose),
+                _ => {}
+            }
+        }
+        if !gains.is_empty() || !loses.is_empty() {
+            out.changes.push(TeamChange { team: before.path(t, &mine), gains, loses });
+        }
+    }
+    out.inheriting = after
+        .subtree(team)
+        .into_iter()
+        .filter(|d| *d != team && visible.contains(d) && before.effective(*d) != after.effective(*d))
+        .map(|d| before.path(d, &mine))
+        .collect();
+    out.inheriting.sort();
+    let all = json_ids(before.teams.keys());
+    for r in sqlx::query!(
+        r#"SELECT s.from_team, s.to_team, n.title FROM shares s JOIN nodes n ON n.id = s.node_id
+           WHERE s.from_team IN (SELECT value FROM json_each(?)) OR s.to_team IN (SELECT value FROM json_each(?))"#,
+        all,
+        all
+    )
+    .fetch_all(db)
+    .await?
+    {
+        if !before.may_share(r.from_team, r.to_team) || after.may_share(r.from_team, r.to_team) {
+            continue;
+        }
+        if mine.contains(&r.from_team) || mine.contains(&r.to_team) {
+            let name = |t: Id| before.teams.get(&t).map(|x| x.name.clone()).unwrap_or_default();
+            out.ending.push((r.title, name(r.from_team), name(r.to_team)));
+        } else {
+            out.ending_elsewhere += 1;
+        }
+    }
+    let accept = |f: &Forest| f.effective(team).is_some_and(|p| p.share_in_accept);
+    out.approval = match (accept(before), accept(&after)) {
+        (true, false) => Some("Goals shared with it will be readable by every member at once, without approval."),
+        (false, true) => Some("Goals shared with it will wait for a member to approve them."),
+        _ => None,
+    };
+    Ok(out)
+}
+
+#[derive(Template)]
+#[template(path = "_policy_impact.html")]
+struct ImpactFragment<'a> {
+    name: &'a str,
+    impact: Impact,
+}
+
+#[derive(Template)]
+#[template(path = "team_policy_preview.html")]
+struct PreviewPage<'a> {
+    theme: &'a str,
+    focus_count: usize,
+    nav: &'a str,
+    csrf: &'a str,
+    username: &'a str,
+    initials: String,
+    id: Id,
+    name: &'a str,
+    impact: Impact,
+    /// The submitted form, to save as previewed.
+    fields: Vec<(String, String)>,
+}
+
+/// What saving this policy would change, without saving it. With `?fragment=1` (for the page's
+/// live preview) just the summary; otherwise a page with the summary and a button to save it.
+pub async fn preview(
+    State(app): State<Shared>,
+    jar: CookieJar,
+    Path(id): Path<Id>,
+    Query(q): Query<HashMap<String, String>>,
+    Form(f): Form<HashMap<String, String>>,
+) -> Result<Response> {
+    let csrf = f.get("csrf").cloned().unwrap_or_default();
+    let ctx = match member_ctx(&app, &jar, Some(&csrf), id).await? {
+        Ok(c) => c,
+        Err(r) => return Ok(r),
+    };
+    let db = &app.db;
+    let before = forest(db, &HashSet::from([id])).await?;
+    let Some(team) = before.teams.get(&id) else { return Ok(not_found()) };
+    let name = team.name.clone();
+    let new = read_policy(&f, &team.policy, before.parent(id).is_some());
+    let impact = impact(db, ctx.user_id, id, &before, new).await?;
+    if q.contains_key("fragment") {
+        return page(ImpactFragment { name: &name, impact });
+    }
+    let mut fields: Vec<(String, String)> = f.into_iter().filter(|(k, _)| k != "csrf").collect();
+    fields.sort();
+    page(PreviewPage {
+        focus_count: crate::updates::badge(db, ctx.user_id).await?,
+        theme: &ctx.theme,
+        nav: "teams",
+        csrf: &ctx.session.csrf_token,
+        username: &ctx.username,
+        initials: initials(&ctx.username),
+        id,
+        name: &name,
+        impact,
+        fields,
+    })
 }
 
 /// A team losing its parent keeps the policy it had: inherited rows are fixed at their current

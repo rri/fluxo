@@ -958,11 +958,8 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
     assert!(top.contains(r#"name="inherit_all" value="1" data-inherit-all disabled>"#));
     assert!(top.contains("Acme has no team above it, so there’s nothing to inherit."));
     assert_eq!(top.matches("data-inherit-row=").count(), 7, "six rows and Accept each share");
-    assert_eq!(
-        top.matches("None for Acme; applies to teams that inherit it").count(),
-        3,
-        "parent, siblings, further above"
-    );
+    assert_eq!(top.matches(r#"<sup class="note-mark""#).count(), 3, "parent, siblings, further above");
+    assert!(top.contains("* None for Acme, which has no team above it. Applies to teams that inherit it."));
 
     // Blue (lin's) sits beside Red and shares freely; Red accepts at once through Acme's policy.
     let blue = team_with(&app, "Blue", Some(acme), &[lin_id, ada_id]).await;
@@ -1024,4 +1021,111 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
         .await
         .unwrap();
     assert_eq!((rows, share_in), (0, share_in_before), "Acme's rows, kept as its own");
+}
+
+/// Previewing a policy says what saving would do, and changes nothing (HI6).
+#[tokio::test]
+async fn hi6_a_policy_preview_shows_the_effect_and_saves_nothing() {
+    let (app, [ada, kofi, lin, _], [ada_id, kofi_id, lin_id, _]) = four().await;
+    let acme = team_with(&app, "Acme", None, &[ada_id]).await;
+    let red = team_with(&app, "Red", Some(acme), &[ada_id]).await;
+    let blue = team_with(&app, "Blue", Some(acme), &[lin_id]).await;
+    let other = team_with(&app, "Hidden", Some(acme), &[kofi_id]).await;
+    let green = team_with(&app, "Green", Some(acme), &[kofi_id]).await;
+    sqlx::query("UPDATE teams SET share_in_accept = 0").execute(&app.db).await.unwrap();
+    // Hidden shows its name to no one; lin shares a Blue goal with Red, kofi one of Hidden's with Green.
+    sqlx::query("UPDATE teams SET name_visible = 0 WHERE id = ?").bind(other).execute(&app.db).await.unwrap();
+    let g = goal_in(&app, &lin, "Blue plan", &blue.to_string(), None).await;
+    post(&app, &lin, &format!("/nodes/{g}/share"), &format!("to={red}")).await;
+    let h = goal_in(&app, &kofi, "Hidden plan", &other.to_string(), None).await;
+    post(&app, &kofi, &format!("/nodes/{h}/share"), &format!("to={green}")).await;
+    let shares = || {
+        let db = app.db.clone();
+        async move { sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM shares").fetch_one(&db).await.unwrap() }
+    };
+    assert_eq!(shares().await, 2);
+
+    // Acme keeps shares inside... nothing changes; then Red stops taking shares from siblings.
+    let all_rows = |skip: &str| {
+        let mut f = String::new();
+        for k in ["parent", "children", "siblings", "ancestors", "descendants", "rest"] {
+            for p in ["in", "out", "name"] {
+                if format!("{p}_{k}") != skip {
+                    f.push_str(&format!("{p}_{k}=1&"));
+                }
+            }
+        }
+        f
+    };
+    let t = token(&app, &ada, &format!("/teams/{red}")).await;
+    let r = send(
+        &app,
+        "POST",
+        &format!("/teams/{red}/policy/preview?fragment=1"),
+        Some(&ada),
+        Some(&format!("csrf={t}&{}", all_rows(""))),
+    )
+    .await;
+    assert!(r.body.contains("Nothing changes for any team you can see."), "{}", r.body);
+    let r = send(
+        &app,
+        "POST",
+        &format!("/teams/{red}/policy/preview?fragment=1"),
+        Some(&ada),
+        Some(&format!("csrf={t}&{}accept=1", all_rows("in_siblings"))),
+    )
+    .await;
+    assert!(
+        r.body.contains("<b>Acme › Blue</b> <span class=\"ends\">can no longer share goals with it</span>"),
+        "{}",
+        r.body
+    );
+    assert!(r.body.contains("Sharing of <b>Blue plan</b> from Blue to Red ends."));
+    assert!(r.body.contains("Goals shared with it will wait for a member to approve them."));
+    assert!(!r.body.contains("Hidden"), "teams ada can't see aren't named");
+    assert_eq!(shares().await, 2, "nothing was saved");
+
+    // A limit on Acme ends shares beneath it: ones ada can't see are only counted.
+    let t2 = token(&app, &ada, &format!("/teams/{acme}")).await;
+    let r = send(
+        &app,
+        "POST",
+        &format!("/teams/{acme}/policy/preview?fragment=1"),
+        Some(&ada),
+        Some(&format!("csrf={t2}&{}&ceil_in=1", all_rows(""))),
+    )
+    .await;
+    assert!(!r.body.contains("Hidden plan"));
+
+    // Without JavaScript: a page with the same summary and a Save button that saves what was shown.
+    let r = send(
+        &app,
+        "POST",
+        &format!("/teams/{red}/policy/preview"),
+        Some(&ada),
+        Some(&format!("csrf={t}&{}", all_rows("in_siblings"))),
+    )
+    .await;
+    assert!(r.body.contains("Preview: Red’s policy") && r.body.contains("Nothing has changed yet."));
+    assert!(r.body.contains(r#"<input type="hidden" name="in_parent" value="1">"#));
+    assert!(!r.body.contains(r#"name="in_siblings""#));
+    let page_t = csrf(&r.body);
+    let saving = &r.body[r.body.find(&format!(r#"action="/teams/{red}/policy">"#)).unwrap()..];
+    let saving = &saving[..saving.find("</form>").unwrap()];
+    let form: String = saving
+        .split(r#"<input type="hidden" name=""#)
+        .skip(1)
+        .map(|p| p.split('"').next().unwrap())
+        .filter(|k| *k != "csrf")
+        .map(|k| format!("{k}=1&"))
+        .collect();
+    send(&app, "POST", &format!("/teams/{red}/policy"), Some(&ada), Some(&format!("csrf={page_t}&{form}"))).await;
+    assert_eq!(shares().await, 1, "saving it ends Blue's share, as previewed");
+
+    // Members only, and the form token is needed.
+    let lt = token(&app, &lin, "/").await;
+    let r = send(&app, "POST", &format!("/teams/{red}/policy/preview"), Some(&lin), Some(&format!("csrf={lt}"))).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = send(&app, "POST", &format!("/teams/{red}/policy/preview"), Some(&ada), Some("csrf=wrong")).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
 }
