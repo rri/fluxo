@@ -3,7 +3,7 @@
 {% block card %}
 {% if first %}<div class="steps" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></div>{% endif %}
 <h1>Save your recovery codes</h1>
-<p class="lede">If you lose your authenticator, each code signs you in once. fluxo can’t show them again.</p>
+<p class="lede">Keep these somewhere safe. If you lose your authenticator, each signs you in once. They won’t be shown again.</p>
 <div class="card card-pad">
   <div class="codes" id="codes">{% for c in codes %}<span>{{ c }}</span>{% endfor %}</div>
   <div class="inline center-row mt-16">

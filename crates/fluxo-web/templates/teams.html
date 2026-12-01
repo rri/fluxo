@@ -4,15 +4,15 @@
 <main>
   <div class="page-head"><div class="grow">
     <h1>Teams</h1>
-    <p class="sub">Each team’s goals are visible only to its members. Teams can sit beneath one another; that decides who can share with whom, never who sees what.</p>
+    <p class="sub">Work on goals with others. Only a team’s members see its goals.</p>
   </div></div>
 
   <section aria-labelledby="mine-h">
-    <div class="section-head"><h2 id="mine-h">Your teams</h2>{% if !outline.is_empty() %}<span class="hint">With the teams around them you can see</span>{% endif %}</div>
+    <div class="section-head"><h2 id="mine-h">Your teams</h2></div>
     {% if outline.is_empty() %}
     <div class="card card-pad empty">
       <p><b>You’re not in a team yet.</b></p>
-      <p class="small muted">Create one below, or ask a member of a team for an invitation link. Until then, your goals live in your Personal space, where only you can see them.</p>
+      <p class="small muted">Create one below, or ask a team member for an invitation link.</p>
     </div>
     {% else %}
     <ul class="list card team-tree">
@@ -37,7 +37,7 @@
           <option value="">No team: start a new hierarchy</option>
           {% for o in parents %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
         </select>
-        <p class="help" id="nt-parent-hint">You’ll be its first member. Being in the team above gives no one access to it.</p></div>
+        <p class="help" id="nt-parent-hint">Members of the team above won’t see its goals.</p></div>
       <div class="form-actions"><button class="btn primary">Create team</button></div>
     </form>
   </section>

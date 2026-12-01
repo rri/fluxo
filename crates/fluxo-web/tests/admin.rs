@@ -117,8 +117,8 @@ async fn d1_t18_deleting_an_account_leaves_teams_and_deletes_the_personal_space(
 
     let r = send(&app, "GET", "/settings/delete", Some(&ada), None).await;
     assert!(r.body.contains("You leave <b>Everyone</b>"));
-    assert!(r.body.contains("<b>Ada solo</b> ends"));
-    assert!(r.body.contains("its 1 goal or task are <b>deleted</b>"));
+    assert!(r.body.contains("<b>Ada solo</b> is deleted"));
+    assert!(r.body.contains("Your Personal space is <b>deleted</b>, with 1 goal or task."));
     let t = csrf(&r.body);
     let r =
         send(&app, "POST", "/settings/delete", Some(&ada), Some(&format!("csrf={t}&confirm=ada&password=wrong"))).await;

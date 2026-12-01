@@ -16,7 +16,7 @@
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <dl class="kv">
         <dt>Role</dt><dd>{% if is_admin %}<span class="pill accent">Administrator</span>{% else %}Member{% endif %}</dd>
-        <dt>Username</dt><dd class="inline"><span class="mono">{{ username }}</span><span class="xs faint">Usernames are permanent and can’t be changed.</span></dd>
+        <dt>Username</dt><dd class="inline"><span class="mono">{{ username }}</span><span class="xs faint">Can’t be changed.</span></dd>
         <dt><label for="dn">Display name</label></dt><dd><input id="dn" name="display_name" class="input w-280" value="{{ display_name }}" maxlength="64"></dd>
       </dl>
       <div class="form-actions"><button class="btn">Save</button></div>
@@ -34,7 +34,7 @@
         <dt><label for="np">New password</label></dt><dd><input id="np" name="new" type="password" class="input w-280" autocomplete="new-password" minlength="12" required data-strength="#np-bar"><div class="strength w-280" hidden><i id="np-bar"></i></div></dd>
         <dt><label for="np2">Confirm new password</label></dt><dd><input id="np2" name="confirm" type="password" class="input w-280" autocomplete="new-password" required></dd>
       </dl>
-      <div class="form-actions"><span class="xs faint grow desc">Changing your password signs you out on your other devices.</span><button class="btn">Change password</button></div>
+      <div class="form-actions"><span class="xs faint grow desc">Signs you out on your other devices.</span><button class="btn">Change password</button></div>
     </form>
   </section>
 
@@ -46,7 +46,7 @@
       <div class="row"><span class="grow"><b class="small">Authenticator app</b><br><span class="xs muted">Added {{ totp_since }}</span></span><a class="btn sm" href="/settings/2fa/setup">Replace</a></div>
       <form class="row row-top" method="post" action="/settings/2fa/codes">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <span class="grow desc"><b class="small">Recovery codes</b><br><span class="xs muted">{{ codes_left }} of 8 unused. Generating new codes cancels the old ones.</span></span>
+        <span class="grow desc"><b class="small">Recovery codes</b><br><span class="xs muted">{{ codes_left }} of 8 left. New codes replace these.</span></span>
         <input name="password" type="password" class="input input-sm w-160" placeholder="Your password" aria-label="Your password, to generate new codes" autocomplete="current-password" required>
         <button class="btn sm">Generate new codes</button>
       </form>
@@ -80,7 +80,7 @@
   </section>
 
   <section aria-labelledby="cal-h">
-    <div class="section-head"><h2 id="cal-h">Working calendar</h2><span class="hint">Turns working-day estimates into dates for goals you own</span></div>
+    <div class="section-head"><h2 id="cal-h">Working calendar</h2><span class="hint">Dates the goals you own</span></div>
     {% call note("calendar") %}
     <div class="card card-pad">
       <form method="post" action="/settings/calendar">
@@ -129,7 +129,7 @@
 
   {% if let Some(admin) = admin %}
   <section id="admin" aria-labelledby="adm-h">
-    <div class="section-head"><h2 id="adm-h">Admin</h2><span class="hint">Actions that impact users across the site</span></div>
+    <div class="section-head"><h2 id="adm-h">Administrator</h2></div>
 
     <div class="admin-block">
       <div class="section-head"><h3 id="rec-h">Help someone who’s locked out</h3></div>
@@ -148,7 +148,7 @@
             <div class="grow"><label class="xs muted" for="issued-code">Recovery code for <b>{{ i.username }}</b></label><input id="issued-code" class="code-field" value="{{ i.code }}" readonly autofocus></div>
             <button class="btn sm js-only" type="button" data-copy="#issued-code">Copy</button>
           </div>
-          <p class="xs muted mt-12">Expires {{ i.expires }}. Copy it now: it won’t be shown again. Give it to {{ i.username }} directly, over a channel you trust. They enter it at <span class="mono">/locked</span>.</p>
+          <p class="xs muted mt-12">Copy it now: it won’t be shown again. Give it to {{ i.username }} over a channel you trust; they enter it at <span class="mono">/locked</span>. Expires {{ i.expires }}.</p>
         </div>
         {% endif %}
       </div>
@@ -196,7 +196,6 @@
         <select id="ret" name="days" class="input input-sm w-auto">{% for d in retention_choices %}<option value="{{ d }}"{% if *d == admin.retention %} selected{% endif %}>{{ d }} days</option>{% endfor %}</select>
         <button class="btn sm no-js">Save</button>
       </form>
-      <p class="xs faint mt-8">Owners archive and restore their own goals and tasks; Administrators don’t see them (they belong to their teams and people).</p>
     </div>
 
     <div class="admin-block">
@@ -247,7 +246,7 @@
   <section aria-labelledby="exp-h">
     <div class="section-head"><h2 id="exp-h">Export</h2></div>
     <div class="card card-pad inline">
-      <p class="small muted grow desc">Download everything you can see (goals, tasks, risks and their history) as a JSON file.</p>
+      <p class="small muted grow desc">Everything you can see, as a JSON file.</p>
       <a class="btn" href="/settings/export">Download export</a>
     </div>
   </section>
@@ -255,7 +254,7 @@
   <section aria-labelledby="del-h">
     <div class="section-head"><h2 id="del-h">Delete account</h2></div>
     <div class="card card-pad danger-zone inline">
-      <p class="small muted grow desc">Your goals and tasks aren’t deleted. You choose who takes over each one.</p>
+      <p class="small muted grow desc">Your teams keep their goals. Your Personal space is deleted.</p>
       <a class="btn danger" href="/settings/delete">Delete account…</a>
     </div>
   </section>

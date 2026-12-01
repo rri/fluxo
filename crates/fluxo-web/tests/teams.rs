@@ -392,7 +392,7 @@ async fn t3_t4_sharing_gives_read_and_watch_and_nothing_more() {
     assert_eq!(status(&app, &lin, &format!("/goals/{hidden}")).await, StatusCode::NOT_FOUND);
     assert_eq!(status(&app, &lin, &format!("/goals/{secret}")).await, StatusCode::NOT_FOUND);
     // Red's people aren't shown to Blue.
-    assert!(!page.contains("kofi") && page.contains("Its people and roles belong to that team"));
+    assert!(!page.contains("kofi") && page.contains("Its people aren’t shown"));
     assert!(body(&app, &lin, "/goals").await.contains("Shared from Red"));
     // Read and watch only: no edits, no roles, no sharing onward (T3).
     let lt = token(&app, &lin, "/").await;

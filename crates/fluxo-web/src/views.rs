@@ -104,16 +104,12 @@ pub fn error_text(key: Option<&str>) -> Option<&'static str> {
         "risk" => "Give the risk a title, a likelihood from 0 to 100%, and an impact range in days (smallest first).",
         "title" => "Give it a title of up to 200 characters.",
         "estimate" => "Give the task an estimate in working days, like 3 or 0.5.",
-        "not-member" => "Only members of this goal’s team can have a role on it or own it.",
+        "not-member" => "Only members of this goal’s team can be added.",
         "share" => "That goal can’t be shared with that team.",
-        "crossing" => {
-            "Something in this goal links to, or waits on, other work in your Personal space. Remove those links first; links can’t cross into a team."
-        }
+        "crossing" => "Remove its links to your other Personal work first.",
         "already" => "They already have a role here.",
         "already-owner" => "They already own it.",
-        "link-owner" => {
-            "Only an owner can make that change: it would change who owns this or who can see it. Ask an owner to make it."
-        }
+        "link-owner" => "Only an owner can make that change. Ask the owner.",
         "size" => {
             "Give a rough size as two numbers of working days, smallest first, like 5 and 15. Leave both blank for none."
         }
@@ -123,10 +119,10 @@ pub fn error_text(key: Option<&str>) -> Option<&'static str> {
 
 pub fn done_text(key: Option<&str>) -> Option<&'static str> {
     Some(match key? {
-        "invited" => "Invitation sent. They’ll see it on their Focus page and can accept or decline it.",
-        "transfer" => "Transfer requested. Nothing changes until they accept.",
-        "offered" => "Offered. It’s shared once a member of that team accepts it.",
-        "shared" => "Shared. Members of that team can now read and watch it.",
+        "invited" => "Invitation sent.",
+        "transfer" => "Request sent. It’s yours until they accept.",
+        "offered" => "Offered. It’s shared once they accept.",
+        "shared" => "Shared.",
         "claimed" => "It’s yours now.",
         _ => return None,
     })

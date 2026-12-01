@@ -178,7 +178,7 @@ pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &View, user
                     key: format!("goal:{}", n.id),
                     title: format!("{} isn’t sized or broken down", n.title),
                     href: format!("{}#path", n.href()),
-                    why: "Forecasts above it leave it out. Break it down into steps, or give it a rough size.".into(),
+                    why: "Break it into steps, or give it a rough size, so forecasts include it.".into(),
                     pills: vec!["no steps".into()],
                     goals: goal_names(&gts),
                     gain: None,
@@ -201,7 +201,7 @@ pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &View, user
                         title: format!("{} isn’t fully covered", n.title),
                         href: format!("{}#path", n.href()),
                         why: format!(
-                            "Coverage is {cov}: the known steps don’t add up to it, which adds up to {} of unknown work. Break it down to shrink that.",
+                            "Up to {} of its work isn’t broken down yet. Add the missing steps.",
                             days(known * share)
                         ),
                         pills: vec![format!("coverage {cov}")],

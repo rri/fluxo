@@ -5,14 +5,14 @@
   <nav class="crumbs">{% for c in crumbs %}{% if !loop.first %} / {% endif %}{% if c.href.is_empty() %}{{ c.title }}{% else %}<a href="{{ c.href }}">{{ c.title }}</a>{% endif %}{% endfor %}</nav>
   {% if let Some(e) = error %}<p class="form-error" role="alert">{{ e }}</p>{% endif %}
   {% if archived %}
-  <div class="callout mb-12 inline"><span class="grow">This task is archived and will be permanently deleted on {{ purge_on }}.</span>
+  <div class="callout mb-12 inline"><span class="grow">Archived. It will be deleted on {{ purge_on }} unless you restore it.</span>
     <form method="post" action="/nodes/{{ node_id }}/restore"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm">Restore</button></form>
   </div>
   {% endif %}
 
   {% if unattached && !archived %}
   <div class="callout notice-unattached mb-12" id="unattached" role="note">
-    <p><b>This task isn’t attached to any goal</b>, so it’s left out of critical paths and forecasts.</p>
+    <p><b>This task isn’t part of a goal</b>, so it isn’t forecast. Attach it to the goal it serves, or archive it.</p>
     <div class="inline mt-8">
       {% if can_edit && !parent_options.is_empty() %}
       <form class="inline grow" method="post" action="/nodes/{{ node_id }}/parents"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
@@ -66,7 +66,7 @@
               <input type="radio" name="clarity" id="c-m" value="medium"{% if clarity == "medium" %} checked{% endif %}{% if !can_edit %} disabled{% endif %}><label for="c-m">Medium</label>
               <input type="radio" name="clarity" id="c-h" value="high"{% if clarity == "high" %} checked{% endif %}{% if !can_edit %} disabled{% endif %}><label for="c-h">High</label>
             </span>
-            <p class="xs faint mt-8">{{ clarity|capitalize }} clarity → simulated as <span class="num">{{ spread }}</span> days before risks.</p>
+            <p class="xs faint mt-8">{{ clarity|capitalize }} clarity: likely <span class="num">{{ spread }}</span> days, before risks.</p>
           </dd>
           <dt>Status</dt>
           <dd><span class="seg" role="radiogroup" aria-label="Status">
@@ -75,7 +75,7 @@
             <input type="radio" name="status" id="s-d" value="done"{% if status == "done" %} checked{% endif %}{% if !can_edit %} disabled{% endif %}><label for="s-d">Done</label>
           </span></dd>
           <dt><label for="rem">Remaining</label></dt>
-          <dd class="inline"><input id="rem" name="remaining" class="input num" value="{{ remaining }}" inputmode="decimal"{% if !can_edit %} readonly{% endif %}> <span class="muted small">working days left, while in progress{% if !started.is_empty() %} · started {{ started }}{% endif %}</span></dd>
+          <dd class="inline"><input id="rem" name="remaining" class="input num" value="{{ remaining }}" inputmode="decimal"{% if !can_edit %} readonly{% endif %}> <span class="muted small">working days left{% if !started.is_empty() %} · started {{ started }}{% endif %}</span></dd>
         </dl>
         {% if can_edit %}<div class="form-actions"><button class="btn primary">Save</button></div>{% endif %}
       </div>
@@ -124,7 +124,7 @@
   <section aria-labelledby="own-h">
     <div class="section-head"><h2 id="own-h">Archive</h2></div>
     <form class="card card-pad danger-zone inline" method="post" action="/nodes/{{ node_id }}/archive"><input type="hidden" name="csrf" value="{{ csrf }}">
-      <span class="grow desc xs muted">Archived items are permanently deleted after {{ retention }} days.</span><button class="btn sm danger">Archive task</button></form>
+      <span class="grow desc xs muted">Deleted {{ retention }} days after archiving. You can restore it until then.</span><button class="btn sm danger">Archive task</button></form>
   </section>
   {% endif %}
   {% include "_history.html" %}

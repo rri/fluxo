@@ -100,7 +100,7 @@ async fn coverage_shapes_the_forecast() {
     task(&app, &c, low, "Something", "5", None).await;
     let r = send(&app, "GET", &format!("/goals/{low}"), Some(&c), None).await;
     assert_eq!(band(&r.body, "Finish"), "nebulous");
-    assert!(r.body.contains("can’t be dated"));
+    assert!(r.body.contains("No dates until its steps cover the whole goal"));
     assert!(send(&app, "GET", "/goals", Some(&c), None).await.body.contains("<b>nebulous</b>"));
 
     let partial = goal(&app, &c, "Mostly known", "partial").await;
@@ -174,7 +174,7 @@ async fn empty_goals_beneath_are_flagged_until_sized_or_broken_down() {
         sqlx::query_scalar("SELECT id FROM nodes WHERE title = 'Accounts'").fetch_one(&app.db).await.unwrap();
 
     let r = send(&app, "GET", &format!("/goals/{g}"), Some(&c), None).await;
-    assert!(r.body.contains("1 goal beneath it isn’t sized or broken down yet, so these dates leave it out"));
+    assert!(r.body.contains("1 goal beneath it isn’t sized or broken down, so these dates leave it out"));
     assert!(r.body.contains(&format!(r#"<a href="/goals/{sub}">Accounts</a>"#)));
     assert!(r.body.contains("not sized yet"));
     let before = band(&r.body, "P50 finish");
@@ -192,7 +192,7 @@ async fn empty_goals_beneath_are_flagged_until_sized_or_broken_down() {
     assert_ne!(band(&r.body, "P50 finish"), before, "the size now counts");
     let r = send(&app, "GET", &format!("/goals/{sub}"), Some(&c), None).await;
     assert!(r.body.contains("P50 finish"), "sized goals have their own forecast");
-    assert!(r.body.contains("rough size of about 20–30 working days"));
+    assert!(r.body.contains("Until then, forecasts use its rough size") && r.body.contains(r#"value="20""#));
 
     // A rough size can also be given when the goal is added beneath.
     send(

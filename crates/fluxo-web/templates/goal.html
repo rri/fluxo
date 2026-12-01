@@ -6,7 +6,7 @@
 
   {% if let Some(e) = error %}<p class="form-error" role="alert">{{ e }}</p>{% endif %}
   {% if archived %}
-  <div class="callout mb-12 inline"><span class="grow">This goal is archived and will be permanently deleted on {{ purge_on }}.</span>
+  <div class="callout mb-12 inline"><span class="grow">Archived. It will be deleted on {{ purge_on }} unless you restore it.</span>
     <form method="post" action="/nodes/{{ id }}/restore"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm">Restore</button></form>
   </div>
   {% endif %}
@@ -36,14 +36,14 @@
 
   {% if let Some(b) = band %}
   <section aria-labelledby="fc-h">
-    <div class="section-head"><h2 id="fc-h">Forecast</h2><span class="hint">{{ b.runs }} · risks and coverage included · updated {{ b.updated }}</span></div>
+    <div class="section-head"><h2 id="fc-h">Forecast</h2><span class="hint">{{ b.runs }} · updated {{ b.updated }}</span></div>
     {% if b.nebulous %}
     <div class="forecast forecast-3">
       <div><div class="k">Finish</div><div class="v">nebulous</div><div class="d">coverage is low</div></div>
       <div><div class="k">Known work, P50</div><div class="v">{{ b.p50 }}</div><div class="d">before what isn’t broken down yet</div></div>
       <div><div class="k">Risk exposure</div><div class="v amber-text">{{ b.exposure }}</div><div class="d">expected added time</div></div>
     </div>
-    <p class="small muted mt-8">The steps beneath this goal don’t add up to it yet, so its finish can’t be dated. Break it down further; its owner can then raise its coverage.</p>
+    <p class="small muted mt-8">No dates until its steps cover the whole goal. Add the missing steps, then set coverage to Full.</p>
     {% else %}
     <div class="forecast">
       <div><div class="k">P50 finish</div><div class="v">{{ b.p50 }}</div><div class="d">half of runs finish by</div></div>
@@ -53,7 +53,7 @@
     </div>
     <div class="dist">{{ b.chart|safe }}</div>
     {% if !unsized_goals.is_empty() %}
-    <p class="callout mt-12 small">{{ unsized_goals.len() }} goal{% if unsized_goals.len() != 1 %}s{% endif %} beneath it {% if unsized_goals.len() != 1 %}aren’t{% else %}isn’t{% endif %} sized or broken down yet, so these dates leave {% if unsized_goals.len() != 1 %}them{% else %}it{% endif %} out:
+    <p class="callout mt-12 small">{{ unsized_goals.len() }} goal{% if unsized_goals.len() != 1 %}s{% endif %} beneath it {% if unsized_goals.len() != 1 %}aren’t{% else %}isn’t{% endif %} sized or broken down, so these dates leave {% if unsized_goals.len() != 1 %}them{% else %}it{% endif %} out:
       {% for u in unsized_goals %}{% if !loop.first %}, {% endif %}{% if u.href.is_empty() %}{{ u.title }}{% else %}<a href="{{ u.href }}">{{ u.title }}</a>{% endif %}{% endfor %}.</p>
     {% endif %}
     <p class="xs faint dist-axis"><span>Next working day</span><span>Dates use {{ b.calendar_owner }} working calendar</span></p>
@@ -64,7 +64,7 @@
   <section id="path" aria-labelledby="path-h">
     <div class="section-head"><h2 id="path-h">The path</h2></div>
     {% if steps.is_empty() %}
-    <div class="card card-pad empty"><p><b>No steps yet.</b></p><p class="small muted">Break it down into goals and tasks. Until then its path is unknown{% if !size_min.is_empty() %}, and forecasts use its rough size of about {{ size_min }}–{{ size_max }} working days{% else %}, and goals above it can’t include it in their dates{% endif %}.</p>
+    <div class="card card-pad empty"><p><b>No steps yet.</b></p><p class="small muted">Add the goals and tasks it takes{% if size_min.is_empty() %}, or give it a rough size so forecasts can include it{% else %}. Until then, forecasts use its rough size{% endif %}.</p>
       {% if can_edit %}
       <form class="inline center-row mt-12" method="post" action="/goals/{{ id }}/size">
         <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -130,7 +130,7 @@
       </fieldset>
       <fieldset class="kind-fields" data-kind="goal"><legend class="label">For a goal</legend>
         <div class="inline mb-12"><span class="small">Rough size (optional): about</span>
-          <input name="size_min" class="input num w-56" inputmode="decimal" aria-label="Rough size, at least, working days">–<input name="size_max" class="input num w-56" inputmode="decimal" aria-label="Rough size, at most, working days"><span class="small muted">working days, until it’s broken down</span></div>
+          <input name="size_min" class="input num w-56" inputmode="decimal" aria-label="Rough size, at least, working days">–<input name="size_max" class="input num w-56" inputmode="decimal" aria-label="Rough size, at most, working days"><span class="small muted">working days</span></div>
         <span class="seg" role="radiogroup" aria-label="Coverage">
           <input type="radio" name="coverage" id="cv-l" value="low" checked><label for="cv-l">Low coverage</label>
           <input type="radio" name="coverage" id="cv-p" value="partial"><label for="cv-p">Partial</label>
@@ -159,13 +159,13 @@
 
   {% if !personal && (can_share || !shares.is_empty()) %}
   <section id="sharing" aria-labelledby="sharing-h">
-    <div class="section-head"><h2 id="sharing-h">Shared with other teams</h2><span class="hint">They can read and watch it, and everything beneath it that isn’t private</span></div>
+    <div class="section-head"><h2 id="sharing-h">Shared with other teams</h2><span class="hint">They can read and watch it, not change it</span></div>
     <ul class="list card">
       {% for s in shares %}<li class="row"><span class="grow">{{ s.1 }}{% if s.2 %} <span class="pill outline">waiting for them to accept</span>{% endif %}</span>
         <form method="post" action="/teams/shares/{{ s.0 }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="answer" value="stop"><button class="btn sm ghost">{% if s.2 %}Withdraw{% else %}Stop sharing{% endif %}</button></form></li>{% endfor %}
       {% if shares.is_empty() %}<li class="row small muted">Only your team can see it.</li>{% endif %}
       {% if can_share %}
-      <li>{% if share_targets.is_empty() %}<p class="small muted">No other team can receive it: there are none in your team’s hierarchy, or their policies don’t allow it.</p>{% else %}
+      <li>{% if share_targets.is_empty() %}<p class="small muted">No teams to share with. Only teams in your team’s hierarchy whose policy allows it appear here.</p>{% else %}
         <form class="row wrap" method="post" action="/nodes/{{ id }}/share"><input type="hidden" name="csrf" value="{{ csrf }}">
         <select name="to" class="input grow min-200" aria-label="Team to share with">{% for o in share_targets %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>
         <button class="btn">Share</button></form>{% endif %}</li>
@@ -175,7 +175,7 @@
   {% endif %}
 
   <section id="links-h" aria-labelledby="feeds-h">
-    <div class="section-head"><h2 id="feeds-h">Feeds</h2><span class="hint">{% if feeds.is_empty() %}No goal in fluxo yet{% else %}The goals this one contributes to{% endif %}</span></div>
+    <div class="section-head"><h2 id="feeds-h">Feeds</h2><span class="hint">{% if feeds.is_empty() %}No goal yet{% else %}Goals this one helps achieve{% endif %}</span></div>
     {% if !feeds.is_empty() || (can_edit && !parent_options.is_empty()) %}
     <ul class="list card">
       {% for p in feeds %}<li class="row"><span class="grow">{% if p.href.is_empty() %}{{ p.title }}{% else %}<a href="{{ p.href }}">{{ p.title }}</a>{% endif %}{% if p.home %} <span class="pill accent">home</span>{% endif %}</span>
@@ -207,9 +207,9 @@
           <input type="radio" name="coverage" id="gc-p" value="partial"{% if coverage == "partial" %} checked{% endif %}><label for="gc-p">Partial</label>
           <input type="radio" name="coverage" id="gc-f" value="full"{% if coverage == "full" %} checked{% endif %}><label for="gc-f">Full</label>
         </span>
-        <span class="help">Anything short of full adds unknown work to the forecast. Break the goal down further to raise coverage.</span></div>
+        <span class="help">Choose Full once the steps beneath cover everything the goal needs.</span></div>
       {% if personal %}{% if private_here %}<input type="hidden" name="private" value="1">{% endif %}{% else %}
-      <label class="check small mt-12"><input type="checkbox" name="private" value="1"{% if private_here %} checked{% endif %}><span><b>Private.</b> Only team members with a role on this goal, or a goal above it, can see it and everything beneath it. Private goals can’t be shared with other teams.</span></label>{% endif %}
+      <label class="check small mt-12"><input type="checkbox" name="private" value="1"{% if private_here %} checked{% endif %}><span><b>Private.</b> Only people with a role here see it and what’s beneath it. Private goals can’t be shared.</span></label>{% endif %}
       <div class="form-actions"><button class="btn">Save</button></div>
     </form>
     <div class="card card-pad mt-12">
@@ -224,10 +224,10 @@
     {% if personal && !archived && feeds.is_empty() %}
     <div class="card card-pad mt-12" id="move">
       {% if move_targets.is_empty() %}
-      <p class="small"><b id="move-h">Move into a team</b><br><span class="xs muted">It’s in your Personal space, so only you can see it. <a href="/teams">Create or join a team</a> to work on it with others.</span></p>
+      <p class="small"><b id="move-h">Move into a team</b><br><span class="xs muted">Only you can see it. <a href="/teams">Create or join a team</a> to work on it with others.</span></p>
       {% else %}
       <form class="inline" method="post" action="/goals/{{ id }}/move"><input type="hidden" name="csrf" value="{{ csrf }}">
-        <span class="grow desc"><b class="small" id="move-h">Move into a team</b><br><span class="xs muted">Everything beneath it moves too, and every member of the team can then see it. It can’t move back.</span></span>
+        <span class="grow desc"><b class="small" id="move-h">Move into a team</b><br><span class="xs muted">The whole team will see it and everything beneath it. You can’t move it back.</span></span>
         <select name="team" class="input input-sm w-auto" aria-label="Team">{% for o in move_targets %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>
         <button class="btn sm">Move</button></form>
       {% endif %}
@@ -236,7 +236,7 @@
     {% if !archived %}
     <div class="card card-pad mt-12 danger-zone">
       <form class="inline" method="post" action="/nodes/{{ id }}/archive"><input type="hidden" name="csrf" value="{{ csrf }}">
-        <span class="grow desc"><b class="small">Archive</b><br><span class="xs muted">Archived items are permanently deleted after {{ retention }} days.</span></span><button class="btn sm danger">Archive goal</button></form>
+        <span class="grow desc"><b class="small">Archive</b><br><span class="xs muted">Deleted {{ retention }} days after archiving. You can restore it until then.</span></span><button class="btn sm danger">Archive goal</button></form>
     </div>
     {% endif %}
   </section>

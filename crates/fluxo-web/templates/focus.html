@@ -27,7 +27,7 @@
       <form class="right" method="post" action="/updates/read"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="upto" value="{{ first.at }}"><button class="btn sm ghost">Mark all read</button></form>
       {% endif %}{% endif %}</div>
     {% if updates.is_empty() %}
-    <div class="card card-pad small muted">Nothing yet. Changes to goals you own, contribute to or watch appear here.</div>
+    <div class="card card-pad small muted">Nothing new. Watch a goal to follow its changes here.</div>
     {% else %}
     <ul class="list card">
       {% for u in updates %}
@@ -41,7 +41,7 @@
   </section>
 
   <section id="next" aria-labelledby="next-h">
-    <div class="section-head"><h2 id="next-h">Next up</h2><span class="hint">Ranked by expected delay removed</span></div>
+    <div class="section-head"><h2 id="next-h">Next up</h2><span class="hint">Biggest time savers first</span></div>
     <nav class="tabs" aria-label="Show">
       <a class="tab" href="/?show=all#next-h"{% if show == "all" %} aria-current="page"{% endif %}>All<span class="n">{{ counts[0] }}</span></a>
       <a class="tab" href="/?show=do#next-h"{% if show == "do" %} aria-current="page"{% endif %}>Do<span class="n">{{ counts[1] }}</span></a>
@@ -49,7 +49,7 @@
       <a class="tab" href="/?show=clarify#next-h"{% if show == "clarify" %} aria-current="page"{% endif %}>Clarify<span class="n">{{ counts[3] }}</span></a>
     </nav>
     {% if items.is_empty() %}
-    <div class="card card-pad small muted">{% if show == "all" %}Nothing to rank yet. Add tasks and risks to a goal you own or contribute to.{% else %}Nothing here right now.{% endif %}</div>
+    <div class="card card-pad small muted">{% if show == "all" %}Nothing to do yet. Add tasks or risks to one of your goals.{% else %}Nothing here right now.{% endif %}</div>
     {% else %}
     <ol class="list card">
       {% for i in items %}

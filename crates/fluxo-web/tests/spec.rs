@@ -329,8 +329,8 @@ async fn go2_fo3_fo4_empty_states() {
     assert!(goals.contains("No goals yet."));
     assert!(!goals.contains("Tasks not attached") && !goals.contains("Archived"));
     let focus = send(&app, "GET", "/", Some(&ada), None).await.body;
-    assert!(focus.contains("Nothing yet. Changes to goals"));
-    assert!(focus.contains("Nothing to rank yet."));
+    assert!(focus.contains("Nothing new. Watch a goal"));
+    assert!(focus.contains("Nothing to do yet."));
     assert!(!focus.contains("Waiting on you") && !focus.contains("Mark all read"));
     assert!(!focus.contains(r#"class="count""#), "no badge with nothing new");
     let other = send(&app, "GET", "/?show=derisk", Some(&ada), None).await.body;
@@ -921,7 +921,7 @@ async fn fo1_fo2_fo3_focus_sections_in_order_and_updates_age_out() {
     assert!(send(&app, "GET", "/", Some(&lin), None).await.body.contains("ada added a risk"));
     sqlx::query("UPDATE events SET at = at - 91 * 86400").execute(&app.db).await.unwrap();
     let f = send(&app, "GET", "/", Some(&lin), None).await.body;
-    assert!(!f.contains("ada added a risk") && f.contains("Nothing yet."));
+    assert!(!f.contains("ada added a risk") && f.contains("Nothing new."));
 }
 
 #[tokio::test]

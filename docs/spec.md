@@ -186,7 +186,7 @@ unattached tasks; pending invitations and transfers; unread updates.
 - **FO3** Updates: outlook-changing events from the last 90 days on items the person owns,
   contributes to or watches (directly or above), newest first, unread ones marked, with "N unread"
   (or "All read") · "last 90 days" beside the heading. Empty state:
-  "Nothing yet. Changes to goals…". "Mark all read" appears only when something is
+  "Nothing new. Watch a goal…". "Mark all read" appears only when something is
   unread.
 - **FO3a** A moved forecast reads "Estimated finish of <goal> moved later/earlier: P85 a → b", with
   P50 beneath. One level down, "Why" lists the recorded changes on the goal, everything beneath it,
@@ -201,7 +201,7 @@ unattached tasks; pending invitations and transfers; unread updates.
   tasks, and "Snooze until tomorrow". Beside each item, the expected days it would remove from
   the goal's finish ("−2.4d"; "~" when estimated rather than rechecked; "<0.1d" when negligible;
   "?" with "not sized" when it can't be measured). At most 30 items. Snoozing is personal and
-  lasts until the next day. Empty state on All: "Nothing to rank yet…"; on other tabs:
+  lasts until the next day. Empty state on All: "Nothing to do yet…"; on other tabs:
   "Nothing here right now."
 - **FO5** Titles of goals and steps the person can't read never appear (they read "a private
   goal" / "a private step", unlinked).
@@ -250,7 +250,7 @@ unattached tasks; pending invitations and transfers; unread updates.
 - **GP7** Owners see Goal settings: statement (title, why), coverage, Private, mark achieved /
   reopen (in its own card), Archive (alone in a red-bordered card), People invitations and ownership transfer. "Suggest achieved" appears when
   every step is done.
-- **GP8** Archived goals show "This goal is archived and will be permanently deleted on <date>."
+- **GP8** Archived goals show "Archived. It will be deleted on <date> unless you restore it."
   with Restore (owners only; nobody else can open them).
 - **GP10** "Archived steps" lists this goal's archived steps with Restore, for their owners.
 - **GP11** Goal and task pages end with History (collapsed): the item's 30 latest events, each
@@ -286,8 +286,7 @@ unattached tasks; pending invitations and transfers; unread updates.
   goal and not archived, and it must not create a loop.
 - **L2** A Contributor (not an owner) can't make a link change that changes who owns the item or
   whether it's private: adding a link under a goal with different owners, moving its home to a
-  goal that changes privacy, or removing the link that makes someone an owner. They get "Only an
-  owner can make that change…". Owners can.
+  goal that changes privacy, or removing the link that makes someone an owner. They get "Only an owner can make that change. Ask the owner." Owners can.
 - **L3** Removing an item's last link needs Own; the item becomes a goal feeding no other goal in fluxo, or an
   unattached task.
 - **L4** Needs: on any item the person can read, not archived, not itself, no loops.
@@ -320,7 +319,7 @@ unattached tasks; pending invitations and transfers; unread updates.
 - **S2a** Every Settings form posts, then redirects (reloading never resubmits). An invitation
   link or recovery code made by a post is held in memory for the next page (5 minutes at most,
   by session), shown once beside what made it, and focused.
-- **S3** Members never see the Admin section, and every Administrator action answers them
+- **S3** Members never see the Administrator section, and every Administrator action answers them
   403.
 - **S4** Administrators also see: sign-up mode (invitation only, open, closed), invitations
   (create with a note; the link is shown once; revoke), recovery codes (issue for someone else,
@@ -341,7 +340,7 @@ unattached tasks; pending invitations and transfers; unread updates.
 - **D3** Pending offers made by or to the person leaving are cancelled.
 - **D4** The account can never sign in again; its username stays reserved and in history.
 - **T1** Ownership transfers: an owner offers an item to a member of its team (chosen from a
-  list; anyone else is refused with "Only members of this goal’s team…"); nothing changes until
+  list; anyone else is refused with "Only members of this goal’s team can be added."); nothing changes until
   they accept, and they must still be a member; the previous owner stays on as a Contributor. Recipients see the item's title, why and
   the goals it feeds (private ones as "a private goal").
 - **I1** Invitations go only to members of the item's team. They last 14 days. The review page names who invited, the role and what it allows
@@ -392,7 +391,7 @@ unattached tasks; pending invitations and transfers; unread updates.
   they can approve, each with "Review" leading to the team page.
 - **TM9** Moving a goal into a team: only a top-level goal in the owner's Personal space, only into
   one of their teams, with everything homed beneath it. Refused while anything in it links to, or
-  waits on, other Personal work ("Remove those links first"). Team work never moves out.
+  waits on, other Personal work ("Remove its links to your other Personal work first."). Team work never moves out.
 - **TM10** Tree view (P3): every tree containing one of the person's teams, indented by depth.
   Teams whose names they can't see are left out entirely; their visible children hang from the
   nearest visible ancestor. Teams they're not in show as "not a member", without a link.

@@ -199,7 +199,7 @@ async fn turning_on_2fa_gives_recovery_codes_that_work_once() {
     let r = send(&app, "POST", "/login/recovery", Some(&second), Some(&format!("csrf={token}&code={upper}"))).await;
     assert_eq!(r.location.as_deref(), Some("/settings?done=recovery-used#tfa-h"));
     let c2 = r.cookie.unwrap();
-    assert!(send(&app, "GET", "/settings", Some(&c2), None).await.body.contains("7 of 8 unused"));
+    assert!(send(&app, "GET", "/settings", Some(&c2), None).await.body.contains("7 of 8 left"));
 
     let r = send(&app, "GET", "/login", None, None).await;
     let (anon, token) = (r.cookie.unwrap(), csrf(&r.body));

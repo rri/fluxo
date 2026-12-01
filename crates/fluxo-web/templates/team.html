@@ -9,13 +9,13 @@
   <div class="page-head" id="top"><div class="grow">
     <span class="eyebrow">Team</span>
     <h1>{{ name }}</h1>
-    <p class="sub">{% if parent.is_empty() %}No team above it.{% else %}Beneath {{ parent }}.{% endif %} {{ members.len() }} member{% if members.len() != 1 %}s{% endif %}, all equal.</p>
+    <p class="sub">{% if !parent.is_empty() %}Beneath {{ parent }} · {% endif %}{{ members.len() }} member{% if members.len() != 1 %}s{% endif %}</p>
   </div>
   <a class="btn primary" href="/goals/new?team={{ id }}">+ New goal here</a></div>
 
   {% if !pending_in.is_empty() %}
   <section aria-labelledby="pend-h">
-    <div class="section-head"><h2 id="pend-h">Offered to this team</h2><span class="hint">Accepting lets every member read and watch it</span></div>
+    <div class="section-head"><h2 id="pend-h">Offered to this team</h2><span class="hint">Accept to let everyone here read it</span></div>
     <ul class="list card">
       {% for s in pending_in %}
       <li class="row wrap"><span class="grow"><b>{{ s.goal }}</b> <span class="faint small">· from {{ s.team }}</span>{% if !s.why.is_empty() %}<br><span class="small muted">{{ s.why }}</span>{% endif %}</span>
@@ -28,7 +28,7 @@
   {% endif %}
 
   <section id="members" aria-labelledby="members-h">
-    <div class="section-head"><h2 id="members-h">Members</h2><span class="hint">Any member can invite or remove anyone</span></div>
+    <div class="section-head"><h2 id="members-h">Members</h2><span class="hint">Anyone here can invite or remove members</span></div>
     <ul class="list card">
       {% for m in members %}
       <li class="person"><span class="avatar sm">{{ m.initials }}</span>
@@ -43,13 +43,13 @@
     <div class="section-head"><h2 id="invites-h">Invitation links</h2><span class="hint">Each works once, for 14 days</span></div>
     <div class="card card-pad">
       {% if let Some(l) = new_link %}
-      <div class="callout info mb-12"><label class="small" for="new-link"><b>Send this link to the person you’re inviting.</b> It’s shown only now.</label>
+      <div class="callout info mb-12"><label class="small" for="new-link"><b>Send this link to the person you’re inviting.</b> Copy it now: it won’t be shown again.</label>
         <div class="inline mt-4"><input id="new-link" class="input mono grow" value="{{ l.1 }}" readonly autofocus><button class="btn sm js-only" type="button" data-copy="#new-link">Copy</button></div></div>
       {% endif %}
       <form class="row wrap" method="post" action="/teams/{{ id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="invite">
         <input name="note" class="input grow min-200" maxlength="200" placeholder="Note for them (optional)" aria-label="Note for the person invited">
         <button class="btn">Make a link</button></form>
-      <p class="xs faint mt-8">Whoever opens the link while signed in can join. They need a fluxo account already.</p>
+      <p class="xs faint mt-8">They need a fluxo account to join.</p>
     </div>
     {% if !invites.is_empty() %}
     <div class="card table-wrap mt-12">
@@ -84,7 +84,7 @@
 
   {% if !unowned.is_empty() %}
   <section id="unowned" aria-labelledby="unowned-h">
-    <div class="section-head"><h2 id="unowned-h">Without an owner</h2><span class="hint">Left by people who left the team; any member can claim them</span></div>
+    <div class="section-head"><h2 id="unowned-h">Without an owner</h2><span class="hint">Claim one to take it over</span></div>
     <ul class="list card">
       {% for u in unowned %}
       <li class="row wrap"><span class="grow">{% if u.href.is_empty() %}{{ u.title }}{% else %}<a href="{{ u.href }}">{{ u.title }}</a>{% endif %} <span class="faint small">· {{ u.kind }} · was {{ u.was }}{% if !u.since.is_empty() %}, since {{ u.since }}{% endif %}</span></span>
@@ -95,7 +95,7 @@
   {% endif %}
 
   <section id="hierarchy" aria-labelledby="hierarchy-h">
-    <div class="section-head"><h2 id="hierarchy-h">Hierarchy</h2><span class="hint">Decides who can see names and share, never who sees goals</span></div>
+    <div class="section-head"><h2 id="hierarchy-h">Hierarchy</h2><span class="hint">Teams in the same hierarchy can share goals</span></div>
     <div class="card card-pad">
       <p class="small">{% if parent.is_empty() %}<b>{{ name }}</b> has no team above it.{% else %}<b>{{ name }}</b> sits beneath <b>{{ parent }}</b>.{% endif %}
         {% if children.is_empty() %}No teams sit beneath it.{% else %}Beneath it:
@@ -119,14 +119,14 @@
           {% if has_parent %}<option value="none">No team above it (leave its parent)</option>{% endif %}
           {% for o in move_targets %}<option value="{{ o.value }}">Beneath {{ o.label }}</option>{% endfor %}
         </select>
-        <p class="help" id="mv-hint">You can propose any team you’re a member of. It happens once another member of this team, and of the new team above, approve. Shares the new place doesn’t allow end.</p></div>
+        <p class="help" id="mv-hint">Another member of each team must approve. Shares the new place doesn’t allow will end.</p></div>
       <div class="form-actions"><button class="btn">Propose</button></div>
     </form>
     {% endif %}
   </section>
 
   <section id="policy" aria-labelledby="policy-h">
-    <div class="section-head"><h2 id="policy-h">Policy</h2><span class="hint">Who this team deals with, by where they sit in the hierarchy</span></div>
+    <div class="section-head"><h2 id="policy-h">Policy</h2><span class="hint">Which teams can share with this one and see its name</span></div>
     <form class="card card-pad" method="post" action="/teams/{{ id }}/policy">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <div class="table-wrap">
@@ -149,10 +149,10 @@
       <label class="check small mt-8"><input type="checkbox" name="ceil_out" value="1"{% if ceil_share_out %} checked{% endif %}><span>Shares <b>out of</b> this part of the tree go only to teams inside it.</span></label>
       <label class="check small mt-8"><input type="checkbox" name="ceil_names" value="1"{% if ceil_names %} checked{% endif %}><span><b>Names</b> in this part of the tree are seen only from inside it.</span></label>
       {% if !ceilings_above.is_empty() %}
-      <div class="callout info mt-12 small">{% for c in ceilings_above %}<p>{{ c }}</p>{% endfor %}<p>Those limits apply here too, whatever this policy says.</p></div>
+      <div class="callout info mt-12 small">{% for c in ceilings_above %}<p>{{ c }}</p>{% endfor %}<p>These apply here too.</p></div>
       {% endif %}
       <div class="form-actions"><button class="btn">Save policy</button></div>
-      <p class="xs faint">Teams in other hierarchies can never see or share with this team. Saving ends any share the policy no longer allows.</p>
+      <p class="xs faint">Saving ends shares the policy no longer allows.</p>
     </form>
   </section>
 
@@ -168,12 +168,12 @@
     <div class="card card-pad danger-zone">
       {% if sole %}
       <form method="post" action="/teams/{{ id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="leave">
-        <p class="small">You’re the only member. Leaving <b>ends the team and deletes its goals and tasks</b>, and ends its shares. Teams beneath it move up.</p>
+        <p class="small">You’re the only member. Leaving <b>deletes the team and all its goals and tasks</b>.</p>
         <div class="field mt-12"><label for="lv-c">Type <span class="mono">{{ name }}</span> to confirm</label><input id="lv-c" name="confirm" class="input w-280" autocomplete="off" required></div>
         <div class="form-actions"><button class="btn danger">Leave and end the team</button></div></form>
       {% else %}
       <form class="inline" method="post" action="/teams/{{ id }}" data-confirm="Leave {{ name }}? Your goals and tasks here stay with the team."><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="leave">
-        <span class="grow desc"><b class="small">Leave {{ name }}</b><br><span class="xs muted">Your goals and tasks stay with the team: each passes to the nearest owner above it, or waits for a member to claim it.</span></span>
+        <span class="grow desc"><b class="small">Leave {{ name }}</b><br><span class="xs muted">Your goals and tasks stay with the team.</span></span>
         <button class="btn sm danger">Leave team</button></form>
       {% endif %}
     </div>

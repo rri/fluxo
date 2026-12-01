@@ -18,22 +18,16 @@
         <li class="row small muted">You’re not in any team.</li>
         {% endif %}
         {% for t in leaving %}
-        <li class="row small">You leave <b>{{ t }}</b>. Your goals and tasks there pass to the nearest owner above them; any without one can be claimed by the team’s members.</li>
+        <li class="row small">You leave <b>{{ t }}</b>. Your goals and tasks stay with the team.</li>
         {% endfor %}
         {% for t in ending %}
-        <li class="row small"><b>{{ t }}</b> ends: you’re its only member. <b>Its goals and tasks are deleted.</b> Teams beneath it move up.</li>
+        <li class="row small"><b>{{ t }}</b> is deleted with its goals and tasks: you’re its only member.</li>
         {% endfor %}
-        <li class="row small">{% if personal == 0 %}Your Personal space is empty.{% else %}Your Personal space and its {{ personal }} goal{% if personal != 1 %}s and tasks{% else %} or task{% endif %} are <b>deleted</b>.{% endif %}</li>
+        <li class="row small">{% if personal == 0 %}Your Personal space is empty.{% else %}Your Personal space is <b>deleted</b>, with {{ personal }} goal{% if personal != 1 %}s and tasks{% else %} or task{% endif %}.{% endif %}</li>
       </ul>
-      <p class="xs faint mt-8">Your username stays on history and can’t be reused.</p>
+      <p class="xs faint mt-8">Your username stays in history and can’t be reused.</p>
     </section>
 
-    {% if is_admin %}
-    <section aria-labelledby="ad-h">
-      <div class="section-head"><h2 id="ad-h">Administrator role</h2></div>
-      <div class="callout info">You’re an Administrator. Another Administrator remains, so you can delete your account.</div>
-    </section>
-    {% endif %}
 
     <section aria-labelledby="cf-h">
       <div class="section-head"><h2 id="cf-h">Confirm</h2></div>

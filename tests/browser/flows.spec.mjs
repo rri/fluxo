@@ -119,7 +119,7 @@ test('a recovery code signs in once', async ({ page }) => {
   await page.getByLabel('Recovery code').fill(state.codes[0].toUpperCase());
   await page.getByRole('button', { name: 'Verify' }).click();
   await expect(page).toHaveURL(/\/settings/);
-  await expect(page.getByText('7 of 8 unused')).toBeVisible();
+  await expect(page.getByText('7 of 8 left')).toBeVisible();
   state.adaCookies = await page.context().cookies(); // later tests carry on from this session
 });
 

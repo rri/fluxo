@@ -227,7 +227,7 @@ pub fn describe(e: &TeamEvent, names: &HashMap<Id, String>, me: Id, read: i64) -
             team,
             href,
             " no longer have an owner".into(),
-            "Any member can claim them on the team page.".into(),
+            "Claim them on the team page.".into(),
         ),
         "share_offered" => (
             format!("{} offered to share", s("from")),
@@ -750,14 +750,12 @@ fn error_text(key: Option<&str>) -> Option<&'static str> {
         "name" => "Give the team a name of up to 60 characters.",
         "taken" => "A team beside it already has that name. Choose another.",
         "loop" => "A team can't sit beneath itself or a team beneath it.",
-        "last" => "You’re the only member: removing yourself ends the team. Use “Leave and end the team”.",
+        "last" => "You’re the only member. Use “Leave and end the team”.",
         "confirm" => "Type the team’s name exactly to confirm.",
         "share" => "That goal can’t be shared with that team.",
         "move" => "That move isn’t possible.",
         "pending" => "There’s already a proposal waiting for this team.",
-        "crossing" => {
-            "Something in this goal links to, or waits on, other work in your Personal space. Remove those links first; links can’t cross into a team."
-        }
+        "crossing" => "Remove its links to your other Personal work first.",
         "link" => "That invitation link can’t be used.",
         _ => return None,
     })
@@ -766,11 +764,11 @@ fn error_text(key: Option<&str>) -> Option<&'static str> {
 fn done_text(key: Option<&str>) -> Option<&'static str> {
     Some(match key? {
         "created" => "Team created. Make an invitation link to add people.",
-        "proposed" => "Proposal made. It happens once another member of each team involved approves it.",
-        "moved" => "Done: the team’s place in the hierarchy changed.",
-        "policy" => "Policy saved. Shares it no longer allows have ended.",
+        "proposed" => "Proposed. Waiting for approval.",
+        "moved" => "Moved.",
+        "policy" => "Saved.",
         "shared" => "Shared.",
-        "offered" => "Offered. It’s shared once a member of that team accepts it.",
+        "offered" => "Offered. It’s shared once they accept.",
         "claimed" => "It’s yours now.",
         "joined" => "You’re a member now.",
         "renamed" => "Renamed.",

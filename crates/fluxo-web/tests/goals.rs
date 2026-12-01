@@ -119,7 +119,10 @@ async fn task_progress_and_achieving_the_goal() {
     let r = send(&app, "GET", &path, Some(&c), None).await;
     assert!(r.body.contains("In progress"));
     assert!(r.body.contains(r#"name="remaining" class="input num" value="2.5""#));
-    assert!(r.body.contains("simulated as <span class=\"num\">1.5–5.5</span>"), "low clarity spread on remaining days");
+    assert!(
+        r.body.contains("clarity: likely <span class=\"num\">1.5–5.5</span>"),
+        "low clarity spread on remaining days"
+    );
     assert!(!send(&app, "GET", &format!("/goals/{goal}"), Some(&c), None).await.body.contains("Every step is done"));
 
     send(
@@ -278,7 +281,7 @@ async fn links_refuse_loops_and_keep_tasks_attached() {
     .await;
     assert_eq!(r.location.as_deref(), Some(format!("/tasks/{b}#top").as_str()));
     let r = send(&app, "GET", &format!("/tasks/{b}"), Some(&c), None).await;
-    assert!(r.body.contains("This task isn’t attached to any goal</b>"));
+    assert!(r.body.contains("This task isn’t part of a goal</b>"));
     assert!(r.body.contains(">Attach</button>"));
     let r = send(&app, "GET", "/goals", Some(&c), None).await;
     assert!(r.body.contains("Tasks not attached to any goal"));
@@ -374,7 +377,7 @@ async fn archive_restore_and_purge() {
 
     send(&app, "POST", &format!("/nodes/{g}/archive"), Some(&c), Some(&format!("csrf={t}"))).await;
     let page = send(&app, "GET", &format!("/goals/{g}"), Some(&c), None).await.body;
-    assert!(page.contains("This goal is archived and will be permanently deleted on "));
+    assert!(page.contains("Archived. It will be deleted on "));
     let r = send(&app, "GET", "/settings", Some(&c), None).await;
     assert!(r.body.contains("Archived goals and tasks"));
     assert!(!r.body.contains("· Goal · 1 more step</span>"), "Administrators don't see anyone's goals (T17)");
