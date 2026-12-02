@@ -2113,7 +2113,7 @@ pub async fn answer_move(
 
 /// The manager role on a team page (principles 3–5): offering it to a member of this team or,
 /// for its managers, of any team in its organization; withdrawing an offer; stepping down; and
-/// taking it when no one manages the team at all.
+/// taking it, by a manager through a team above or when no one manages the team at all.
 async fn manager_action(
     app: &AppState,
     ctx: &Ctx,
@@ -2190,6 +2190,17 @@ async fn manager_action(
             // Still a manager through a team above? Say so, rather than suggest otherwise.
             let still = managers_of(db, team).await?.contains(&me);
             Ok(back_here(if still { "done=stepped_down_above" } else { "done=stepped_down" }))
+        }
+        "claim_manager" if managers.contains(&me) => {
+            // A manager through a team above who is a member here becomes one of its own.
+            if own_here.contains(&me) || !is_member(db, team, me).await? {
+                return Ok(forbidden());
+            }
+            sqlx::query!("INSERT OR IGNORE INTO team_managers (team_id, user_id, since) VALUES (?, ?, ?)", team, me, t)
+                .execute(db)
+                .await?;
+            team_event(db, team, Some(me), None, "manager_claimed", json!({})).await?;
+            Ok(back_here("done=manager"))
         }
         "claim_manager" => {
             // Only when no one manages it at all, checked in the same statement that claims it.

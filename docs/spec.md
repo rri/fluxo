@@ -416,7 +416,7 @@ unattached tasks; pending invitations and transfers; unread updates.
   from the nearest visible team above. Teams they're not in show as "not a member", without a
   link. Managers also see every team they manage, whatever its policy (principle 5).
 - **TM12** managers (T30, T31). A team's own managers are marked "Manager" in Members, and members
-  who manage a team above it "Manager via <that team>"; stepping down while managing it through a team above says "Stepped down. You still manage this team through a team above it." A manager sees "Make another member a manager"
+  who manage a team above it "Manager via <that team>"; stepping down while managing it through a team above says "Stepped down. You still manage this team through a team above it." A manager through a team above sees "You manage <team> through <team above>." with "Become a manager here". A manager sees "Make another member a manager"
   with a member list and "Offer" (disabled, with "There’s no one else to offer it to.", when
   everyone else is a manager or has an offer), "Offered to <name>" with Withdraw, and "Step down
   as manager" (confirmed; the last one is told "No one will manage it."). Under Organization,

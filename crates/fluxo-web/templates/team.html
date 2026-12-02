@@ -35,6 +35,10 @@
       <form class="cluster mt-8" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="cancel_offer"><input type="hidden" name="user" value="{{ o.0 }}">
         <span class="small grow">Offered to <b>{{ o.1 }}</b></span><button class="btn sm ghost">Withdraw</button></form>
       {% endfor %}
+      {% if !am_own_manager %}
+      <form class="cluster mt-8" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="claim_manager">
+        <span class="small grow">You manage {{ name }} through {{ my_via }}.</span><button class="btn sm">Become a manager here</button></form>
+      {% endif %}
       {% if am_own_manager %}
       <form class="cluster mt-8" method="post" action="/teams/{{ id }}" data-confirm="Step down as a manager of {{ name }}?{% if !my_via.is_empty() %} You’ll still manage it through {{ my_via }}.{% else if own_names.len() <= 1 && !managed_above %} No one will manage it.{% endif %}">{% call ui::csrf() %}<input type="hidden" name="action" value="step_down">
         <span class="grow"></span><button class="btn sm ghost">Step down as manager</button></form>

@@ -975,6 +975,12 @@ async fn p4_stepping_down_leaves_management_through_a_team_above() {
     // She still manages Red through Top, and the page says so: limits stay hers to change.
     let page = body(&app, &ada, &format!("/teams/{red}")).await;
     assert!(page.contains("Manager via Top") && !page.contains("Only managers can change limits."));
+    // And she can become one of Red's own managers again, without anyone's say.
+    assert!(page.contains("You manage Red through Top.") && page.contains("Become a manager here"));
+    let r = post(&app, &ada, &format!("/teams/{red}"), "action=claim_manager").await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?done=manager#members-h").as_str()));
+    assert_eq!(own_managers(&app, red).await, vec![ada_id]);
+    assert!(!body(&app, &ada, &format!("/teams/{red}")).await.contains("Become a manager here"));
 }
 
 #[tokio::test]
