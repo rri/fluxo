@@ -1,7 +1,7 @@
 # fluxo: teams (design)
 
 Status: **built** on branch `teams` (2026-11-30), not merged. The owner reviews the decisions,
-including the proposals P1–P29, before merging. The rules are in `docs/spec.md` §15–18 (TM, SH,
+including the proposals P1–P30, before merging. The rules are in `docs/spec.md` §15–18 (TM, SH,
 HI, IS), the threats in `docs/threat-model.md` §8. When it is, the rules
 move into `docs/spec.md` (with tests named after their IDs) and the decisions into
 `docs/implementation-plan.md` §13.
@@ -48,10 +48,13 @@ teams.
 | T26 | Team names are unique **among siblings** (and among one person's root teams), and are shown with their path where needed ("Acme › Platform › Infra"). |
 | T28 | (2026-12-01) A team's policy can be **inherited**, whole or row by row, from the team above. **Inherited is the default** for every team: to choose otherwise, its members untick Inherited and set the row. |
 | T29 | (2026-12-01) **Shares take effect at once.** There's no step where the receiving team accepts a share: any of its members could accept, so the step protected nothing. The receiving team's policy decides who may share with it, and any member of either team can stop a share. |
-| T30 | (2026-12-02) Every team has at most one **Manager**, and the hierarchy changes **only through Managers**: a team's Manager proposes where it sits (beneath another team, or with no team above it), and the **Manager of the team it would sit beneath accepts**. It's built in, not a policy. Managers have **no other powers**: inviting, removing, leaving, sharing, policies, limits and renaming stay with every member. |
-| T31 | (2026-12-02) Whoever **creates a team becomes its Manager**. The role is **handed over like a goal's ownership**: the Manager offers it to another member, who accepts or declines, and the Manager can withdraw the offer. |
-| T32 | (2026-12-02) **Creating a team beneath another is a request**, like any join: the creator is the new team's Manager, and the team above's Manager accepts. Until then the new team has no team above it. |
-| T33 | (2026-12-02) When the Manager leaves, is removed or deletes their account, the team **has no Manager until a member claims the role** (at once, first come). Without one, where the team sits can't change, and proposals waiting for its answer wait. |
+| T30 | (2026-12-02) The hierarchy changes **only through Managers**. It's built in, not a policy. Managers have **no other powers**, except T36: inviting, removing other members, leaving, sharing, policies, limits and renaming stay with every member. |
+| T31 | (2026-12-02) A team has **any number of Managers of its own**, all members of it. Whoever **creates a team is its first Manager**. **Managers add Managers**: a Manager offers the role to a member, who accepts or declines; both stay Managers. Any Manager can **step down**. |
+| T32 | (2026-12-02) **Creating a team beneath another is a request**, like any move: the creator is the new team's Manager, and the team above must accept (T34). Until then the new team has no team above it. |
+| T33 | (2026-12-02) Someone who leaves a team, is removed or deletes their account stops being its Manager. A member can **take the role only when the team has no Manager at all**, neither its own nor any team's above it (at once, first come). |
+| T34 | (2026-12-02) **Moving a team** (joining beneath a team, moving elsewhere, or leaving the team above) needs a Manager of: **the team itself** (who proposes); **the team it moves beneath**; **the team it moves away from**; and **every team above it with a limit switched on whose part of the hierarchy the move would leave**. Limits therefore can't be escaped by moving. |
+| T35 | (2026-12-02) **A Manager of a team is a Manager of every team beneath it.** They act for those teams (propose their moves, accept for them) from their own team's page, **without joining them**, and see their names even where a policy hides them. Membership still never flows (T7). |
+| T36 | (2026-12-02) **Only a Manager can remove a Manager**: a member who is a Manager of the team (its own, or from above) can be removed only by another Manager of it. Anyone can still leave. |
 | T27 | Goals move **only from Personal into a team**; team work never leaves its team (it can be shared). The owner of a top-level goal moves it, with everything homed beneath it. |
 
 ## 3. Proposed details (for review; each marked P)
@@ -74,10 +77,9 @@ These fill gaps between the decisions. Each needs a yes, or a change.
   waiting to be accepted took effect, as their sharers asked.
 - **P5 What a share covers.** Any goal, not only top-level ones. Goals above a shared goal show to
   the receiving team as "a goal in <team>", without a link.
-- **P6 Leaving a hierarchy** (changed 2026-12-02, T30). The team's Manager decides alone, and it
-  happens at once: no team receives it, so there's no one else to accept. The team above isn't
-  asked (it only loses a team beneath it) but hears of it. A team above can't push out a team
-  beneath it. Its options are to tighten its limits, or for its members to leave that team.
+- **P6 Leaving a hierarchy** (changed twice on 2026-12-02; now T34). Leaving the team above is a
+  move like any other: a Manager of the team proposes it, and a Manager of the team above, and of
+  every team above with a limit it would leave, accepts. Its Managers above can also move it (T35).
 - **P7 Team Updates.** Members get Updates on Focus when someone joins, leaves or is removed; when
   a share arrives or ends; when the team joins, moves or leaves a
   hierarchy; and when the policy or a ceiling above it changes. A person who is removed gets one
@@ -119,36 +121,38 @@ Added while building:
   rows it inherits stays as it was, for when it moves beneath another team.
 - **P22 Limits aren't inherited.** They already bind everything beneath, so inheriting them would
   change nothing.
-- **P23 Managers for existing teams** (T30). The upgrade makes each team's creator its Manager if
-  they're still a member; otherwise the team starts with none, and any member can claim the role.
-  Production has no teams yet (the feature isn't deployed), so this only affects teams made before
-  deploying. Proposals still waiting under the old rule are withdrawn, and their teams hear why.
+- **P23 Managers for existing teams** (T31). The upgrade makes each team's creator its Manager if
+  they're still a member; otherwise the team starts with none of its own. Production has no teams
+  yet (the feature isn't deployed), so this only affects teams made before deploying. Proposals
+  still waiting under the old rule are withdrawn, and their teams hear why.
 - **P24 A new team beneath another, declined** (T32). It carries on with no team above it, its
   creator still its Manager. Its name must be free both among its creator's teams with no parent
   and beside the team it asked to sit beneath, so accepting can't clash.
-- **P25 One Manager of both teams.** When the proposer also manages the team it would sit beneath,
-  their proposal counts as that team's acceptance and takes effect at once. This covers a Manager
-  creating a team beneath their own team.
+- **P25 One person, several approvals.** Whoever proposes or accepts accepts for every team in
+  T34 they manage, so one person who manages all of them moves a team at once. This covers a
+  Manager creating a team beneath their own team, and a Manager above rearranging teams beneath it.
 - **P26 Where a Manager can propose.** Beneath any team whose name they can see: one of their own
-  teams, or one their trees show them by name (TM10). Hidden teams and other trees can't be
-  proposed (the same refusal as a team that doesn't exist). Someone who shares no team with the
-  proposer sees them only as "<team>’s Manager" (P18); teammates see their name, as they would
-  anyway.
-- **P27 Proposals and a change of Manager.** A proposal stands while its team has a Manager: it
-  survives a hand-over (the new Manager can withdraw it) and is withdrawn, with an Update, when the
-  team loses its Manager. Proposals waiting for a team's acceptance wait for whoever holds its role
-  next. Accepting re-checks that both Managers are still who they were, so a stale acceptance never
-  takes effect. The proposer hears when it's accepted or declined; the team above, and the one
-  left, hear of a team joining or leaving where that team's name is visible to them. Only the
-  Manager is asked on Focus; other members see the proposal on the team page.
-- **P28 Taking the role by removing the Manager.** Any member can remove any other (T13), so a
-  member could remove the Manager and claim the role. Kept, because Managers have no special
-  standing in membership (T30). Both steps are Updates for every member, and the removed person is
-  told who removed them. What the role then allows alone is limited: joining a team needs that
-  team's Manager, so only leaving the team above happens without anyone else (threat model X24).
-- **P29 No stepping down.** A Manager hands the role over or leaves the team; there's no way to drop
-  it and leave the team without one while staying a member. A team with one member always has
-  that member as its Manager.
+  teams, one their trees show them by name (TM10), or one beneath a team they manage (T35).
+  Hidden teams and other trees are refused like teams that don't exist. Someone who shares no team
+  with the proposer sees them as "A Manager of <team>". The moving team's name is shown to the
+  teams that must accept: proposing chooses to show it. A team that must accept but can't be seen
+  is "a team you can’t see".
+- **P27 Proposals stay current.** A proposal stands while its proposer is still a Manager of the
+  team. Each acceptance counts while the person who gave it is still a Manager of the team they
+  accepted for. Every time something changes (Managers, a move, a team ending, a policy saved),
+  waiting proposals are checked again: one whose team has moved since, or whose proposer is no
+  longer a Manager, is withdrawn with an Update; stale acceptances are cleared; a team that must now
+  accept too (a limit switched on) is added. One proposal per team at a time. Only those who can
+  accept are asked on Focus; other members see the proposal on the team page.
+- **P28 Managers and removal** (T36). A team's own Manager can remove a member who manages it from
+  above, since both are its Managers. That ends only their membership: they still manage the team
+  from above. Managers can remove each other.
+- **P29 Stepping down.** Any Manager can step down, even the last one; the team then follows T33.
+- **P30 Asking for the role.** When a team has no Manager of its own but has Managers above it, a
+  member asks for the role, and any of those Managers accepts or declines from their own team's
+  page or Focus. It's granted only if the person is still a member and the team still has no
+  Manager of its own. Managers above can't offer the role themselves: they don't see the team's
+  members. The request shows the asker's name to them, by the asker's choice.
 - **P18 What a shared reader sees of the other team.** No names at all: the owner is "someone in
   the team that shared it", history and Updates say "Someone", and export leaves them out.
 
@@ -161,12 +165,14 @@ teams          id, name, parent_id → teams, created_at,
                share_in (relation bits), share_out (bits), name_visible (bits),
                ceil_share_in, ceil_share_out, ceil_names,         -- P1, P2
                inherit_rows (relation bits taken from the team above) -- T28, P19
-               manager_id → users (NULL = no Manager)              -- T30, T33
 team_members   team_id, user_id, joined_at, invited_by            -- PK (team_id, user_id)
 team_invites   id, team_id, token_hash, note, created_by, created_at, expires_at, used_by, used_at, revoked_at
-team_moves     id, team_id, new_parent_id (NULL = leave hierarchy), proposed_by, created_at,
-               team_ok_by (the proposing Manager), parent_ok_by (the accepting Manager), status -- T30, P27
+team_managers  team_id, user_id, since                             -- a team's own Managers (T31)
+team_moves     id, team_id, old_parent_id, new_parent_id (NULL = no team above), proposed_by,
+               created_at, status                                 -- T34
+team_move_oks  move_id, team_id, ok_by (NULL until one of its Managers accepts)   -- T34, P27
 manager_offers id, team_id, from_user, to_user, created_at, status, resolved_at  -- T31
+manager_requests id, team_id, user_id, created_at, status, answered_by           -- P30
 shares         id, node_id, from_team, to_team, shared_by, created_at   -- T29
 team_events    id, team_id, actor_id, kind, detail, at            -- P7
 nodes          + team_id → teams, + space_user_id → users         -- exactly one is set (CHECK)
@@ -230,14 +236,18 @@ removed links and needs are counted so you see the impact first.
 
 - **Top bar:** Focus, Goals, **Teams** (T24).
 - **/teams:** each of your hierarchies as a tree (P3). "+ New team"; "Join a team" explains links.
-- **/teams/<id>:** name and path; Members (Remove, with confirmation; Leave; the Manager marked,
-  with "Offer the role" for the Manager, "Become the Manager" when there's none, and otherwise who
-  holds it); Invitation links
-  (create, list, revoke); Children (+ New team here); Shares: incoming and outgoing (Stop); Hierarchy (the Manager proposes a join, move or leave; other members see
-  the form disabled, with who can; proposals, with Accept and Decline for the other team's Manager
-  and Withdraw for the moving team's); Policy and ceilings; Items without an owner (Claim). The item's own page offers the
+- **/teams/<id>:** name and path; Members (Remove, with confirmation, disabled with the reason
+  for a Manager unless you are one; Leave; Managers marked, "Manager from above" for members who
+  manage a team above; for Managers: offer the role, withdraw offers, step down; otherwise who the
+  Managers are, "Ask to be a Manager" when only teams above have them, or "Become a Manager" when
+  there are none); Invitation links
+  (create, list, revoke); Children (+ New team here); Shares: incoming and outgoing (Stop); Hierarchy (Managers propose a new place for this team or, from here, any
+  team beneath it; others see the form disabled, with why; proposals, with Accept and Decline for
+  whoever can accept for a team still waiting, and Withdraw for the moving team's Managers;
+  requests for the role from teams beneath); Policy and ceilings; Items without an owner (Claim). The item's own page offers the
   same Claim next to "Owner: no one yet".
 - **/teams/manager/<id>:** the offer of a team's Manager role: what it means, Decline / Accept.
+- **/teams:** Managers also see, in their trees, teams beneath them whose names are hidden (T35).
 - **/teams/join/<token>:** the review page for an invitation link: the team's name, who made
   the link, its note, and Decline / Accept.
 - **Goal page:** space pill; "Move to a team" (Personal top-level goals, owner); "Share with
@@ -260,7 +270,8 @@ removed links and needs are counted so you see the impact first.
 | Usernames probed through invitations | Team invites are links (T15); roles pick from members (T16) |
 | Team names probed at creation | Uniqueness only among siblings (T26), within your own view |
 | Hidden team existence via tree shape | Hidden teams are collapsed out (P3) |
-| A Manager's name reaching another team through a proposal | Shown as "<team>’s Manager" outside the moving team (P26) |
+| A Manager's name reaching another team through a proposal | Shown as "A Manager of <team>" to anyone who shares no team with them (P26) |
+| A destination in another tree reaching the teams that must accept | Shown as "a team you can’t see" (P26) |
 | Probing hidden or other-tree teams as proposal targets | Refused like a team that doesn't exist (P26) |
 | Administrators reading team content | No team views for Administrators (T17) |
 | Updates naming things after access ends | Updates are filtered by access when shown, as today |

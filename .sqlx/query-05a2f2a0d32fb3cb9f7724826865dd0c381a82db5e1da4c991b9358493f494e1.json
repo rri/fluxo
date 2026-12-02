@@ -1,10 +1,10 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT parent_id FROM teams WHERE id = ?",
+  "query": "SELECT COUNT(*) FROM team_managers WHERE team_id = ?",
   "describe": {
     "columns": [
       {
-        "name": "parent_id",
+        "name": "COUNT(*)",
         "ordinal": 0,
         "type_info": "Integer"
       }
@@ -13,8 +13,8 @@
       "Right": 1
     },
     "nullable": [
-      true
+      false
     ]
   },
-  "hash": "44c5d24327fa3ddcc174b586799217c2be133f5a383d20299d96ce6ca9c2c78e"
+  "hash": "05a2f2a0d32fb3cb9f7724826865dd0c381a82db5e1da4c991b9358493f494e1"
 }

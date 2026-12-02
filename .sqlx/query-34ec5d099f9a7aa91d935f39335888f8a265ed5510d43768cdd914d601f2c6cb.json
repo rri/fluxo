@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.id AS \"id!\", t.name, (SELECT COUNT(*) FROM team_members o WHERE o.team_id = t.id) AS \"n!: i64\",\n                  t.manager_id IS ? AS \"manager!: bool\"\n           FROM teams t JOIN team_members m ON m.team_id = t.id WHERE m.user_id = ? ORDER BY t.name",
+  "query": "SELECT t.id AS \"id!\", t.name, (SELECT COUNT(*) FROM team_members o WHERE o.team_id = t.id) AS \"n!: i64\",\n                  EXISTS (SELECT 1 FROM team_managers g WHERE g.team_id = t.id AND g.user_id = ?) AS \"manager!: bool\"\n           FROM teams t JOIN team_members m ON m.team_id = t.id WHERE m.user_id = ? ORDER BY t.name",
   "describe": {
     "columns": [
       {
@@ -34,5 +34,5 @@
       null
     ]
   },
-  "hash": "d91b3a331d3be8819fc47a243a34a9a4e32b59727d0d7daa894ddffd26e86c1b"
+  "hash": "34ec5d099f9a7aa91d935f39335888f8a265ed5510d43768cdd914d601f2c6cb"
 }

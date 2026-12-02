@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO team_managers (team_id, user_id, since) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "cd067ec50f251a4942bc88a434c40eac9df12b315e26ca958caed5f811a7ada6"
+}

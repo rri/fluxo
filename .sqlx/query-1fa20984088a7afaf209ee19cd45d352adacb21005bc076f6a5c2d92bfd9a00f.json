@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO team_move_oks (move_id, team_id, ok_by) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "1fa20984088a7afaf209ee19cd45d352adacb21005bc076f6a5c2d92bfd9a00f"
+}

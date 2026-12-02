@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT to_user FROM manager_offers WHERE team_id = ? AND status = 'pending'",
+  "query": "SELECT to_user FROM manager_offers WHERE team_id = ? AND status = 'pending' ORDER BY created_at",
   "describe": {
     "columns": [
       {
@@ -16,5 +16,5 @@
       false
     ]
   },
-  "hash": "7a73250f5611212e3fe3bccf88a2c1d0bae0ea4c8d12d807ce2fbc95c824fada"
+  "hash": "e992e26773676b0ebcffa8dbecdf1899aa8802b9a8cf4e9b9e3a215471085d92"
 }

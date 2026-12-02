@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE team_move_oks SET ok_by = NULL WHERE move_id = ? AND team_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "c30df81812d16ccd775540c1d8173e1b7933959c3a95e4ae56135eac2605ef0b"
+}

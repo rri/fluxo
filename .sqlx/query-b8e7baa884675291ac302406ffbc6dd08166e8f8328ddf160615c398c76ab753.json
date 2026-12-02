@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE manager_requests SET status = 'cancelled', resolved_at = ?\n         WHERE status = 'pending' AND team_id = ? AND user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "b8e7baa884675291ac302406ffbc6dd08166e8f8328ddf160615c398c76ab753"
+}

@@ -100,19 +100,19 @@ and Firefox. Keep this table in step with the spec: a rule with no test here is 
 | TM2 | teams::t1_t20_… · teams::t15_… (404 before joining) · admin::t17_… |
 | TM3 | teams::t15_invitation_links_work_once |
 | TM4 | teams::t15_invitation_links_work_once · teams::t15_a_signed_out_invitee_comes_back_to_the_link · browser "make a team…" |
-| TM5 | teams::t13_p10_leaving_and_removal_keep_work_in_the_team · teams::t16_… · admin::d1_t18_… (claiming) |
+| TM5 | teams::t13_p10_leaving_and_removal_keep_work_in_the_team · teams::t36_p30_… (only a Manager removes a Manager) · teams::t16_… · admin::d1_t18_… (claiming) |
 | TM6 | teams::t14_the_last_member_leaving_ends_the_team · teams::t14_someone_joining_at_the_last_moment_stops_the_end · teams::t13_p10_… (name typed) |
-| TM7 | teams::t15_… (joined) · teams::t13_p10_… (removed) · teams::t14_… (parent ended, sharing ended) · teams::t30_p26_… (moved, declined, a team joined beneath) · teams::t31_t33_… (Manager handed over, none, withdrawn) · teams::t9_t12_… |
-| TM8 | teams::t30_p26_… (only the Manager is asked) · teams::t31_t33_… (offers) · teams::t3_t4_… (shares wait for no one) |
+| TM7 | teams::t15_… (joined) · teams::t13_p10_… (removed) · teams::t14_… (parent ended, sharing ended) · teams::t30_t34_… (moved, declined, a team joined beneath) · teams::t31_t33_… (made a Manager, none, withdrawn) · teams::t36_p30_… (no Manager of its own) · teams::t9_t12_… |
+| TM8 | teams::t30_t34_… (only Managers are asked) · teams::t34_… (Managers above, limits) · teams::t31_t33_… (offers) · teams::t36_p30_… (requests) · teams::t3_t4_… (shares wait for no one) |
 | TM9 | teams::t27_personal_goals_move_into_a_team_whole |
-| TM10 | teams::p3_hidden_names_stay_out_of_view · teams.rs (core) hidden_names_collapse_out_of_the_outline |
+| TM10 | teams::p3_hidden_names_stay_out_of_view · teams.rs (core) hidden_names_collapse_out_of_the_outline · core teams::managers_see_every_name_beneath_them |
 | TM11 | teams::t15_a_signed_out_invitee_comes_back_to_the_link · session::next_tests |
-| TM12 | teams::t31_t33_the_manager_role_changes_hands · teams::t32_p25_… (creator is Manager) |
+| TM12 | teams::t31_t33_managers_add_managers_and_step_down · teams::t36_p30_only_a_manager_removes_a_manager · teams::t32_p25_… (creator is Manager) |
 | SH1 | teams::t3_t4_… · teams::t9_t12_… · core teams::default_policy_opens_the_whole_tree_and_nothing_else |
 | SH2 | teams::t3_t4_… (shared at once, nothing to accept) · teams::t9_t12_… |
 | SH3 | teams::t3_t4_sharing_gives_read_and_watch_and_nothing_more · teams::t3_export_of_a_shared_goal_names_no_one_from_the_other_team · core access::shares_give_read_and_watch_beneath_and_never_more |
 | SH4 | teams::t3_t4_… (stop) |
-| HI1 | teams::t30_p26_only_managers_change_the_hierarchy · teams::t32_p25_a_new_team_beneath_another_waits_for_its_manager · teams::t31_t33_… (no Manager, waiting, withdrawn) |
+| HI1 | teams::t30_t34_only_managers_change_the_hierarchy · teams::t34_limits_above_must_agree_to_a_team_leaving_them · teams::t32_p25_a_new_team_beneath_another_waits_for_its_manager · teams::t31_t33_… (no Manager, waiting, withdrawn) · core teams::moves_need_both_parents_and_every_limit_they_would_escape · core teams::managers_above_manage_everything_beneath |
 | HI2 | teams::t9_t12_… · core teams::policies_name_relations · core teams::relations_from_each_side |
 | HI3 | core teams::ceilings_bind_the_whole_subtree · core teams::names_under_a_ceiling_stay_inside |
 | HI4 | teams::t9_t12_policies_decide_and_changes_end_shares · teams::t12_shares_no_longer_allowed_end_at_startup |

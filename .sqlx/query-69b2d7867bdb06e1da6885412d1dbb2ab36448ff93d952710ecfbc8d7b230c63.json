@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO manager_requests (id, team_id, user_id, created_at) VALUES (?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "69b2d7867bdb06e1da6885412d1dbb2ab36448ff93d952710ecfbc8d7b230c63"
+}

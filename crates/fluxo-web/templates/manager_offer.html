@@ -3,14 +3,14 @@
 {% block title %}Manager of {{ team }}{% endblock %}
 {% block crumbs %}<a href="/">Focus</a> / Manager role{% endblock %}
 {% block offer %}
-<p><b>{{ from }}</b> wants to make you the <b>Manager</b> of this team:</p>
+<p><b>{{ from }}</b> wants to make you a <b>Manager</b> of this team:</p>
 <h1 class="mt-12">{{ team }}</h1>
 <h2 class="mt-20">If you accept</h2>
 <ul class="points">
-  <li>You decide where {{ team }} sits: you can propose it joins beneath another team, or leaves the team above it</li>
-  <li>When another team asks to sit beneath {{ team }}, you accept or decline</li>
-  <li>Nothing else changes: every member can still invite, remove, share and set the policy</li>
-  <li>{{ from }} stays a member, without the role</li>
+  <li>You decide, with its other Managers, where {{ team }} and every team beneath it sit in the hierarchy</li>
+  <li>When a team asks to sit beneath one of them, or to leave one, you can accept or decline</li>
+  <li>Only Managers can remove a Manager from the team</li>
+  <li>Nothing else changes: every member can still invite, remove members, share and set the policy</li>
 </ul>
-{% call ui::answer("/teams/manager/{}"|format(offer_id), "Become the Manager") %}
+{% call ui::answer("/teams/manager/{}"|format(offer_id), "Become a Manager") %}
 {% endblock %}

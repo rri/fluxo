@@ -365,9 +365,9 @@ unattached tasks; pending invitations and transfers; unread updates.
 
 - **TM1** `/teams` lists the person's trees (TM10) with member counts for their own teams, and
   "New team": a name (1–60 characters) and where it sits (no team, or beneath one of their
-  teams). In no team: "You’re not in a team yet." The creator is its first member and its Manager (TM12).
-  Beneath a team they don't manage, the new team starts with no team above it and asks that
-  team's Manager (HI1): "Team created. It moves beneath the team you chose once that team’s
+  teams). In no team: "You’re not in a team yet." The creator is its first member and its first Manager (TM12).
+  Beneath a team they don't manage, the new team starts with no team above it and asks to move
+  beneath it (HI1): "Team created. It moves beneath the team you chose once that team’s
   Manager accepts." Names are
   unique, ignoring case, among siblings, and among the person's own teams with no parent: a clash
   says "A team beside it already has that name."
@@ -383,14 +383,17 @@ unattached tasks; pending invitations and transfers; unread updates.
   it, even if two answers race), for 14 days, unless revoked; otherwise "This link can’t be used".
   A member opening it sees "You’re already in …" and doesn't use it up. A link never creates an
   account. Signed out, it leads to sign-in and, once signed in, back to the link (V5, TM11).
-- **TM5** Any member can remove any other member (with a confirmation) or leave. Their items in
+- **TM5** Any member can remove any other member (with a confirmation) or leave, except that only
+  a Manager of the team can remove one of its Managers (T36): for anyone else, Remove is disabled
+  beside a Manager, with "Only a Manager can remove a Manager.", and a forged request gets the
+  same message. Their items in
   the team stay: each passes to the nearest remaining owner above it, otherwise it's left without
   an owner and listed under "Without an owner", where any member can claim it at once. The item's
   own page says "Owner: no one yet" and offers "Claim it" to members of its team; nobody outside
   the team, Administrators included, can see or claim it. Their roles
   in the team, their Watches on goals shared with it, and offers to or from them there end
-  (including an offer of the Manager role). A Manager who goes leaves the team without one
-  (TM12). The team hears of it, and someone removed hears who removed them. The last member can't be removed;
+  (including offers of the Manager role and their requests for it). Someone who goes stops being
+  one of its Managers (TM12). The team hears of it, and someone removed hears who removed them. The last member can't be removed;
   two members removing each other at once leave one.
 - **TM6** The last member leaving must type the team's name: the team ends, its goals and tasks
   are deleted at once, shares to and from it end (the other teams hear), and teams beneath it move
@@ -399,28 +402,36 @@ unattached tasks; pending invitations and transfers; unread updates.
 - **TM7** Updates (P7) on Focus for members: joined, left, removed, items left without an owner,
   shares received or ended, the team moved or renamed, its policy changed,
   limits above it changed, its parent ended, a team joined or left beneath it (where its name is
-  visible to them), its Manager role handed over, claimed or left empty, a proposal for it
-  declined or withdrawn. Never their own actions.
-- **TM8** Focus "Waiting on you" lists, for a Manager, proposals to sit beneath their team, each
-  leading to the team page; and, for anyone, an offer of a team's Manager role, leading to its
+  visible to them), someone made a Manager, stepping down or taking the role, the team left
+  with no Manager of its own or none at all, a proposal for it declined or withdrawn. Never their own actions.
+- **TM8** Focus "Waiting on you" lists proposals the person can accept for a team still waiting
+  (HI1), and members' requests for the role in teams beneath one they manage, each leading to the
+  page of their team where they can answer; and an offer of a team's Manager role, leading to its
   page. Shares wait for no one (SH2).
 - **TM9** Moving a goal into a team: only a top-level goal in the owner's Personal space, only into
   one of their teams, with everything homed beneath it. Refused while anything in it links to, or
   waits on, other Personal work ("Remove its links to your other Personal work first."). Team work never moves out.
 - **TM10** Tree view (P3): every tree containing one of the person's teams, indented by depth.
   Teams whose names they can't see are left out entirely; their visible children hang from the
-  nearest visible ancestor. Teams they're not in show as "not a member", without a link.
-- **TM12** The Manager (T30–T33). Each team has at most one, marked "Manager" in Members. The
-  Manager can offer the role to another member ("Offer the role"; with no one else, the button is
-  disabled: "There’s no other member to hand it to yet."), and withdraw the offer. The
-  member it's offered to sees it on Focus and at `/teams/manager/<id>` ("If you accept": what the
-  role does, and that nothing else changes), with Decline and "Become the Manager"; the page is a
-  404 for anyone else. Accepting changes hands only if the person offering is still the Manager and
-  the person accepting is still a member. A team with no Manager says "<team> has no Manager.
-  Until a member takes the role, where the team sits can’t change", with "Become the Manager" for
-  any member; two at once: the first wins, the other sees "Someone else took the Manager role
-  first." Other members read "<name> is the Manager: the only one who can change where <team>
-  sits in the hierarchy."
+  nearest visible ancestor. Teams they're not in show as "not a member", without a link. Managers
+  also see every team beneath one they manage, whatever its policy (T35).
+- **TM12** Managers (T30–T36). A team's own Managers are marked "Manager" in Members, and members
+  who manage a team above it "Manager from above". A Manager sees "You’re a Manager", can offer
+  the role to another member ("Offer the role"; disabled when everyone else is a Manager or has an
+  offer: "Every other member is a Manager already, or has been offered the role."), withdraw an
+  offer, and step down (with a confirmation; "Others manage it too." or "If you step down, it has
+  no Manager until a member takes the role."). The member offered it sees it on Focus and at
+  `/teams/manager/<id>` (what the role means, and that nothing else changes), with Decline and
+  "Become a Manager"; the page is a 404 for anyone else. It's granted only if the person offering
+  still manages the team and the person accepting is still a member. Other members read
+  "Managers: <names>. Only Managers change where <team> sits in the hierarchy." and, below,
+  "Only a Manager can remove a Manager." (with "Managers of the teams above act for it too." when they do). With no
+  Manager of its own but Managers above: "<team> has no Manager of its own", with "Ask to be a
+  Manager" (and "Withdraw the request"); those Managers see the request on their own team's page
+  and Focus, with Accept and Decline, and it's granted only if the person is still a member and
+  the team still has no Manager of its own. With no Manager at all: "<team> has no Manager",
+  with "Become a Manager" for any member; two at once: the first wins, the other sees "Someone
+  else took the Manager role first."
 - **TM11** The sign-in return (TM4) is kept in its own HttpOnly cookie for 15 minutes, holds only
   a link token, and is used once after the full sign-in (password, and code with 2FA). Anything
   that isn't a token is ignored.
@@ -445,27 +456,33 @@ unattached tasks; pending invitations and transfers; unread updates.
 
 ## 17. Hierarchy and policies
 
-- **HI1** Only a team's Manager proposes a new place for it (T30): beneath any team whose name
-  they can see (P26), or with no team above it. Other members see the form disabled, with who can
-  ("Only the Manager, <name>, can propose this.", or, with no Manager, to take the role first); a
-  forged request says "Only the team’s Manager can change where it sits." Leaving the team above
-  happens at once. Moving beneath a team waits for that team's Manager to accept, and happens at
-  once if the proposer manages both (P25). Only that Manager can accept or decline; only the
-  moving team's Manager can withdraw. People who share no team with the proposer see them as
-  "<team>’s Manager". A team with no Manager can't be moved; proposals to sit beneath it wait
-  ("<team> has no Manager to accept it yet"). A proposal is withdrawn when its team loses its
-  Manager (P27), and re-checked when accepted ("That proposal can’t go ahead any more, so it was
-  withdrawn."). One proposal per team at a time: while one waits, the form is disabled ("A proposal for <team>
-  is waiting. Withdraw it to propose another."). Loops ("beneath itself or a team beneath it")
-  are refused; hidden teams and other trees are refused like teams that don't exist; a name clash
-  at the new place cancels it. Teams ending (TM6) move the teams beneath them up without anyone
-  accepting: they were already beneath the team above.
+- **HI1** Only a Manager of a team, its own or one of a team above it (T35), proposes a new place
+  for it: beneath any team whose name they can see (P26), or with no team above it. On a team's
+  page its Managers choose the team to move ("Team to move": this team or any beneath it) and the
+  new place; others see the form disabled with why ("Only a Manager of <team> can propose this.",
+  or, with no Manager at all, to take the role first); a forged request says "Only the team’s
+  Managers can change where it sits." It takes effect once a Manager of each of these teams has
+  accepted (T34): the team itself (the proposer), the team it moves beneath, the team it moves
+  away from, and each team above it with a limit switched on whose part of the hierarchy it would
+  leave. Whoever proposes or accepts does so for every one of those teams they manage, so it can
+  happen at once (P25). Anyone who can accept for a team still waiting can accept or decline; a
+  Manager of the moving team can withdraw. The proposal shows "Waiting for a Manager of: <teams>",
+  naming teams the viewer can't see as "a team you can’t see"; people who share no team with the
+  proposer see "A Manager of <team>". Proposals are checked again whenever Managers, the hierarchy
+  or a policy change (P27): withdrawn if the team has moved or the proposer no longer manages it,
+  acceptances cleared if their giver no longer manages that team, a team added if a limit now
+  requires it. One proposal per team at a time ("A proposal for <team> is already waiting.").
+  Loops are refused ("A team can't sit beneath itself or a team beneath it."); hidden teams and
+  other trees are refused like teams that don't exist; a name clash at the new place cancels it.
+  Teams ending (TM6) move the teams beneath them up without anyone accepting: they stay inside
+  every part of the hierarchy they were in, except the team that ended.
 - **HI2** A policy lists, for each relation (parent, children, siblings, teams further above,
   teams further below, the rest of the tree), whether those teams may share with us, we may share
   with them, and can see our name. A new team allows everything within its tree (T10).
 - **HI3** Limits (ceilings) on a team bind it and every team beneath it: shares in come only from,
   shares out go only to, and names are seen only from inside its subtree. Policies beneath can't
-  override them ("Teams within this hierarchy cannot override these limits."). Teams beneath hear when limits above them change, and the policy section names the
+  override them ("Teams within this hierarchy cannot override these limits."), and a team beneath
+  can't move out of a part with a limit unless that part's team accepts (HI1). Teams beneath hear when limits above them change, and the policy section names the
   teams above whose limits apply.
 - **HI5** A team with a team above can inherit its policy whole ("Inherit everything from
   <parent>") or row by row (the Inherited column). A team

@@ -522,16 +522,29 @@ async fn parent_of(app: &App, team: i64) -> Option<i64> {
     sqlx::query_scalar("SELECT parent_id FROM teams WHERE id = ?").bind(team).fetch_one(&app.db).await.unwrap()
 }
 
-async fn manager(app: &App, team: i64) -> Option<i64> {
-    sqlx::query_scalar("SELECT manager_id FROM teams WHERE id = ?").bind(team).fetch_one(&app.db).await.unwrap()
+async fn own_managers(app: &App, team: i64) -> Vec<i64> {
+    sqlx::query_scalar("SELECT user_id FROM team_managers WHERE team_id = ? ORDER BY user_id")
+        .bind(team)
+        .fetch_all(&app.db)
+        .await
+        .unwrap()
 }
 
 async fn pending_moves(app: &App) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM team_moves WHERE status = 'pending'").fetch_one(&app.db).await.unwrap()
 }
 
+async fn pending_move(app: &App) -> i64 {
+    sqlx::query_scalar("SELECT id FROM team_moves WHERE status = 'pending'").fetch_one(&app.db).await.unwrap()
+}
+
+fn sorted(mut v: Vec<i64>) -> Vec<i64> {
+    v.sort();
+    v
+}
+
 #[tokio::test]
-async fn t30_p26_only_managers_change_the_hierarchy() {
+async fn t30_t34_only_managers_change_the_hierarchy() {
     let (app, [ada, kofi, lin, _], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
     // lin manages Acme; kofi manages Ops (beneath Acme) and Web (on its own); ada is in Acme and
     // Web without managing either.
@@ -539,28 +552,28 @@ async fn t30_p26_only_managers_change_the_hierarchy() {
     let _ops = team_with(&app, "Ops", Some(acme), &[kofi_id]).await;
     let web = team_with(&app, "Web", None, &[kofi_id, ada_id]).await;
 
-    // A member who isn't the Manager can't propose, and the page says who can.
+    // A member who isn't a Manager can't propose, and the page says who can.
     let r = post(&app, &ada, &format!("/teams/{web}"), &format!("action=propose&target={acme}")).await;
     assert_eq!(r.location.as_deref(), Some(format!("/teams/{web}?error=manager#hierarchy-h").as_str()));
     assert_eq!(pending_moves(&app).await, 0);
-    assert!(body(&app, &ada, &format!("/teams/{web}")).await.contains("Only the Manager, kofi, can propose this."));
+    assert!(body(&app, &ada, &format!("/teams/{web}")).await.contains("Only a Manager of Web can propose this."));
 
     // kofi isn't in Acme, but sees it through Ops, so he can propose Web beneath it (P26).
     let r = post(&app, &kofi, &format!("/teams/{web}"), &format!("action=propose&target={acme}")).await;
     assert_eq!(r.location.as_deref(), Some(format!("/teams/{web}?done=proposed#hierarchy-h").as_str()));
-    let mid: i64 = sqlx::query_scalar("SELECT id FROM team_moves").fetch_one(&app.db).await.unwrap();
-    // Acme's Manager is asked, and sees the proposer only as Web's Manager (lin isn't in Web).
+    let mid = pending_move(&app).await;
+    // Acme's Manager is asked, and sees the proposer only as a Manager of Web: they share no team.
     let lin_focus = body(&app, &lin, "/").await;
-    assert!(lin_focus.contains("Web’s Manager") && lin_focus.contains("proposes putting Web beneath Acme"));
+    assert!(lin_focus.contains("A Manager of Web") && lin_focus.contains("proposes putting Web beneath Acme"));
     assert!(!lin_focus.contains("kofi"));
-    assert!(!body(&app, &ada, "/").await.contains("proposes putting"), "only the Manager is asked");
+    assert!(!body(&app, &ada, "/").await.contains("proposes putting"), "only Managers are asked");
     // Nobody else can accept: not a member of Acme, not the proposer.
     for c in [&ada, &kofi] {
         let r = post(&app, c, &format!("/teams/moves/{mid}"), "answer=approve").await;
         assert_eq!(r.status, StatusCode::FORBIDDEN);
     }
     assert_eq!(parent_of(&app, web).await, None);
-    let r = post(&app, &lin, &format!("/teams/moves/{mid}"), "answer=approve").await;
+    let r = post(&app, &lin, &format!("/teams/moves/{mid}"), &format!("answer=approve&from={acme}")).await;
     assert_eq!(r.location.as_deref(), Some(format!("/teams/{acme}?done=moved#hierarchy-h").as_str()));
     assert_eq!(parent_of(&app, web).await, Some(acme));
     assert!(body(&app, &kofi, "/").await.contains(" now sits under Acme"));
@@ -582,25 +595,94 @@ async fn t30_p26_only_managers_change_the_hierarchy() {
     }
     assert_eq!(pending_moves(&app).await, 0);
 
-    // Leaving the team above needs no one else, and happens at once.
+    // Leaving the team above needs its Manager too (T34): declined, then withdrawn.
     let r = post(&app, &kofi, &format!("/teams/{web}"), "action=propose&target=none").await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{web}?done=moved#hierarchy-h").as_str()));
-    assert_eq!(parent_of(&app, web).await, None);
-
-    // Declined, and withdrawn: only by the right Manager.
-    post(&app, &kofi, &format!("/teams/{web}"), &format!("action=propose&target={acme}")).await;
-    let mid: i64 =
-        sqlx::query_scalar("SELECT id FROM team_moves WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
-    post(&app, &lin, &format!("/teams/moves/{mid}"), "answer=decline").await;
-    assert_eq!(pending_moves(&app).await, 0);
-    assert!(body(&app, &kofi, "/").await.contains("The team above declined to have"));
-    post(&app, &kofi, &format!("/teams/{web}"), &format!("action=propose&target={acme}")).await;
-    let mid: i64 =
-        sqlx::query_scalar("SELECT id FROM team_moves WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{web}?done=proposed#hierarchy-h").as_str()));
+    post(&app, &lin, &format!("/teams/moves/{}", pending_move(&app).await), "answer=decline").await;
+    assert_eq!(parent_of(&app, web).await, Some(acme));
+    assert!(body(&app, &kofi, "/").await.contains(" was declined"));
+    post(&app, &kofi, &format!("/teams/{web}"), "action=propose&target=none").await;
+    let mid = pending_move(&app).await;
     let r = post(&app, &ada, &format!("/teams/moves/{mid}"), "answer=cancel").await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "ada doesn't manage Web");
     post(&app, &kofi, &format!("/teams/moves/{mid}"), "answer=cancel").await;
     assert_eq!(pending_moves(&app).await, 0);
+
+    // A Manager of Acme manages everything beneath it (T35): lin moves Web out from Acme's page,
+    // accepting for both teams at once.
+    assert!(body(&app, &lin, &format!("/teams/{acme}")).await.contains("Team to move"));
+    let r = post(&app, &lin, &format!("/teams/{acme}"), &format!("action=propose&moving={web}&target=none")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{acme}?done=moved#hierarchy-h").as_str()));
+    assert_eq!(parent_of(&app, web).await, None);
+    // …but not teams outside it.
+    let r = post(&app, &lin, &format!("/teams/{acme}"), &format!("action=propose&moving={far}&target={acme}")).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn t34_limits_above_must_agree_to_a_team_leaving_them() {
+    let (app, [ada, kofi, lin, _], [ada_id, kofi_id, lin_id, _]) = four().await;
+    let root = team_with(&app, "Root", None, &[ada_id]).await;
+    let mid_team = team_with(&app, "Mid", Some(root), &[lin_id]).await;
+    let leaf = team_with(&app, "Leaf", Some(mid_team), &[kofi_id]).await;
+    let far = team_with(&app, "Far", None, &[kofi_id]).await;
+    // kofi manages Leaf and Far: moving Leaf beneath Far needs Mid (the team it leaves).
+    post(&app, &kofi, &format!("/teams/{leaf}"), &format!("action=propose&target={far}")).await;
+    let mv = pending_move(&app).await;
+    // Meanwhile Root keeps its shares inside its part of the hierarchy: now Root must agree too.
+    sqlx::query("UPDATE teams SET ceil_share_out = 1 WHERE id = ?").bind(root).execute(&app.db).await.unwrap();
+    post(&app, &lin, &format!("/teams/moves/{mv}"), "answer=approve").await;
+    assert_eq!(parent_of(&app, leaf).await, Some(mid_team), "Root hasn't agreed");
+    // Root's Manager is asked, and can't see Far (another tree).
+    let ada_focus = body(&app, &ada, "/").await;
+    assert!(ada_focus.contains("proposes putting Leaf beneath a team you can’t see"), "{ada_focus}");
+    post(&app, &ada, &format!("/teams/moves/{mv}"), "answer=approve").await;
+    assert_eq!(parent_of(&app, leaf).await, Some(far));
+    // Moves that stay inside the limit's part don't ask Root: Mid's Manager moves a new team
+    // from beneath Mid to beneath Root, and only the two parents must agree; ada accepts for Root.
+    let twig = team_with(&app, "Twig", Some(mid_team), &[lin_id]).await;
+    post(&app, &lin, &format!("/teams/{twig}"), &format!("action=propose&target={root}")).await;
+    let oks: Vec<i64> = sqlx::query_scalar("SELECT team_id FROM team_move_oks WHERE move_id = ? ORDER BY team_id")
+        .bind(pending_move(&app).await)
+        .fetch_all(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(oks, sorted(vec![twig, root, mid_team]));
+}
+
+#[tokio::test]
+async fn t36_p30_only_a_manager_removes_a_manager() {
+    let (app, [ada, kofi, _, bo], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
+    // bo manages Top; Red sits beneath it, managed by ada, with kofi, lin and bo as members.
+    let top = team_with(&app, "Top", None, &[bo_id]).await;
+    let red = team_with(&app, "Red", Some(top), &[ada_id, kofi_id, lin_id, bo_id]).await;
+    let r = post(&app, &kofi, &format!("/teams/{red}"), &format!("action=remove&user={ada_id}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?error=remove_manager#members-h").as_str()));
+    assert!(members(&app, red).await.contains(&ada_id));
+    let page = body(&app, &kofi, &format!("/teams/{red}")).await;
+    assert!(page.contains("Only a Manager can remove a Manager.") && page.contains("Manager from above"));
+    // Anyone can still remove someone who isn't a Manager.
+    post(&app, &kofi, &format!("/teams/{red}"), &format!("action=remove&user={lin_id}")).await;
+    assert!(!members(&app, red).await.contains(&lin_id));
+    // bo manages Red from above and is a member: he can remove its Manager.
+    post(&app, &bo, &format!("/teams/{red}"), &format!("action=remove&user={ada_id}")).await;
+    assert!(!members(&app, red).await.contains(&ada_id));
+    assert!(own_managers(&app, red).await.is_empty());
+    assert!(body(&app, &kofi, "/").await.contains(" has no Manager of its own now"));
+    // With Managers above, a member can't simply take the role: they ask, and bo answers (P30).
+    let r = post(&app, &kofi, &format!("/teams/{red}"), "action=claim_manager").await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?error=has_manager#members-h").as_str()));
+    post(&app, &kofi, &format!("/teams/{red}"), "action=ask_manager").await;
+    assert!(body(&app, &bo, "/").await.contains("asks to be a Manager of"));
+    assert!(body(&app, &bo, &format!("/teams/{top}")).await.contains("kofi asks to be a Manager of Red"));
+    let rid: i64 = sqlx::query_scalar("SELECT id FROM manager_requests WHERE status = 'pending'")
+        .fetch_one(&app.db)
+        .await
+        .unwrap();
+    let r = post(&app, &ada, &format!("/teams/manager-requests/{rid}"), "answer=accept").await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "ada manages nothing above Red");
+    post(&app, &bo, &format!("/teams/manager-requests/{rid}"), &format!("answer=accept&from={top}")).await;
+    assert_eq!(own_managers(&app, red).await, vec![kofi_id]);
 }
 
 #[tokio::test]
@@ -613,31 +695,27 @@ async fn t32_p25_a_new_team_beneath_another_waits_for_its_manager() {
         sqlx::query_scalar("SELECT id FROM teams WHERE name = 'Design'").fetch_one(&app.db).await.unwrap();
     assert_eq!(r.location.as_deref(), Some(format!("/teams/{design}?done=requested").as_str()));
     assert_eq!(parent_of(&app, design).await, None);
-    assert_eq!(manager(&app, design).await, Some(ada_id));
+    assert_eq!(own_managers(&app, design).await, vec![ada_id]);
     // lin and ada share Acme, so lin sees who asked (P26).
     assert!(body(&app, &lin, "/").await.contains("<b>ada</b> proposes putting Design beneath Acme"));
-    // While it waits, Design's Manager can't propose another place.
-    assert!(body(&app, &ada, &format!("/teams/{design}")).await.contains("A proposal for Design is waiting."));
-    let mid: i64 =
-        sqlx::query_scalar("SELECT id FROM team_moves WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
-    post(&app, &lin, &format!("/teams/moves/{mid}"), "answer=approve").await;
+    // While it waits, the page says so.
+    assert!(body(&app, &ada, &format!("/teams/{design}")).await.contains("A proposal for Design is already waiting."));
+    post(&app, &lin, &format!("/teams/moves/{}", pending_move(&app).await), "answer=approve").await;
     assert_eq!(parent_of(&app, design).await, Some(acme));
 
     // Declined: the team carries on with no team above it.
     post(&app, &ada, "/teams", &format!("name=Ghost&parent={acme}")).await;
     let ghost: i64 = sqlx::query_scalar("SELECT id FROM teams WHERE name = 'Ghost'").fetch_one(&app.db).await.unwrap();
-    let mid: i64 =
-        sqlx::query_scalar("SELECT id FROM team_moves WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
-    post(&app, &lin, &format!("/teams/moves/{mid}"), "answer=decline").await;
+    post(&app, &lin, &format!("/teams/moves/{}", pending_move(&app).await), "answer=decline").await;
     assert_eq!(parent_of(&app, ghost).await, None);
-    assert_eq!(manager(&app, ghost).await, Some(ada_id));
+    assert_eq!(own_managers(&app, ghost).await, vec![ada_id]);
 
-    // Acme's own Manager places a new team at once (P25: one person speaks for both teams).
+    // Acme's own Manager places a new team at once (P25: one person accepts for both teams).
     let r = post(&app, &lin, "/teams", &format!("name=Infra&parent={acme}")).await;
     let infra: i64 = sqlx::query_scalar("SELECT id FROM teams WHERE name = 'Infra'").fetch_one(&app.db).await.unwrap();
     assert_eq!(r.location.as_deref(), Some(format!("/teams/{infra}?done=created").as_str()));
     assert_eq!(parent_of(&app, infra).await, Some(acme));
-    // …and moves a team they manage beneath another they manage at once, too.
+    // …and moves it out and back at once: lin manages every team that must agree.
     let r = post(&app, &lin, &format!("/teams/{infra}"), "action=propose&target=none").await;
     assert_eq!(r.location.as_deref(), Some(format!("/teams/{infra}?done=moved#hierarchy-h").as_str()));
     let r = post(&app, &lin, &format!("/teams/{infra}"), &format!("action=propose&target={acme}")).await;
@@ -646,18 +724,18 @@ async fn t32_p25_a_new_team_beneath_another_waits_for_its_manager() {
 }
 
 #[tokio::test]
-async fn t31_t33_the_manager_role_changes_hands() {
+async fn t31_t33_managers_add_managers_and_step_down() {
     let (app, [ada, kofi, lin, bo], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
     let red = team_with(&app, "Red", None, &[ada_id, kofi_id, lin_id]).await;
-    assert!(body(&app, &kofi, &format!("/teams/{red}")).await.contains("<b>ada</b> is the Manager"));
+    assert!(body(&app, &kofi, &format!("/teams/{red}")).await.contains("Managers: <b>ada</b>"));
 
-    // Only the Manager offers the role, and only to another member.
+    // Only a Manager offers the role, and only to another member.
     let r = post(&app, &kofi, &format!("/teams/{red}"), &format!("action=offer_manager&user={lin_id}")).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
     let r = post(&app, &ada, &format!("/teams/{red}"), &format!("action=offer_manager&user={bo_id}")).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "bo isn't a member");
 
-    // Offered, declined; offered again, accepted.
+    // Offered, declined; offered again, accepted: both are Managers.
     post(&app, &ada, &format!("/teams/{red}"), &format!("action=offer_manager&user={kofi_id}")).await;
     assert!(body(&app, &kofi, "/").await.contains("offers you the Manager role of"));
     let oid: i64 =
@@ -665,46 +743,43 @@ async fn t31_t33_the_manager_role_changes_hands() {
     assert_eq!(status(&app, &lin, &format!("/teams/manager/{oid}")).await, StatusCode::NOT_FOUND, "not lin's");
     assert_eq!(status(&app, &kofi, &format!("/teams/manager/{oid}")).await, StatusCode::OK);
     post(&app, &kofi, &format!("/teams/manager/{oid}"), "answer=decline").await;
-    assert_eq!(manager(&app, red).await, Some(ada_id));
+    assert_eq!(own_managers(&app, red).await, vec![ada_id]);
     post(&app, &ada, &format!("/teams/{red}"), &format!("action=offer_manager&user={kofi_id}")).await;
     let oid: i64 =
         sqlx::query_scalar("SELECT id FROM manager_offers WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
     let r = post(&app, &kofi, &format!("/teams/manager/{oid}"), "answer=accept").await;
     assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?done=manager").as_str()));
-    assert_eq!(manager(&app, red).await, Some(kofi_id));
-    assert!(body(&app, &lin, "/").await.contains("ada handed the Manager role of"));
+    assert_eq!(own_managers(&app, red).await, sorted(vec![ada_id, kofi_id]));
+    assert!(body(&app, &lin, "/").await.contains("ada made kofi a Manager of"));
+    // ada steps down: kofi carries on.
+    post(&app, &ada, &format!("/teams/{red}"), "action=step_down").await;
+    assert_eq!(own_managers(&app, red).await, vec![kofi_id]);
     let r = post(&app, &ada, &format!("/teams/{red}"), "action=propose&target=none").await;
     assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?error=manager#hierarchy-h").as_str()));
 
-    // kofi proposes Red beneath Top (lin's) and offers the role to lin; then lin removes him.
+    // kofi proposes Red beneath Top (lin's), then steps down: Red has no Manager, the proposal is
+    // withdrawn (P27), and members are told.
     let top = team_with(&app, "Top", None, &[lin_id, kofi_id]).await;
     post(&app, &kofi, &format!("/teams/{red}"), &format!("action=propose&target={top}")).await;
     assert_eq!(pending_moves(&app).await, 1);
-    post(&app, &kofi, &format!("/teams/{red}"), &format!("action=offer_manager&user={lin_id}")).await;
-    let oid: i64 =
-        sqlx::query_scalar("SELECT id FROM manager_offers WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
-    post(&app, &lin, &format!("/teams/{red}"), &format!("action=remove&user={kofi_id}")).await;
-    // Red has no Manager: its proposal is withdrawn, the offer lapses, members are told (T33).
-    assert_eq!(manager(&app, red).await, None);
+    post(&app, &kofi, &format!("/teams/{red}"), "action=step_down").await;
+    assert!(own_managers(&app, red).await.is_empty());
     assert_eq!(pending_moves(&app).await, 0);
-    assert_eq!(status(&app, &lin, &format!("/teams/manager/{oid}")).await, StatusCode::NOT_FOUND);
     let ada_focus = body(&app, &ada, "/").await;
     assert!(ada_focus.contains(" has no Manager now") && ada_focus.contains(" was withdrawn"));
-    assert!(body(&app, &ada, &format!("/teams/{red}")).await.contains("Become the Manager"));
+    assert!(body(&app, &ada, &format!("/teams/{red}")).await.contains("Become a Manager"));
 
     // A proposal waiting for Red's answer waits until someone takes the role.
     let sub = team_with(&app, "Sub", None, &[ada_id]).await;
     post(&app, &ada, &format!("/teams/{sub}"), &format!("action=propose&target={red}")).await;
-    assert!(body(&app, &ada, &format!("/teams/{red}")).await.contains("Red has no Manager to accept it yet"));
+    assert!(body(&app, &ada, &format!("/teams/{red}")).await.contains("Waiting for a Manager of: Red"));
     // Two members take the role at once: the first wins.
     let r = post(&app, &lin, &format!("/teams/{red}"), "action=claim_manager").await;
     assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?done=manager#members-h").as_str()));
     let r = post(&app, &ada, &format!("/teams/{red}"), "action=claim_manager").await;
     assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?error=has_manager#members-h").as_str()));
-    assert_eq!(manager(&app, red).await, Some(lin_id));
-    let mid: i64 =
-        sqlx::query_scalar("SELECT id FROM team_moves WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
-    post(&app, &lin, &format!("/teams/moves/{mid}"), "answer=approve").await;
+    assert_eq!(own_managers(&app, red).await, vec![lin_id]);
+    post(&app, &lin, &format!("/teams/moves/{}", pending_move(&app).await), "answer=approve").await;
     assert_eq!(parent_of(&app, sub).await, Some(red));
     // Someone outside the team can't take the role.
     let r = post(&app, &bo, &format!("/teams/{red}"), "action=claim_manager").await;

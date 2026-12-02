@@ -129,7 +129,7 @@ type MyTeams = Vec<(Id, String, bool)>;
 async fn my_teams(db: &SqlitePool, me: Id) -> Result<(MyTeams, MyTeams)> {
     let rows = sqlx::query!(
         r#"SELECT t.id AS "id!", t.name, (SELECT COUNT(*) FROM team_members o WHERE o.team_id = t.id) AS "n!: i64",
-                  t.manager_id IS ? AS "manager!: bool"
+                  EXISTS (SELECT 1 FROM team_managers g WHERE g.team_id = t.id AND g.user_id = ?) AS "manager!: bool"
            FROM teams t JOIN team_members m ON m.team_id = t.id WHERE m.user_id = ? ORDER BY t.name"#,
         me,
         me

@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT ok_by FROM team_move_oks WHERE move_id = ? AND ok_by IS NOT NULL AND ok_by != ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "ok_by",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "f4ae436f7228c64fb8b148794d259a46fef323aee111e307ee2db6f8aa20ae21"
+}

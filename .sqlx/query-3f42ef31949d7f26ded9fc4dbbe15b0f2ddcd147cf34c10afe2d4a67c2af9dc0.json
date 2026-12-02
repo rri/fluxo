@@ -1,10 +1,10 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT manager_id FROM teams WHERE id = ?",
+  "query": "SELECT team_id FROM team_moves WHERE id = ? AND status = 'pending'",
   "describe": {
     "columns": [
       {
-        "name": "manager_id",
+        "name": "team_id",
         "ordinal": 0,
         "type_info": "Integer"
       }
@@ -13,8 +13,8 @@
       "Right": 1
     },
     "nullable": [
-      true
+      false
     ]
   },
-  "hash": "351577ad73212e9eb92fe636965e252d077ffbc33d9edfdf864672384c9f5702"
+  "hash": "3f42ef31949d7f26ded9fc4dbbe15b0f2ddcd147cf34c10afe2d4a67c2af9dc0"
 }

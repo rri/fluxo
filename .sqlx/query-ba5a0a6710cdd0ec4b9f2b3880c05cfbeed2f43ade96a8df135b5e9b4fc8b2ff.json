@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO team_moves (id, team_id, old_parent_id, new_parent_id, proposed_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "ba5a0a6710cdd0ec4b9f2b3880c05cfbeed2f43ade96a8df135b5e9b4fc8b2ff"
+}

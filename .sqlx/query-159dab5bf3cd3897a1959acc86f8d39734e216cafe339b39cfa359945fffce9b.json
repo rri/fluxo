@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO team_managers (team_id, user_id, since)\n                 SELECT ?, ?, ? WHERE NOT EXISTS\n                   (SELECT 1 FROM team_managers WHERE team_id IN (SELECT value FROM json_each(?)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "159dab5bf3cd3897a1959acc86f8d39734e216cafe339b39cfa359945fffce9b"
+}

@@ -307,37 +307,95 @@ impl Forest {
         self.allows(from, to, Rule::ShareOut) && self.allows(to, from, Rule::ShareIn)
     }
 
+    /// Can someone in `mine`, who manages the teams in `managed`, see `team`'s name? As
+    /// [`Forest::name_visible`], and also every team beneath one they manage, whatever its policy
+    /// says: they act for it (T35).
+    pub fn seen(&self, team: Id, mine: &HashSet<Id>, managed: &HashSet<Id>) -> bool {
+        self.name_visible(team, mine) || self.chain(team).iter().any(|a| managed.contains(a))
+    }
+
+    /// Everyone who manages `team`: its own Managers and those of every team above it (T30, T35).
+    /// `own` maps a team to its own Managers.
+    pub fn managers(&self, team: Id, own: &HashMap<Id, HashSet<Id>>) -> HashSet<Id> {
+        self.chain(team).iter().filter_map(|t| own.get(t)).flatten().copied().collect()
+    }
+
+    /// The teams whose Managers must accept moving `team` beneath `to` (`None`: no team above it),
+    /// in this order: the team itself; the team it moves beneath; the team it moves away from;
+    /// every team above it with a limit switched on whose part of the hierarchy it would leave
+    /// (T34). Each appears once.
+    pub fn consents(&self, team: Id, to: Option<Id>) -> Vec<Id> {
+        let mut out = vec![team];
+        let mut add = |t: Id| {
+            if !out.contains(&t) {
+                out.push(t);
+            }
+        };
+        if let Some(q) = to {
+            add(q);
+        }
+        if let Some(p) = self.parent(team).filter(|p| Some(*p) != to) {
+            add(p);
+        }
+        for a in self.chain(team).into_iter().skip(1) {
+            let p = &self.teams[&a].policy;
+            let limited = p.ceil_share_in || p.ceil_share_out || p.ceil_names;
+            let stays = to.is_some_and(|q| self.subtree(a).contains(&q));
+            if limited && !stays {
+                add(a);
+            }
+        }
+        out
+    }
+
     /// The tree as someone in `mine` sees it (P3): teams they can't see are left out, and their
     /// visible descendants hang from the nearest visible ancestor. Returns (team, depth) in
     /// display order, for every tree containing one of `mine`.
     pub fn visible_outline(&self, mine: &HashSet<Id>) -> Vec<(Id, usize)> {
+        self.outline_for(mine, &HashSet::new())
+    }
+
+    /// [`Forest::visible_outline`] for someone who also manages `managed` (T35).
+    pub fn outline_for(&self, mine: &HashSet<Id>, managed: &HashSet<Id>) -> Vec<(Id, usize)> {
         let mut out = Vec::new();
         let mut roots: Vec<Id> = mine.iter().map(|m| self.root(*m)).collect();
         roots.sort_by(|a, b| self.teams[a].name.to_lowercase().cmp(&self.teams[b].name.to_lowercase()).then(a.cmp(b)));
         roots.dedup();
         for r in roots {
-            self.outline_from(r, 0, mine, &mut out);
+            self.outline_from(r, 0, mine, managed, &mut out);
         }
         out
     }
 
-    fn outline_from(&self, id: Id, depth: usize, mine: &HashSet<Id>, out: &mut Vec<(Id, usize)>) {
-        let visible = self.name_visible(id, mine);
+    fn outline_from(
+        &self,
+        id: Id,
+        depth: usize,
+        mine: &HashSet<Id>,
+        managed: &HashSet<Id>,
+        out: &mut Vec<(Id, usize)>,
+    ) {
+        let visible = self.seen(id, mine, managed);
         if visible {
             out.push((id, depth));
         }
         let next = if visible { depth + 1 } else { depth };
         for &c in self.children(id) {
-            self.outline_from(c, next, mine, out);
+            self.outline_from(c, next, mine, managed, out);
         }
     }
 
     /// "Acme › Platform › Infra", with teams `mine` can't see left out.
     pub fn path(&self, id: Id, mine: &HashSet<Id>) -> String {
+        self.path_for(id, mine, &HashSet::new())
+    }
+
+    /// [`Forest::path`] for someone who also manages `managed` (T35).
+    pub fn path_for(&self, id: Id, mine: &HashSet<Id>, managed: &HashSet<Id>) -> String {
         let mut names: Vec<&str> = self
             .chain(id)
             .into_iter()
-            .filter(|t| *t == id || self.name_visible(*t, mine))
+            .filter(|t| *t == id || self.seen(*t, mine, managed))
             .map(|t| self.teams[&t].name.as_str())
             .collect();
         names.reverse();
@@ -491,5 +549,47 @@ mod tests {
         assert!(f.name_visible(4, &HashSet::from([5])));
         assert!(!f.name_visible(2, &HashSet::from([3])), "Platform itself too");
         assert!(f.name_visible(2, &HashSet::from([2])), "your own team is always visible");
+    }
+
+    #[test]
+    fn managers_above_manage_everything_beneath() {
+        let f = forest();
+        let own = HashMap::from([(1, HashSet::from([100])), (4, HashSet::from([400, 401]))]);
+        assert_eq!(f.managers(7, &own), HashSet::from([100, 400, 401]), "SRE: Infra's and Acme's");
+        assert_eq!(f.managers(5, &own), HashSet::from([100]), "Web: only Acme's");
+        assert!(f.managers(8, &own).is_empty(), "another tree: none");
+    }
+
+    #[test]
+    fn moves_need_both_parents_and_every_limit_they_would_escape() {
+        let mut f = forest();
+        f.teams.get_mut(&1).unwrap().policy.ceil_share_out = true;
+        f.teams.get_mut(&2).unwrap().policy.ceil_names = true;
+        let f = Forest::new(f.teams.into_values());
+        // Infra (beneath Platform) to beneath Web: inside Platform's and Acme's parts.
+        assert_eq!(f.consents(4, Some(5)), vec![4, 5, 2]);
+        // Infra to beneath Sales: leaves Platform's part (it has a limit), stays in Acme's.
+        assert_eq!(f.consents(4, Some(3)), vec![4, 3, 2]);
+        // Infra to another tree, or to no team above: Platform and Acme both have limits.
+        assert_eq!(f.consents(4, Some(8)), vec![4, 8, 2, 1]);
+        assert_eq!(f.consents(4, None), vec![4, 2, 1]);
+        // Without limits, only the two parents (and the team itself).
+        let g = forest();
+        assert_eq!(g.consents(4, None), vec![4, 2]);
+        assert_eq!(g.consents(8, Some(1)), vec![8, 1], "a team with no parent joining a tree");
+    }
+
+    #[test]
+    fn managers_see_every_name_beneath_them() {
+        let mut f = forest();
+        let p = &mut f.teams.get_mut(&4).unwrap().policy;
+        (p.inherit_rows, p.name_visible) = (0, 0);
+        let f = Forest::new(f.teams.into_values());
+        let mine = HashSet::from([1]);
+        assert!(!f.name_visible(4, &mine), "Infra hides its name");
+        assert!(f.seen(4, &mine, &HashSet::from([1])), "but Acme's Managers act for it");
+        assert!(f.seen(7, &mine, &HashSet::from([2])), "and so do Platform's, for SRE too");
+        assert!(f.outline_for(&mine, &HashSet::from([1])).iter().any(|(t, _)| *t == 4));
+        assert!(!f.visible_outline(&mine).iter().any(|(t, _)| *t == 4));
     }
 }

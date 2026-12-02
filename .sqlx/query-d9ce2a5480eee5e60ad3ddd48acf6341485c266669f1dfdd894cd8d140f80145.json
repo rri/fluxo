@@ -1,0 +1,32 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT q.team_id, u.username, t.name FROM manager_requests q JOIN users u ON u.id = q.user_id\n           JOIN teams t ON t.id = q.team_id WHERE q.status = 'pending' ORDER BY q.created_at",
+  "describe": {
+    "columns": [
+      {
+        "name": "team_id",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "username",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "name",
+        "ordinal": 2,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d9ce2a5480eee5e60ad3ddd48acf6341485c266669f1dfdd894cd8d140f80145"
+}

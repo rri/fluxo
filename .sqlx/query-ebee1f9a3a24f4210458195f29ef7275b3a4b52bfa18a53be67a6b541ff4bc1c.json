@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM team_managers WHERE team_id = ? AND user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "ebee1f9a3a24f4210458195f29ef7275b3a4b52bfa18a53be67a6b541ff4bc1c"
+}

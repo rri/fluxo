@@ -15,36 +15,43 @@
   <a class="btn primary" href="/goals/new?team={{ id }}">+ New goal here</a></div>
 
   <section id="members" aria-labelledby="members-h">
-    {% call ui::head("members-h", "Members", "Anyone here can invite or remove members") %}
+    {% call ui::head("members-h", "Members", "Anyone here can invite or remove members. Only Managers remove Managers") %}
     <ul class="list card">
       {% for m in members %}
       <li class="row"><span class="avatar sm">{{ m.initials }}</span>
-        <span class="grow">{{ m.username }}{% if m.me %} <span class="handle">· you</span>{% endif %}{% if m.manager %} <span class="pill accent">Manager</span>{% endif %} <span class="handle">· joined {{ m.joined }}</span></span>
-        {% if !m.me %}<form class="inline-form" method="post" action="/teams/{{ id }}" data-confirm="Remove {{ m.username }} from {{ name }}? Their goals and tasks here stay with the team.">{% call ui::csrf() %}<input type="hidden" name="action" value="remove"><input type="hidden" name="user" value="{{ m.id }}"><button class="btn sm ghost">Remove</button></form>{% endif %}
+        <span class="grow">{{ m.username }}{% if m.me %} <span class="handle">· you</span>{% endif %}{% if m.manager %} <span class="pill accent">Manager</span>{% else if m.manages_above %} <span class="pill">Manager from above</span>{% endif %} <span class="handle">· joined {{ m.joined }}</span></span>
+        {% if !m.me %}{% if m.can_remove %}<form class="inline-form" method="post" action="/teams/{{ id }}" data-confirm="Remove {{ m.username }} from {{ name }}? Their goals and tasks here stay with the team.">{% call ui::csrf() %}<input type="hidden" name="action" value="remove"><input type="hidden" name="user" value="{{ m.id }}"><button class="btn sm ghost">Remove</button></form>{% else %}<button class="btn sm ghost" disabled title="Only a Manager can remove a Manager" aria-describedby="rm-why">Remove</button>{% endif %}{% endif %}
       </li>
       {% endfor %}
     </ul>
     <div class="card pad" id="manager">
-      {% if manager_name.is_empty() %}
-      <form class="cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="claim_manager">
-        {% call ui::desc("{} has no Manager"|format(name), "Until a member takes the role, where the team sits can’t change.") %}
-        <button class="btn sm">Become the Manager</button></form>
-      {% else if am_manager %}
-      {% if offered_to.is_empty() %}
+      {% if am_manager %}
       <form class="cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="offer_manager">
-        {% call ui::desc("You’re the Manager", "Only the Manager changes where this team sits in the hierarchy. You can hand the role to another member.") %}
-        {% if !offer_options.is_empty() %}<label class="sr-only" for="mg-user">Member to offer the role to</label>
+        {% call ui::desc("You’re a Manager", "Managers decide where this team and the teams beneath it sit, and only they can remove a Manager. You can make another member a Manager.") %}
+        {% if !offer_options.is_empty() %}<label class="sr-only" for="mg-user">Member to make a Manager</label>
         <select id="mg-user" name="user" class="input w-auto">{% for o in offer_options %}<option value="{{ o.0 }}">{{ o.1 }}</option>{% endfor %}</select>{% endif %}
         <button class="btn sm"{% if offer_options.is_empty() %} disabled aria-describedby="mg-none"{% endif %}>Offer the role</button></form>
-      {% if offer_options.is_empty() %}<p class="xs faint mt-4" id="mg-none">There’s no other member to hand it to yet.</p>{% endif %}
-      {% else %}
-      <form class="cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="cancel_offer">
-        {% call ui::desc("You’re the Manager", "You offered the role to {}. It changes hands when they accept."|format(offered_to)) %}
-        <button class="btn sm ghost">Withdraw the offer</button></form>
+      {% if offer_options.is_empty() %}<p class="xs faint mt-4" id="mg-none">Every other member is a Manager already, or has been offered the role.</p>{% endif %}
+      {% for o in offers %}
+      <form class="cluster mt-8" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="cancel_offer"><input type="hidden" name="user" value="{{ o.0 }}">
+        <span class="small grow">Offered to <b>{{ o.1 }}</b>: waiting for them to accept.</span><button class="btn sm ghost">Withdraw</button></form>
+      {% endfor %}
+      {% if am_own_manager %}
+      <form class="cluster mt-8" method="post" action="/teams/{{ id }}" data-confirm="Step down as a Manager of {{ name }}?">{% call ui::csrf() %}<input type="hidden" name="action" value="step_down">
+        <span class="small grow muted">{% if own_names.len() > 1 || managed_above %}Others manage it too.{% else %}If you step down, it has no Manager until a member takes the role.{% endif %}</span><button class="btn sm ghost">Step down</button></form>
       {% endif %}
+      {% else if !own_names.is_empty() %}
+      <p class="small">Managers: <b>{{ own_names|join(", ") }}</b>. Only Managers change where {{ name }} sits in the hierarchy.{% if managed_above %} Managers of the teams above act for it too.{% endif %}</p>
+      {% else if managed_above %}
+      <form class="cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="{% if asked %}cancel_request{% else %}ask_manager{% endif %}">
+        {% if asked %}{% call ui::desc("{} has no Manager of its own"|format(name), "You asked to be one. A Manager of a team above will answer.") %}<button class="btn sm ghost">Withdraw the request</button>
+        {% else %}{% call ui::desc("{} has no Manager of its own"|format(name), "Managers of the teams above act for it. You can ask them to make you a Manager.") %}<button class="btn sm">Ask to be a Manager</button>{% endif %}</form>
       {% else %}
-      <p class="small"><b>{{ manager_name }}</b> is the Manager: the only one who can change where {{ name }} sits in the hierarchy.{% if !offered_to.is_empty() %} They’ve offered the role to {{ offered_to }}.{% endif %}</p>
+      <form class="cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="claim_manager">
+        {% call ui::desc("{} has no Manager"|format(name), "Until a member takes the role, where the team sits can’t change.") %}
+        <button class="btn sm">Become a Manager</button></form>
       {% endif %}
+      {% if !am_manager && manager_listed %}<p class="xs faint mt-8" id="rm-why">Only a Manager can remove a Manager.</p>{% endif %}
     </div>
   </section>
 
@@ -115,21 +122,34 @@
     <ul class="list card">
       {% for m in moves %}
       <li class="row wrap"><span class="desc small">{{ m.text }}<span class="line xs faint">{{ m.status }}</span></span>
-        <form method="post" action="/teams/moves/{{ m.id }}">{% call ui::csrf() %}
+        <form method="post" action="/teams/moves/{{ m.id }}">{% call ui::csrf() %}<input type="hidden" name="from" value="{{ id }}">
           {% if m.can_approve %}<button class="btn sm ghost" name="answer" value="decline">Decline</button><button class="btn sm primary" name="answer" value="approve">Accept</button>{% endif %}
           {% if m.can_cancel %}<button class="btn sm ghost" name="answer" value="cancel">Withdraw</button>{% endif %}</form></li>
       {% endfor %}
     </ul>
     {% endif %}
-    {% if !move_targets.is_empty() || has_parent %}
+    {% if !requests.is_empty() %}
+    <ul class="list card">
+      {% for r in requests %}
+      <li class="row wrap"><span class="grow small">{{ r.1 }}</span>
+        <form method="post" action="/teams/manager-requests/{{ r.0 }}">{% call ui::csrf() %}<input type="hidden" name="from" value="{{ id }}">
+          <button class="btn sm ghost" name="answer" value="decline">Decline</button><button class="btn sm primary" name="answer" value="accept">Accept</button></form></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if !move_targets.is_empty() || has_parent || am_manager %}
     <form class="card pad" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="propose">
-      <fieldset{% if !am_manager || own_pending %} disabled{% endif %}>
-      <div class="field"><label for="mv-target">Propose a new place for {{ name }}</label>
+      <fieldset{% if !am_manager %} disabled{% endif %}>
+      {% if moving_options.len() > 1 %}
+      <div class="field"><label for="mv-team">Team to move</label>
+        <select id="mv-team" name="moving" class="input">{% for o in moving_options %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></div>
+      {% endif %}
+      <div class="field"><label for="mv-target">{% if moving_options.len() > 1 %}New place{% else %}Propose a new place for {{ name }}{% endif %}</label>
         <select id="mv-target" name="target" class="input" aria-describedby="mv-hint">
-          {% if has_parent %}<option value="none">No team above it (leave its parent)</option>{% endif %}
+          <option value="none">No team above it</option>
           {% for o in move_targets %}<option value="{{ o.value }}">Beneath {{ o.label }}</option>{% endfor %}
         </select>
-        <p class="help" id="mv-hint">{% if am_manager && own_pending %}A proposal for {{ name }} is waiting. Withdraw it to propose another.{% else if am_manager %}The Manager of the team above must accept. Leaving the team above happens at once. Shares the new place doesn’t allow will end.{% else if manager_name.is_empty() %}Only the Manager can propose this, and {{ name }} has none. Take the role under Members first.{% else %}Only the Manager, {{ manager_name }}, can propose this.{% endif %}</p></div>
+        <p class="help" id="mv-hint">{% if am_manager %}A Manager of the team it moves beneath, of the team it leaves, and of any team above whose limits it would leave must accept.{% if own_pending %} A proposal for {{ name }} is already waiting.{% endif %} Shares the new place doesn’t allow will end.{% else if own_names.is_empty() && !managed_above %}Only a Manager can propose this, and {{ name }} has none. Take the role under Members first.{% else %}Only a Manager of {{ name }} can propose this.{% endif %}</p></div>
       {% call ui::save("Propose") %}
       </fieldset>
     </form>
