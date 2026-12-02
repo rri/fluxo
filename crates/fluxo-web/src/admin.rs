@@ -114,8 +114,9 @@ struct DeletePage<'a> {
     username: &'a str,
     initials: String,
     focus_count: usize,
-    /// Teams you'd leave (your items there pass on), and teams that end with you.
-    leaving: Vec<String>,
+    /// Teams you'd leave (your items there pass on; whether you're the Manager), and teams that
+    /// end with you.
+    leaving: Vec<(String, bool)>,
     ending: Vec<String>,
     personal: i64,
     last_admin: bool,
@@ -123,16 +124,23 @@ struct DeletePage<'a> {
 }
 
 /// Your teams, split into those others remain in and those you're the last member of.
-async fn my_teams(db: &SqlitePool, me: Id) -> Result<(Vec<(Id, String)>, Vec<(Id, String)>)> {
+type MyTeams = Vec<(Id, String, bool)>;
+
+async fn my_teams(db: &SqlitePool, me: Id) -> Result<(MyTeams, MyTeams)> {
     let rows = sqlx::query!(
-        r#"SELECT t.id AS "id!", t.name, (SELECT COUNT(*) FROM team_members o WHERE o.team_id = t.id) AS "n!: i64"
+        r#"SELECT t.id AS "id!", t.name, (SELECT COUNT(*) FROM team_members o WHERE o.team_id = t.id) AS "n!: i64",
+                  t.manager_id IS ? AS "manager!: bool"
            FROM teams t JOIN team_members m ON m.team_id = t.id WHERE m.user_id = ? ORDER BY t.name"#,
+        me,
         me
     )
     .fetch_all(db)
     .await?;
     let (ending, leaving): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| r.n <= 1);
-    Ok((leaving.into_iter().map(|r| (r.id, r.name)).collect(), ending.into_iter().map(|r| (r.id, r.name)).collect()))
+    Ok((
+        leaving.into_iter().map(|r| (r.id, r.name, r.manager)).collect(),
+        ending.into_iter().map(|r| (r.id, r.name, r.manager)).collect(),
+    ))
 }
 
 async fn delete_page_for(app: &crate::AppState, ctx: &Ctx, error: Option<&'static str>) -> Result<Response> {
@@ -147,7 +155,7 @@ async fn delete_page_for(app: &crate::AppState, ctx: &Ctx, error: Option<&'stati
         username: &ctx.username,
         initials: initials(&ctx.username),
         focus_count: crate::updates::badge(&app.db, ctx.user_id).await?,
-        leaving: leaving.into_iter().map(|t| t.1).collect(),
+        leaving: leaving.into_iter().map(|t| (t.1, t.2)).collect(),
         ending: ending.into_iter().map(|t| t.1).collect(),
         personal,
         last_admin: ctx.is_admin && admin_count(&app.db).await? <= 1,
@@ -219,7 +227,7 @@ pub async fn delete_submit(
     }
     // Leave every team: items pass on (T13), and teams with no one else end (T14).
     let (leaving, ending) = my_teams(&app.db, me).await?;
-    for (team, _) in leaving.iter().chain(&ending) {
+    for (team, _, _) in leaving.iter().chain(&ending) {
         if let crate::teams::Left::Last = crate::teams::leave(&app, *team, me, me).await?
             && !crate::teams::end_team(&app, *team, me).await?
         {

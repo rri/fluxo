@@ -83,15 +83,19 @@ pub async fn add_user(app: &App, username: &str, admin: bool) -> i64 {
     id
 }
 
-/// A team with these members, made directly in the database.
+/// A team with these members, made directly in the database. The first member is its Manager, as
+/// if they'd created it.
 pub async fn team_with(app: &App, name: &str, parent: Option<i64>, members: &[i64]) -> i64 {
-    let id: i64 = sqlx::query_scalar("INSERT INTO teams (name, parent_id, created_at) VALUES (?, ?, ?) RETURNING id")
-        .bind(name)
-        .bind(parent)
-        .bind(now())
-        .fetch_one(&app.db)
-        .await
-        .unwrap();
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO teams (name, parent_id, created_at, manager_id) VALUES (?, ?, ?, ?) RETURNING id",
+    )
+    .bind(name)
+    .bind(parent)
+    .bind(now())
+    .bind(members.first())
+    .fetch_one(&app.db)
+    .await
+    .unwrap();
     for m in members {
         sqlx::query("INSERT INTO team_members (team_id, user_id, joined_at) VALUES (?, ?, ?)")
             .bind(id)

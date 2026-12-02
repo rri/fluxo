@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE manager_offers SET status = ?, resolved_at = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "8f080c448b403723d73b02e90af43bc91dd12a0a15f55d41a220a1eb75a754a0"
+}

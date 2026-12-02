@@ -1,0 +1,32 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT team_id, new_parent_id, parent_ok_by FROM team_moves WHERE id = ? AND status = 'pending'",
+  "describe": {
+    "columns": [
+      {
+        "name": "team_id",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "new_parent_id",
+        "ordinal": 1,
+        "type_info": "Integer"
+      },
+      {
+        "name": "parent_ok_by",
+        "ordinal": 2,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "4ad718d411eeae36fcb1ae72be66a7f0f241b361919f144cd87a980e97dc4813"
+}

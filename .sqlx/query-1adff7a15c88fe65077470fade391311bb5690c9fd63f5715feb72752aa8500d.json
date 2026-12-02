@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE teams SET manager_id = NULL WHERE id = ? AND manager_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "1adff7a15c88fe65077470fade391311bb5690c9fd63f5715feb72752aa8500d"
+}

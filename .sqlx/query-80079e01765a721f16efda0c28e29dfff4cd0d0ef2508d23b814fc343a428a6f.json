@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO teams (id, name, parent_id, created_by, created_at, inherit_rows, manager_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "80079e01765a721f16efda0c28e29dfff4cd0d0ef2508d23b814fc343a428a6f"
+}

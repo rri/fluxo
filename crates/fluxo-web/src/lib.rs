@@ -56,8 +56,12 @@ pub async fn migrate(db: &SqlitePool) -> std::result::Result<(), String> {
     MIGRATOR.run(db).await.map_err(|e| e.to_string())?;
     upgrade::run(db).await.map_err(|e| e.0)?;
     // End any share the policies no longer allow (T12), such as after a migration changed policies.
-    let teams: std::collections::HashSet<i64> =
-        sqlx::query_scalar!(r#"SELECT id AS "id!" FROM teams"#).fetch_all(db).await.map_err(|e| e.to_string())?.into_iter().collect();
+    let teams: std::collections::HashSet<i64> = sqlx::query_scalar!(r#"SELECT id AS "id!" FROM teams"#)
+        .fetch_all(db)
+        .await
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .collect();
     teams::reconcile_shares(db, &teams).await.map_err(|e| e.0)?;
     Ok(())
 }
@@ -157,6 +161,7 @@ pub fn router(state: Shared) -> Router {
         .route("/goals/{id}/move", post(teams::move_goal))
         .route("/teams", get(teams::index).post(teams::create))
         .route("/teams/{id}", get(teams::show).post(teams::act))
+        .route("/teams/manager/{id}", get(teams::offer_page).post(teams::offer_answer))
         .route("/teams/{id}/policy", post(teams::policy))
         .route("/teams/{id}/policy/preview", post(teams::preview))
         .route("/teams/moves/{id}", post(teams::answer_move))

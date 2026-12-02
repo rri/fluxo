@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT to_user FROM manager_offers WHERE team_id = ? AND status = 'pending'",
+  "describe": {
+    "columns": [
+      {
+        "name": "to_user",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7a73250f5611212e3fe3bccf88a2c1d0bae0ea4c8d12d807ce2fbc95c824fada"
+}

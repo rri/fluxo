@@ -1,0 +1,32 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT o.team_id, u.username AS \"from_name\", t.name AS \"team_name\" FROM manager_offers o\n           JOIN users u ON u.id = o.from_user JOIN teams t ON t.id = o.team_id\n           WHERE o.id = ? AND o.to_user = ? AND o.status = 'pending'",
+  "describe": {
+    "columns": [
+      {
+        "name": "team_id",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "from_name",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "team_name",
+        "ordinal": 2,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1502bf86f64ebe16403c1e32bac5887f710d763b0405805d076b333b45bef35e"
+}

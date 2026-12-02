@@ -201,12 +201,10 @@ impl World {
         let own: HashSet<Space> = scope.teams.iter().map(|t| Space::Team(*t)).chain([Space::Personal(user)]).collect();
         let mine = scope.teams_json();
         let members = scope.teams.iter().map(|t| (*t, HashSet::from([user]))).collect();
-        let shares = sqlx::query!(
-            "SELECT node_id, to_team FROM shares WHERE to_team IN (SELECT value FROM json_each(?))",
-            mine
-        )
-        .fetch_all(db)
-        .await?;
+        let shares =
+            sqlx::query!("SELECT node_id, to_team FROM shares WHERE to_team IN (SELECT value FROM json_each(?))", mine)
+                .fetch_all(db)
+                .await?;
         let mut shared: HashMap<Id, Vec<Id>> = HashMap::new();
         for r in shares {
             shared.entry(r.node_id).or_default().push(r.to_team);
