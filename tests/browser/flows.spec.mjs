@@ -368,20 +368,20 @@ test('Focus ranks next steps and can start one', async ({ page }, info) => {
 test('keyboard shortcuts go to real pages (G11)', async ({ page }, info) => {
   test.skip(!js(info), 'shortcuts need JavaScript');
   await signInAsAda(page, info);
+  // Each shortcut is pressed only once the page it's on has loaded its script: a key pressed while
+  // the next page is still loading reaches no listener (a race seen on Firefox in CI).
+  const go = async (key, url) => {
+    await page.waitForLoadState('load');
+    await page.keyboard.press('g');
+    await page.keyboard.press(key);
+    await expect(page).toHaveURL(url);
+  };
   await page.goto('/');
-  await page.keyboard.press('g');
-  await page.keyboard.press('g');
-  await expect(page).toHaveURL(/\/goals$/);
+  await go('g', /\/goals$/);
   await expect(page.getByRole('heading', { name: 'Goals', level: 1 })).toBeVisible();
-  await page.keyboard.press('g');
-  await page.keyboard.press('t');
-  await expect(page).toHaveURL(/\/teams$/);
-  await page.keyboard.press('g');
-  await page.keyboard.press('s');
-  await expect(page).toHaveURL(/\/settings$/);
-  await page.keyboard.press('g');
-  await page.keyboard.press('f');
-  await expect(page).toHaveURL(/\/$/);
+  await go('t', /\/teams$/);
+  await go('s', /\/settings$/);
+  await go('f', /\/$/);
   await expect(page.getByRole('heading', { name: 'Focus', level: 1 })).toBeVisible();
   // Typing in a field doesn't navigate.
   await page.goto('/settings');
