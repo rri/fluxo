@@ -210,12 +210,14 @@ unattached tasks; pending invitations and transfers; unread updates.
 
 - **GO1** "+ New goal" button. Goals that feed no other goal in fluxo the person can see, theirs first, then ones they
   have a role on, then the rest; each is followed by the goals beneath it that the person owns or
-  contributes to, each with a card of its own (once, even beneath several). Every card takes the same four lines: its label (role, private,
-  achieved) with its space ("Personal", the team's name, or "Shared from <team>"), or for a goal
-  beneath another "Part of <that goal>"; the title on
-  one line; why it matters on one line (two on phone widths), or "Why it matters isn’t set yet."; and one line of facts, two on phone widths (forecast P50 · P85 or "nebulous",
-  coverage, the step most critical now). Longer text ends with "…" (the full title is the
-  tooltip). Cards don't count the goals or tasks beneath.
+  contributes to, each with a card of its own (once, even beneath several). Cards are tiles, two to
+  a row on wide screens and one on phones, all the same height: the label (role, private, achieved)
+  with the space ("Personal", the team's name, or "Shared from <team>"), or for a goal beneath
+  another "Part of <that goal>"; the title, then why it matters (or "Why it matters isn’t set
+  yet."), each up to two lines, the why right under the title; then, below a rule, two lines of
+  facts: "Finish" (P50 · P85 or "nebulous"; none once achieved) with "Coverage", and "Critical now"
+  with the step most critical now (on phones: Finish, then Coverage with Critical now). Longer text
+  ends with "…" (the full title is the tooltip). Cards don't count the goals or tasks beneath.
 - **GO2** No goals: "No goals yet." with a "+ New goal" button.
 - **GO3** Tasks attached to no goal that the person can contribute to are listed under "Tasks not
   attached to any goal", with the note that they can't show up on a critical path.

@@ -70,7 +70,10 @@ async fn goal_page_shows_dates_and_the_critical_path() {
     // The Goals page summarizes it.
     let r = send(&app, "GET", "/goals", Some(&c), None).await;
     assert!(r.body.contains(&format!("P50 {p50} · P85 {p85}")));
-    assert!(r.body.contains("Critical now <b>Long</b>"), "of the critical steps, the one that can start now");
+    assert!(
+        r.body.contains("Critical now <b title=\"Long\">Long</b>"),
+        "of the critical steps, the one that can start now"
+    );
 
     // The task page shows its criticality and finish dates.
     let r = send(&app, "GET", &format!("/tasks/{long}"), Some(&c), None).await;
@@ -101,7 +104,7 @@ async fn coverage_shapes_the_forecast() {
     let r = send(&app, "GET", &format!("/goals/{low}"), Some(&c), None).await;
     assert_eq!(band(&r.body, "Finish"), "nebulous");
     assert!(r.body.contains("No dates until its steps cover the whole goal"));
-    assert!(send(&app, "GET", "/goals", Some(&c), None).await.body.contains("<b>nebulous</b>"));
+    assert!(send(&app, "GET", "/goals", Some(&c), None).await.body.contains("Finish <b class=\"mono\">nebulous</b>"));
 
     let partial = goal(&app, &c, "Mostly known", "partial").await;
     task(&app, &c, partial, "Known part", "8", None).await;

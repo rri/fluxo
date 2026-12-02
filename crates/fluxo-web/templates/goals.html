@@ -17,9 +17,13 @@
     <div class="card">
       <a class="goal-card" href="{{ g.href }}">
         <span class="card-top"><span class="eyebrow">Goal{% if !g.role.is_empty() %} · {{ g.role }}{% endif %}{% if g.private %} · private{% endif %}{% if g.achieved %} · achieved{% endif %}</span>{% if g.within.is_empty() %}<span class="pill space-pill">{{ g.space }}</span>{% else %}<span class="pill space-pill" title="Part of {{ g.within }}">Part of {{ g.within }}</span>{% endif %}</span>
-        <h2 title="{{ g.title }}">{{ g.title }}</h2>
-        <p class="why{% if g.why.is_empty() %} missing{% endif %}">{% if g.why.is_empty() %}Why it matters isn’t set yet.{% else %}{{ g.why }}{% endif %}</p>
-        <div class="facts">{% if !g.forecast.is_empty() %}<span><b>{{ g.forecast }}</b></span>{% endif %}<span>Coverage <b>{{ g.coverage }}</b></span>{% if !g.critical_now.is_empty() %}<span class="crit">Critical now <b>{{ g.critical_now }}</b></span>{% endif %}</div>
+        <div class="words"><h2 title="{{ g.title }}">{{ g.title }}</h2>
+        <p class="why{% if g.why.is_empty() %} missing{% endif %}">{% if g.why.is_empty() %}Why it matters isn’t set yet.{% else %}{{ g.why }}{% endif %}</p></div>
+        <div class="facts">
+          <p class="fin">{% if !g.forecast.is_empty() %}Finish <b class="mono">{{ g.forecast }}</b>{% endif %}</p>
+          <p class="cov">Coverage <b class="mono">{{ g.coverage }}</b></p>
+          <p class="crit">{% if !g.critical_now.is_empty() %}Critical now <b title="{{ g.critical_now }}">{{ g.critical_now }}</b>{% endif %}</p>
+        </div>
       </a>
     </div>
     {% endfor %}

@@ -600,29 +600,44 @@
   @media (max-width: 640px) { .plaque h1 { font-size: var(--text-2xl); } }
   .why.missing, .why.missing a { color: var(--text-3); font-style: italic; }
 
-  /* Goal cards (Goals): every card takes the same lines: kind and space, a one-line title, the why
-     (one line, two on phones), one line of facts. Longer text ends in an ellipsis. */
-  .goal-stack > * + * { margin-top: 14px; }
-  .goal-card { display: block; padding: 22px 22px 18px; color: var(--text); }
+  /* Goal cards (Goals): tiles, two to a row on wide screens, every one the same height: kind and
+     space (or the goal it's part of); the title, then why it matters, two lines each at most; then
+     two lines of facts. Longer text ends in an ellipsis. */
+  .goal-stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .goal-stack > * { margin: 0; }
+  .goal-stack + section { margin-top: var(--gap-section); }
+  @media (max-width: 720px) { .goal-stack { grid-template-columns: minmax(0, 1fr); } }
+  .goal-card { display: flex; flex-direction: column; height: 100%; padding: 20px 22px 18px; color: var(--text); }
   .goal-card:hover { text-decoration: none; background: var(--surface-2); }
-  .goal-card :is(.eyebrow, h2, .pill, .facts) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .goal-card .card-top { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
   .goal-card .eyebrow { display: block; flex: 1; min-width: 0; }
   .goal-card .pill { display: block; flex: none; max-width: 50%; line-height: 22px; }
-  .goal-card h2 { font-size: var(--text-xl); margin-top: var(--s-1); }
-  .goal-card .why {
-    color: var(--text-2); font-size: var(--text-md); margin-top: var(--s-1); line-height: 1.5;
-    height: 1.5em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1;
+  .goal-card :is(.eyebrow, .pill, .facts p) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .goal-card :is(h2, .why) {
+    overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
   }
-  @media (max-width: 640px) { .goal-card .why { height: 3em; -webkit-line-clamp: 2; line-clamp: 2; } }
-  .goal-card .facts { display: flex; gap: 18px; margin-top: var(--s-3); font-size: var(--text-sm); color: var(--text-2); }
-  .goal-card .facts > span { flex: none; }
-  .goal-card .facts > .crit { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  /* Phones: the facts get two lines on every card, so cards stay the same height. */
-  @media (max-width: 640px) {
-    .goal-card .facts { flex-wrap: wrap; gap: 2px 14px; line-height: 20px; height: 42px; align-content: flex-start; }
+  /* Title and why share a fixed block: the why follows the title, the space left is below. */
+  .goal-card .words { height: calc(2 * 1.35 * var(--text-lg) + var(--s-1) + 2 * 1.5 * var(--text-md)); margin: var(--s-2) 0 var(--s-3); }
+  .goal-card h2 { font-size: var(--text-lg); line-height: 1.35; text-wrap: pretty; }
+  .goal-card .why { color: var(--text-2); font-size: var(--text-md); line-height: 1.5; margin-top: var(--s-1); }
+  .goal-card .facts {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "fin cov" "crit crit";
+    gap: 2px 18px; margin-top: auto; padding-top: var(--s-3); border-top: 1px solid var(--border);
+    font-size: var(--text-sm); color: var(--text-2); line-height: 20px;
   }
-  .goal-card .facts b { font: var(--weight-bold) var(--text-sm) var(--mono); color: var(--text); }
+  /* Phones: the finish has a line to itself; coverage and the critical step share the next. */
+  @media (max-width: 480px) {
+    .goal-card .facts { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "fin fin" "cov crit"; gap: 2px 14px; }
+  }
+  /* No finish date (achieved): coverage takes its place. */
+  .goal-card .facts:has(.fin:empty) { grid-template-areas: "cov cov" "crit crit"; }
+  .goal-card .facts .fin:empty { display: none; }
+  .goal-card .facts p { height: 20px; min-width: 0; }
+  .goal-card .facts .fin { grid-area: fin; }
+  .goal-card .facts .cov { grid-area: cov; }
+  .goal-card .facts .crit { grid-area: crit; }
+  .goal-card .facts b { font-weight: var(--weight-medium); color: var(--text); }
+  .goal-card .facts b.mono { font: var(--weight-bold) var(--text-sm) var(--mono); }
 
   /* The kind-specific fields of "Add a step": both show without JavaScript, one with it. */
   .kind-fields { margin-top: var(--s-4); }
