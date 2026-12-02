@@ -10,8 +10,8 @@
                  built from the components
      utilities   single-purpose text and visibility helpers; they win over everything else
 
-   Light and dark come from the same tokens (light-dark()); the page follows the device unless the
-   account picks a theme (data-theme on <html>).
+   Light and dark come from the same tokens (light-dark(), with a fallback for older browsers); the
+   page follows the device unless the account picks a theme (data-theme on <html>).
 
    Breakpoints: 640px is a phone (navigation floats at the bottom, rows stack), 430px a narrow phone. */
 
@@ -93,6 +93,80 @@
   }
   :root[data-theme="light"] { color-scheme: light; }
   :root[data-theme="dark"] { color-scheme: dark; }
+
+  /* Browsers without light-dark() (before Chrome 123, Firefox 120, Safari 17.5): the same values,
+     chosen by the device setting or the account's theme. Generated from the tokens above; keep
+     them in step. */
+  @supports not (color: light-dark(#000, #fff)) {
+    :root {
+      --bg: #fafafa;
+      --surface: #ffffff;
+      --surface-2: #f3f3f5;
+      --border: #e4e4e8;
+      --border-strong: #d0d0d6;
+      --text: #16161a;
+      --text-2: #55555f;
+      --text-3: #6b6b75;
+      --accent: #4b4be3;
+      --accent-hover: #3c3cd0;
+      --accent-soft: #ededfe;
+      --accent-text: #ffffff;
+      --amber: #965800;
+      --amber-soft: #fff4e0;
+      --red: #c8312b;
+      --red-soft: #fdecea;
+      --green: #187045;
+      --green-soft: #e6f5ec;
+      --raised: var(--surface);
+      --shadow: 0 1px 2px rgb(20 20 30 / 5%), 0 1px 1px rgb(20 20 30 / 3%);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0e0e11;
+        --surface: #16161a;
+        --surface-2: #1d1d22;
+        --border: #2a2a31;
+        --border-strong: #3a3a43;
+        --text: #ececf1;
+        --text-2: #a5a5b0;
+        --text-3: #90909a;
+        --accent: #8a8aff;
+        --accent-hover: #a0a0ff;
+        --accent-soft: #23234a;
+        --accent-text: #0e0e11;
+        --amber: #f0a43a;
+        --amber-soft: #2e2414;
+        --red: #f06a62;
+        --red-soft: #321a19;
+        --green: #4cc38a;
+        --green-soft: #142a20;
+        --raised: var(--border);
+        --shadow: 0 1px 2px transparent, 0 1px 1px transparent;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0e0e11;
+      --surface: #16161a;
+      --surface-2: #1d1d22;
+      --border: #2a2a31;
+      --border-strong: #3a3a43;
+      --text: #ececf1;
+      --text-2: #a5a5b0;
+      --text-3: #90909a;
+      --accent: #8a8aff;
+      --accent-hover: #a0a0ff;
+      --accent-soft: #23234a;
+      --accent-text: #0e0e11;
+      --amber: #f0a43a;
+      --amber-soft: #2e2414;
+      --red: #f06a62;
+      --red-soft: #321a19;
+      --green: #4cc38a;
+      --green-soft: #142a20;
+      --raised: var(--border);
+      --shadow: 0 1px 2px transparent, 0 1px 1px transparent;
+    }
+  }
 }
 
 /* ================================================================== base */

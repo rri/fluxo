@@ -75,7 +75,9 @@ Each layer uses only those before it, and CSS cascade layers make the order, not
 decide what wins.
 
 1. **tokens.** Every colour, size, space, radius and shadow. Colours are written once as
-   `light-dark(light, dark)`, so dark mode is a `color-scheme`, not a second palette. Space is one
+   `light-dark(light, dark)`, so dark mode is a `color-scheme`, not a second palette. Browsers without `light-dark()`
+   (before Chrome 123, Firefox 120, Safari 17.5) get the same values from a fallback block under
+   `@supports not`, which must be kept in step with the tokens. Space is one
    scale (`--s-1` 4px … `--s-8` 64px). `--inset` is the horizontal padding inside every card, row and
    table; `--gap-section` is the space between sections.
 2. **base.** Plain elements: body, headings, links (underlined inside running text), focus rings,
