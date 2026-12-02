@@ -2412,8 +2412,8 @@ fn read_policy(f: &HashMap<String, String>, old: &Policy, has_parent: bool, may_
 /// One team whose dealings with this one would change.
 pub struct TeamChange {
     pub team: String,
-    pub gains: Vec<&'static str>,
-    pub loses: Vec<&'static str>,
+    pub gains: Vec<String>,
+    pub loses: Vec<String>,
 }
 
 /// What saving a policy would do, for the person previewing it (who sees only what they could
@@ -2446,20 +2446,21 @@ async fn impact(db: &SqlitePool, viewer: Id, team: Id, before: &Forest, new: Pol
     let mine = mine(db, viewer).await?;
     let visible: Vec<Id> = before.visible_outline(&mine).into_iter().map(|(t, _)| t).collect();
     let mut out = Impact::default();
+    let here = before.teams.get(&team).map(|x| x.name.clone()).unwrap_or_default();
     for &t in visible.iter().filter(|t| **t != team) {
         type Check = (&'static str, &'static str, fn(&Forest, Id, Id) -> bool);
         let checks: [Check; 3] = [
-            ("can share goals with it", "can no longer share goals with it", |f, team, t| f.may_share(t, team)),
-            ("can receive its goals", "can no longer receive its goals", |f, team, t| f.may_share(team, t)),
-            ("can see its name", "can no longer see its name", |f, team, t| {
+            ("can share goals with {}", "can no longer share goals with {}", |f, team, t| f.may_share(t, team)),
+            ("can receive goals from {}", "can no longer receive goals from {}", |f, team, t| f.may_share(team, t)),
+            ("can see {}’s name", "can no longer see {}’s name", |f, team, t| {
                 f.allows(team, t, fluxo_core::teams::Rule::Name)
             }),
         ];
         let (mut gains, mut loses) = (Vec::new(), Vec::new());
         for (gain, lose, check) in checks {
             match (check(before, team, t), check(&after, team, t)) {
-                (false, true) => gains.push(gain),
-                (true, false) => loses.push(lose),
+                (false, true) => gains.push(gain.replace("{}", &here)),
+                (true, false) => loses.push(lose.replace("{}", &here)),
                 _ => {}
             }
         }

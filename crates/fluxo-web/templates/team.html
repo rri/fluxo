@@ -162,34 +162,34 @@
   </section>
 
   <section id="policy" aria-labelledby="policy-h">
-    {% call ui::head("policy-h", "Policy", "Who {} shares with, and who sees its name"|format(name)) %}
+    {% call ui::head("policy-h", "Policy", "Who shares with {}, and who sees its name"|format(name)) %}
     <form class="card pad" method="post" action="/teams/{{ id }}/policy" data-policy-form autocomplete="off">
       {% call ui::csrf() %}
       <label class="check small"><input type="checkbox" name="inherit_all" value="1" data-inherit-all{% if inherit_all %} checked{% endif %}{% if !can_inherit %} disabled{% endif %}><span><b>Inherit everything from {{ inherit_from }}</b>, including later changes there.</span></label>
       {% if !can_inherit %}<p class="xs faint under-check">{{ name }} has no team above it, so there’s nothing to inherit.</p>{% endif %}
       <div class="table-wrap mt-8">
         <table class="data policy stack">
-          <caption class="sr-only">Which other teams, by where they sit, can share with the team, receive its goals, and see its name</caption>
-          <thead><tr><th scope="col">Other teams</th><th scope="col">Inherited</th><th scope="col">Can share goals with it</th><th scope="col">It can share goals with</th><th scope="col">Can see its name</th></tr></thead>
+          <caption class="sr-only">Which other teams, by where they sit, can share goals with {{ name }}, receive its goals, and see its name</caption>
+          <thead><tr><th scope="col">Other teams</th><th scope="col">Inherited</th><th scope="col">Can share goals with {{ name }}</th><th scope="col">{{ name }} can share goals with them</th><th scope="col">Can see {{ name }}’s name</th></tr></thead>
           <tbody>
           {% for p in policy %}
             <tr{% if p.inherited %} class="inherited"{% endif %}>
-              <th scope="row" class="small">{{ p.label }}{% if p.not_here %}<sup class="note-mark" aria-hidden="true">*</sup><span class="sr-only"> (none for {{ name }}; applies to teams that inherit it)</span>{% endif %}</th>
+              <th scope="row" class="small">{{ p.label }}{% if p.not_here %}<sup class="note-mark" aria-hidden="true">*</sup><span class="sr-only"> (none for {{ name }}; applies to teams that inherit from {{ name }})</span>{% endif %}</th>
               <td data-label="Inherited"><input type="checkbox" name="inherit_{{ p.key }}" data-inherit-row="{{ p.key }}" aria-label="{{ p.label }}: inherited"{% if p.inherited %} checked{% endif %}{% if !can_inherit %} disabled{% endif %}></td>
-              <td data-label="Can share goals with it"><input type="checkbox" name="in_{{ p.key }}" data-row="{{ p.key }}" data-up="{{ p.up[0] }}" aria-label="{{ p.label }}: can share goals with it"{% if p.share_in %} checked{% endif %}></td>
-              <td data-label="It can share goals with"><input type="checkbox" name="out_{{ p.key }}" data-row="{{ p.key }}" data-up="{{ p.up[1] }}" aria-label="{{ p.label }}: it can share goals with them"{% if p.share_out %} checked{% endif %}></td>
-              <td data-label="Can see its name"><input type="checkbox" name="name_{{ p.key }}" data-row="{{ p.key }}" data-up="{{ p.up[2] }}" aria-label="{{ p.label }}: can see its name"{% if p.name %} checked{% endif %}></td></tr>
+              <td data-label="Can share goals with {{ name }}"><input type="checkbox" name="in_{{ p.key }}" data-row="{{ p.key }}" data-up="{{ p.up[0] }}" aria-label="{{ p.label }}: can share goals with {{ name }}"{% if p.share_in %} checked{% endif %}></td>
+              <td data-label="{{ name }} can share goals with them"><input type="checkbox" name="out_{{ p.key }}" data-row="{{ p.key }}" data-up="{{ p.up[1] }}" aria-label="{{ p.label }}: {{ name }} can share goals with them"{% if p.share_out %} checked{% endif %}></td>
+              <td data-label="Can see {{ name }}’s name"><input type="checkbox" name="name_{{ p.key }}" data-row="{{ p.key }}" data-up="{{ p.up[2] }}" aria-label="{{ p.label }}: can see {{ name }}’s name"{% if p.name %} checked{% endif %}></td></tr>
           {% endfor %}
           </tbody>
         </table>
       </div>
-      {% if !can_inherit %}<p class="xs faint mt-8">* None for {{ name }}, which has no team above it. Applies to teams that inherit it.</p>{% endif %}
+      {% if !can_inherit %}<p class="xs faint mt-8">* None for {{ name }}, which has no team above it. Applies to teams that inherit from {{ name }}.</p>{% endif %}
 
       <h3 class="small mt-20">Limits for {{ name }}’s organization</h3>
       <fieldset class="mt-8"{% if !am_manager %} disabled aria-describedby="lim-why"{% endif %}>
-      <label class="check small"><input type="checkbox" name="ceil_in" value="1"{% if ceil_share_in %} checked{% endif %}><span>Shares <b>into</b> it come only from inside it.</span></label>
-      <label class="check small mt-8"><input type="checkbox" name="ceil_out" value="1"{% if ceil_share_out %} checked{% endif %}><span>Shares <b>out of</b> it go only to teams inside it.</span></label>
-      <label class="check small mt-8"><input type="checkbox" name="ceil_names" value="1"{% if ceil_names %} checked{% endif %}><span><b>Names</b> in it are seen only from inside it.</span></label>
+      <label class="check small"><input type="checkbox" name="ceil_in" value="1"{% if ceil_share_in %} checked{% endif %}><span><b>Shares in</b> only from teams in the organization</span></label>
+      <label class="check small mt-8"><input type="checkbox" name="ceil_out" value="1"{% if ceil_share_out %} checked{% endif %}><span><b>Shares out</b> only to teams in the organization</span></label>
+      <label class="check small mt-8"><input type="checkbox" name="ceil_names" value="1"{% if ceil_names %} checked{% endif %}><span><b>Names</b> seen only by teams in the organization</span></label>
       </fieldset>
       {% if !am_manager %}<p class="xs faint mt-8" id="lim-why">Only managers can change limits.</p>{% endif %}
       {% if !ceilings_above.is_empty() %}

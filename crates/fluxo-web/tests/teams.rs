@@ -1177,7 +1177,7 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
     );
     assert!(!top.contains("must approve"), "no setting for accepting shares (P4)");
     assert_eq!(top.matches(r#"<sup class="note-mark""#).count(), 3, "parent, siblings, further above");
-    assert!(top.contains("* None for Acme, which has no team above it. Applies to teams that inherit it."));
+    assert!(top.contains("* None for Acme, which has no team above it. Applies to teams that inherit from Acme."));
 
     // Blue (lin's) sits beside Red and shares freely, through the policy Red inherits from Acme.
     let blue = team_with(&app, "Blue", Some(acme), &[lin_id, ada_id]).await;
@@ -1198,7 +1198,7 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
     let page = body(&app, &ada, &format!("/teams/{red}")).await;
     assert!(
         page.contains(
-            r#"name="in_siblings" data-row="siblings" data-up="0" aria-label="Sibling teams: can share goals with it">"#
+            r#"name="in_siblings" data-row="siblings" data-up="0" aria-label="Sibling teams: can share goals with Red">"#
         ),
         "shows what applies: off, as Acme has it"
     );
@@ -1293,7 +1293,7 @@ async fn hi6_a_policy_preview_shows_the_effect_and_saves_nothing() {
     )
     .await;
     assert!(
-        r.body.contains("<b>Acme › Blue</b> <span class=\"ends\">can no longer share goals with it</span>"),
+        r.body.contains("<b>Acme › Blue</b> <span class=\"ends\">can no longer share goals with Red</span>"),
         "{}",
         r.body
     );

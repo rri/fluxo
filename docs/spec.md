@@ -480,6 +480,9 @@ unattached tasks; pending invitations and transfers; unread updates.
 - **HI3** Limits on a team bind its whole organization: shares in come only from, shares out go
   only to, and names are seen only from inside it. Only its managers change them (T34); for anyone
   else they're disabled, with "Only managers can change limits.", and a forged change is ignored.
+  They read "Shares in only from teams in the organization", "Shares out only to teams in the
+  organization" and "Names seen only by teams in the organization"; the policy columns name the
+  team ("Can share goals with <team>", "<team> can share goals with them", "Can see <team>’s name").
   Policies in it can't override them. Teams beneath
   hear when limits above them change, and the policy section names the teams above whose limits
   apply.
@@ -500,8 +503,8 @@ unattached tasks; pending invitations and transfers; unread updates.
   editable. Reloading shows what's saved, not unsaved ticks.
 - **HI6** Policy changes are saved only by "Save policy" ("Changes apply when you save them.
   Shares that are no longer allowed end immediately."). Before saving, a preview ("If you save")
-  lists, for each team the person can see, what it gains or loses (can share goals with it, can
-  receive its goals, can see its name), teams beneath that inherit the change, and shares that would end (named where the person is in one of the two teams, otherwise
+  lists, for each team the person can see, what it gains or loses ("can share goals with <team>",
+  "can receive goals from <team>", "can see <team>’s name": the team is always named, never "it"), teams beneath that inherit the change, and shares that would end (named where the person is in one of the two teams, otherwise
   counted). With JavaScript it updates as the form changes; without, "Preview changes" shows it on
   its own page with "Save policy" and "Back without saving".
 - **HI4** Any change to an organization or a policy ends, at once, every share it no longer allows,
