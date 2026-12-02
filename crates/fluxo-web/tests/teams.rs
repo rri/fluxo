@@ -241,8 +241,11 @@ async fn t15_invitation_links_work_once() {
 
 #[tokio::test]
 async fn t13_p10_leaving_and_removal_keep_work_in_the_team() {
-    let (app, [ada, kofi, lin, _], [ada_id, kofi_id, lin_id, _]) = four().await;
-    let team = team_with(&app, "Red", None, &[ada_id, kofi_id, lin_id]).await;
+    let (app, [ada, kofi, lin, bo], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
+    // bo is an Administrator in the team above Red, but not in Red.
+    let acme = team_with(&app, "Acme", None, &[bo_id]).await;
+    sqlx::query("UPDATE users SET is_administrator = 1 WHERE id = ?").bind(bo_id).execute(&app.db).await.unwrap();
+    let team = team_with(&app, "Red", Some(acme), &[ada_id, kofi_id, lin_id]).await;
     let top = goal_in(&app, &ada, "Launch", &team.to_string(), None).await;
     // kofi contributes to Launch and owns a step beneath it, and his own goal.
     sqlx::query("INSERT INTO memberships (node_id, user_id, role, status, invited_at, joined_at) VALUES (?, ?, 'contributor', 'active', 1, 1)")
@@ -287,6 +290,23 @@ async fn t13_p10_leaving_and_removal_keep_work_in_the_team() {
     // The others hear it, and see what needs an owner.
     assert!(body(&app, &ada, "/").await.contains("lin removed kofi from"));
     assert!(body(&app, &ada, &format!("/teams/{team}")).await.contains(">Kofi goal</a>"));
+
+    // Nobody outside Red sees or claims it: not the team above, not an Administrator.
+    assert_eq!(status(&app, &bo, &format!("/goals/{own}")).await, StatusCode::NOT_FOUND);
+    assert!(!body(&app, &bo, &format!("/teams/{acme}")).await.contains("Kofi goal"));
+    let r = post(&app, &bo, &format!("/teams/{team}"), &format!("action=claim&node={own}")).await;
+    assert_ne!(r.status, StatusCode::SEE_OTHER);
+    assert_eq!(owner(own).await, None);
+    let r = post(&app, &bo, &format!("/teams/{acme}"), &format!("action=claim&node={own}")).await;
+    assert_eq!(owner(own).await, None, "claiming through another team does nothing ({:?})", r.status);
+    // A member claims it from the goal's own page.
+    let page = body(&app, &lin, &format!("/goals/{own}")).await;
+    assert!(page.contains("Owner: no one yet") && page.contains("Claim it"));
+    assert!(!body(&app, &ada, &format!("/goals/{top}")).await.contains("Claim it"), "only where there's no owner");
+    let r = post(&app, &lin, &format!("/teams/{team}"), &format!("action=claim&node={own}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{own}?done=claimed").as_str()));
+    assert_eq!(owner(own).await, Some(lin_id));
+    assert!(!body(&app, &lin, &format!("/goals/{own}")).await.contains("Claim it"));
 
     // Leaving yourself works the same; the last member can't be removed by anyone (P10).
     post(&app, &lin, &format!("/teams/{team}"), "action=leave").await;

@@ -11,7 +11,7 @@
     {% if !why.is_empty() %}<p class="why">{{ why }}</p>{% else if is_owner && !archived %}<p class="why missing"><a href="#g-why">Say why this goal matters</a></p>{% endif %}
     <div class="cluster pills">
       <span class="pill space-pill">{{ space }}</span>
-      <span class="pill">Owner: {{ owner }}</span>
+      <span class="pill">Owner: {{ owner }}</span>{% if let Some(t) = claim_team %}<form class="inline-form" method="post" action="/teams/{{ t }}">{% call ui::csrf() %}<input type="hidden" name="action" value="claim"><input type="hidden" name="node" value="{{ node_id }}"><button class="btn sm">Claim it</button></form>{% endif %}
       <span class="pill{% if coverage == "full" %} green{% else %} amber{% endif %}">Coverage {{ coverage }}</span>
       {% if private %}<span class="pill">Private</span>{% endif %}
       {% if let Some(a) = achieved %}<span class="pill accent">Achieved {{ a }}</span>{% endif %}

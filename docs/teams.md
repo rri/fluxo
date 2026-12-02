@@ -197,7 +197,8 @@ removed links and needs are counted so you see the impact first.
 - **/teams:** each of your hierarchies as a tree (P3). "+ New team"; "Join a team" explains links.
 - **/teams/<id>:** name and path; Members (Remove, with confirmation; Leave); Invitation links
   (create, list, revoke); Children (+ New team here); Shares: incoming and outgoing (Stop); Hierarchy (propose a join or move; pending proposals to
-  accept); Policy and ceilings; Items without an owner (Claim).
+  accept); Policy and ceilings; Items without an owner (Claim). The item's own page offers the
+  same Claim next to "Owner: no one yet".
 - **/teams/join/<token>:** the review page for an invitation link: the team's name, who made
   the link, its note, and Decline / Accept.
 - **Goal page:** space pill; "Move to a team" (Personal top-level goals, owner); "Share with

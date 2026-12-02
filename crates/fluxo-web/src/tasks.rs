@@ -39,6 +39,8 @@ struct TaskPage<'a> {
     what: String,
     why: String,
     owner: String,
+    /// Set when the item has no owner and you can claim it from this team (T13).
+    claim_team: Option<Id>,
     estimate: String,
     clarity: String,
     spread: String,
@@ -175,6 +177,7 @@ pub async fn show(
         what: task.what.clone(),
         why: task.why.clone(),
         owner: views::owner_label(&world, id, user, &names),
+        claim_team: views::claim_team(&world, id),
         estimate: views::days(estimate).trim_end_matches('d').to_string(),
         clarity,
         spread,

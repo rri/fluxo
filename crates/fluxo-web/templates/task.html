@@ -26,7 +26,7 @@
     <div class="page-head"><div>
       {% if can_edit %}<label class="sr-only" for="title">Title</label><input id="title" name="title" class="input title" value="{{ title }}" maxlength="200" required>
       {% else %}<h1>{{ title }}</h1><input type="hidden" name="title" value="{{ title }}">{% endif %}
-      <div class="cluster mt-8"><span class="pill">Task</span><span class="pill">Owner: {{ owner }}</span>
+      <div class="cluster mt-8"><span class="pill">Task</span><span class="pill">Owner: {{ owner }}</span>{% if let Some(t) = claim_team %}<form class="inline-form" method="post" action="/teams/{{ t }}">{% call ui::csrf() %}<input type="hidden" name="action" value="claim"><input type="hidden" name="node" value="{{ node_id }}"><button class="btn sm">Claim it</button></form>{% endif %}
         {% if status == "done" %}<span class="pill green">Done</span>{% else if status == "doing" %}<span class="pill accent">In progress</span>{% endif %}</div>
     </div></div>
 

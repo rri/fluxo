@@ -6,6 +6,7 @@ use sqlx::SqlitePool;
 
 use crate::Result;
 use crate::store::{Id, Node, RiskRow, World};
+use fluxo_core::access::Space;
 
 pub struct Crumb {
     pub title: String,
@@ -155,6 +156,16 @@ pub fn owner_label(world: &World, id: Id, me: Id, names: &HashMap<Id, String>) -
         Some(o) if o == me => "you".into(),
         Some(o) => names.get(&o).cloned().unwrap_or_else(|| "someone".into()),
         None => "no one yet".into(),
+    }
+}
+
+/// The team a member can claim `id` from: an item of one of your teams that has no owner (T13).
+/// Claiming is also offered on the team page.
+pub fn claim_team(world: &World, id: Id) -> Option<Id> {
+    let n = world.nodes.get(&id)?;
+    match n.space {
+        Space::Team(t) if n.owner_id.is_none() && n.archived_at.is_none() && world.owns_space(n.space) => Some(t),
+        _ => None,
     }
 }
 

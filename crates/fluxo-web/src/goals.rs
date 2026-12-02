@@ -377,6 +377,8 @@ struct GoalPage<'a> {
     title: String,
     why: String,
     owner: String,
+    /// Set when the item has no owner and you can claim it from this team (T13).
+    claim_team: Option<Id>,
     coverage: String,
     private: bool,
     private_here: bool,
@@ -560,6 +562,7 @@ pub async fn show(
         title: goal.title.clone(),
         why: goal.why.clone(),
         owner: views::owner_label(&world, id, ctx.user_id, &names),
+        claim_team: views::claim_team(&world, id),
         coverage: goal.coverage.clone().unwrap_or_default(),
         private: world.is_private(id),
         private_here: goal.private,

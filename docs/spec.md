@@ -382,7 +382,9 @@ unattached tasks; pending invitations and transfers; unread updates.
   account. Signed out, it leads to sign-in and, once signed in, back to the link (V5, TM11).
 - **TM5** Any member can remove any other member (with a confirmation) or leave. Their items in
   the team stay: each passes to the nearest remaining owner above it, otherwise it's left without
-  an owner and listed under "Without an owner", where any member can claim it at once. Their roles
+  an owner and listed under "Without an owner", where any member can claim it at once. The item's
+  own page says "Owner: no one yet" and offers "Claim it" to members of its team; nobody outside
+  the team, Administrators included, can see or claim it. Their roles
   in the team, their Watches on goals shared with it, and offers to or from them there end. The
   team hears of it, and someone removed hears who removed them. The last member can't be removed;
   two members removing each other at once leave one.
