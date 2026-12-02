@@ -210,8 +210,9 @@ unattached tasks; pending invitations and transfers; unread updates.
 
 - **GO1** "+ New goal" button. Goals that feed no other goal in fluxo the person can see, theirs first, then ones they
   have a role on, then the rest; each is followed by the goals beneath it that the person owns or
-  contributes to, each with a card of its own (once, even beneath several). Cards are tiles, two to
-  a row on wide screens and one on phones, all the same height: the label (role, private, achieved)
+  contributes to, each with a card of its own (once, even beneath several). Cards run one under
+  another in that order, on every screen (higher means first; a later priority builds on this), all
+  the same height: the label (role, private, achieved)
   with the space ("Personal", the team's name, or "Shared from <team>"), or for a goal beneath
   another "Part of <that goal>"; the title, then why it matters (or "Why it matters isn’t set
   yet."), each up to two lines, the why right under the title; then, below a rule, two lines of
