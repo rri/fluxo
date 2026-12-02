@@ -2409,6 +2409,18 @@ fn read_policy(f: &HashMap<String, String>, old: &Policy, has_parent: bool, may_
     }
 }
 
+/// "Acme’s", "Apps’": a team's name as a possessive.
+pub fn possessive(name: &str) -> String {
+    if name.ends_with('s') { format!("{name}’") } else { format!("{name}’s") }
+}
+
+/// Template filters for this module's pages: `{{ name|possessive }}`.
+mod filters {
+    pub fn possessive(name: impl std::fmt::Display, _: &dyn askama::Values) -> askama::Result<String> {
+        Ok(super::possessive(&name.to_string()))
+    }
+}
+
 /// One team whose dealings with this one would change.
 pub struct TeamChange {
     pub team: String,
@@ -2447,20 +2459,22 @@ async fn impact(db: &SqlitePool, viewer: Id, team: Id, before: &Forest, new: Pol
     let visible: Vec<Id> = before.visible_outline(&mine).into_iter().map(|(t, _)| t).collect();
     let mut out = Impact::default();
     let here = before.teams.get(&team).map(|x| x.name.clone()).unwrap_or_default();
+    // "{}" is the team's name; before " name" it's the possessive.
+    let fill = |s: &str| s.replace("{} name", &format!("{} name", possessive(&here))).replace("{}", &here);
     for &t in visible.iter().filter(|t| **t != team) {
         type Check = (&'static str, &'static str, fn(&Forest, Id, Id) -> bool);
         let checks: [Check; 3] = [
             ("can share goals with {}", "can no longer share goals with {}", |f, team, t| f.may_share(t, team)),
             ("can receive goals from {}", "can no longer receive goals from {}", |f, team, t| f.may_share(team, t)),
-            ("can see {}’s name", "can no longer see {}’s name", |f, team, t| {
+            ("can see {} name", "can no longer see {} name", |f, team, t| {
                 f.allows(team, t, fluxo_core::teams::Rule::Name)
             }),
         ];
         let (mut gains, mut loses) = (Vec::new(), Vec::new());
         for (gain, lose, check) in checks {
             match (check(before, team, t), check(&after, team, t)) {
-                (false, true) => gains.push(gain.replace("{}", &here)),
-                (true, false) => loses.push(lose.replace("{}", &here)),
+                (false, true) => gains.push(fill(gain)),
+                (true, false) => loses.push(fill(lose)),
                 _ => {}
             }
         }

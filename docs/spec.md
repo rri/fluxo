@@ -416,7 +416,7 @@ unattached tasks; pending invitations and transfers; unread updates.
   from the nearest visible team above. Teams they're not in show as "not a member", without a
   link. Managers also see every team they manage, whatever its policy (principle 5).
 - **TM12** managers (T30, T31). A team's own managers are marked "Manager" in Members, and members
-  who manage a team above it "Manager via <that team>"; stepping down while managing it through a team above says "Stepped down. You still manage this team through a team above it." A manager through a team above sees "You manage <team> through <team above>." with "Become a manager here". A manager sees "Make another member a manager"
+  who manage a team above it "Manager via <that team>"; stepping down while managing it through a team above says "Stepped down. You still manage this team through a team above it." A manager through a team above sees "You already manage <team> indirectly through <team above>." with "Become a manager here". A manager sees "Make another member a manager"
   with a member list and "Offer" (disabled, with "There’s no one else to offer it to.", when
   everyone else is a manager or has an offer), "Offered to <name>" with Withdraw, and "Step down
   as manager" (confirmed; the last one is told "No one will manage it."). Under Organization,
@@ -475,19 +475,23 @@ unattached tasks; pending invitations and transfers; unread updates.
   they were in, except the one that ended.
 - **HI2** A policy, set by any member, lists for each relation (parent, children, siblings, teams
   further above, teams further below, the rest of the organization) whether those teams may share
-  with us, we may share with them, and can see our name. A new team allows everything within its
+  with us, we may share with them, and can see our name. The table is one line per relation
+  ("Parent", "Children", "Siblings", "Further above", "Further below", "All others") with the
+  columns "Inherit", "Shares in", "Receives" and "Sees name", each read from the other teams' side;
+  the full meaning is in each heading's tooltip and each box's accessible label. Phones keep the
+  same grid, tightened, without sideways scrolling down to 320px. A new team allows everything within its
   organization (T10).
 - **HI3** Limits on a team bind its whole organization: shares in come only from, shares out go
   only to, and names are seen only from inside it. Only its managers change them (T34); for anyone
   else they're disabled, with "Only managers can change limits.", and a forged change is ignored.
   They read "Shares in only from teams in the organization", "Shares out only to teams in the
-  organization" and "Names seen only by teams in the organization"; the policy columns name the
+  organization" and "Names seen only by teams in the organization"; the accessible labels name the
   team ("Can share goals with <team>", "<team> can share goals with them", "Can see <team>’s name").
   Policies in it can't override them. Teams beneath
   hear when limits above them change, and the policy section names the teams above whose limits
   apply.
 - **HI5** A team with a team above can inherit its policy whole ("Inherit everything from
-  <parent>") or row by row (the Inherited column). A team
+  <parent>") or row by row (the Inherit column). A team
   at the top sees these options turned off, with "… has no team above it, so there’s nothing to
   inherit." Rows describe other teams relative to the team the policy applies to (it, or a team
   beneath that inherits it); rows that can't match a team at the top (parent, sibling, further

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO team_managers (team_id, user_id, since) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "adf18d9f050b7fd40b2111b16893d2316d28a45cd3b23b657f701a19beedf234"
+}

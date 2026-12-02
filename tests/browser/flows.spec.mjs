@@ -583,7 +583,7 @@ test('inheriting a policy locks what it affects; unticking keeps the values (HI5
   await expect(page.getByRole('button', { name: 'Preview changes' })).toBeHidden(); // the no-JavaScript route
   await page.locator('[name="name_parent"]').uncheck();
   await expect(page.locator('#policy-preview')).toContainText('If you save');
-  await expect(page.locator('#policy-preview')).toContainText('can no longer see its name');
+  await expect(page.locator('#policy-preview')).toContainText('can no longer see Apps’ name');
   await page.reload();
   await expect(page.locator('[name="name_parent"]')).toBeChecked();
   // A team at the top shows the options, turned off.

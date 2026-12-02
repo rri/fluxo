@@ -642,13 +642,29 @@
   .team-tree > .depth-3 { --depth: 3; }
   .team-tree > :is(.depth-4, .depth-5, .depth-6) { --depth: 4; }
   .team-tree > li:not(.depth-0)::before { content: "└"; color: var(--text-3); margin-right: -4px; }
+  /* The manager card: words on one line, their buttons beneath when there isn't room beside. */
+  .manager-card .grow { flex: 1 1 16em; }
   /* A team's policy: a row per relation, a checkbox per kind of contact. */
-  table.data.policy th[scope="row"] { color: var(--text); font-weight: 450; white-space: normal; }
+  table.data.policy th[scope="row"] { color: var(--text); font-size: var(--text-sm); font-weight: 450; white-space: nowrap; }
   table.data.policy tr.inherited th { color: var(--text-2); }
-  table.data.policy td { text-align: center; }
-  table.data.policy input { width: 18px; height: 18px; }
+  table.data.policy :is(td, th[scope="col"]:not(:first-child)) { text-align: center; width: 6.5em; }
+  table.data.policy input { width: 18px; height: 18px; vertical-align: middle; }
   table.data.policy input:disabled { opacity: .55; }
-  @media (max-width: 640px) { table.data.policy.stack td { display: flex; justify-content: space-between; align-items: center; max-width: 280px; text-align: left; } }
+  /* Phones: the same grid, tighter; headings may wrap, rows stay on one line. */
+  @media (max-width: 640px) {
+    table.data.policy :is(th, td) { padding: 8px 4px; }
+    table.data.policy :is(th, td):first-child { padding-left: 0; }
+    table.data.policy :is(td, th[scope="col"]:not(:first-child)) { width: auto; }
+    table.data.policy th[scope="col"] { white-space: normal; line-height: 1.25; vertical-align: bottom; }
+  }
+  @media (max-width: 400px) {
+    form[data-policy-form] { padding-inline: 12px; }
+    table.data.policy :is(th, td) { padding-inline: 2px; }
+  }
+  @media (max-width: 340px) {
+    form[data-policy-form] { padding-inline: 8px; }
+    table.data.policy th[scope="row"] { font-size: var(--text-xs); }
+  }
   .note-mark { color: var(--text-3); margin-left: 2px; }
   /* Help that sits under a checkbox, lined up with its words. */
   .under-check { margin: 2px 0 0 28px; }

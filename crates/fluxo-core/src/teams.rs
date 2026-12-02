@@ -72,12 +72,12 @@ impl Relation {
     /// policy applies to (which may be a team beneath, inheriting it).
     pub fn label(self) -> &'static str {
         match self {
-            Relation::Parent => "Parent team",
-            Relation::Child => "Child teams",
-            Relation::Sibling => "Sibling teams",
-            Relation::Ancestor => "Teams further above",
-            Relation::Descendant => "Teams further below",
-            Relation::Rest => "All other teams in the organization",
+            Relation::Parent => "Parent",
+            Relation::Child => "Children",
+            Relation::Sibling => "Siblings",
+            Relation::Ancestor => "Further above",
+            Relation::Descendant => "Further below",
+            Relation::Rest => "All others",
         }
     }
 

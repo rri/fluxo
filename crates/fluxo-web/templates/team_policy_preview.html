@@ -4,7 +4,7 @@
 {% block main %}
 <main class="narrow">
   <nav class="crumbs"><a href="/teams">Teams</a> / <a href="/teams/{{ id }}">{{ name }}</a> / Policy preview</nav>
-  <div class="page-head"><div><h1>Preview: {{ name }}’s policy</h1><p class="sub">Nothing has changed yet.</p></div></div>
+  <div class="page-head"><div><h1>Preview: {{ name|possessive }} policy</h1><p class="sub">Nothing has changed yet.</p></div></div>
   <div class="preview">{% include "_policy_impact.html" %}</div>
   <form class="actions" method="post" action="/teams/{{ id }}/policy">
     {% call ui::csrf() %}

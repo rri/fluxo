@@ -976,7 +976,7 @@ async fn p4_stepping_down_leaves_management_through_a_team_above() {
     let page = body(&app, &ada, &format!("/teams/{red}")).await;
     assert!(page.contains("Manager via Top") && !page.contains("Only managers can change limits."));
     // And she can become one of Red's own managers again, without anyone's say.
-    assert!(page.contains("You manage Red through Top.") && page.contains("Become a manager here"));
+    assert!(page.contains("You already manage Red indirectly through Top.") && page.contains("Become a manager here"));
     let r = post(&app, &ada, &format!("/teams/{red}"), "action=claim_manager").await;
     assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?done=manager#members-h").as_str()));
     assert_eq!(own_managers(&app, red).await, vec![ada_id]);
@@ -1172,7 +1172,7 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
     assert!(top.contains("Acme has no team above it, so there’s nothing to inherit."));
     assert_eq!(top.matches("data-inherit-row=").count(), 6, "one per row");
     assert!(
-        top.contains(r#"data-inherit-row="parent" aria-label="Parent team: inherited" disabled>"#),
+        top.contains(r#"data-inherit-row="parent" aria-label="Parent: inherited" disabled>"#),
         "shown unticked and turned off: its own values apply"
     );
     assert!(!top.contains("must approve"), "no setting for accepting shares (P4)");
@@ -1198,7 +1198,7 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
     let page = body(&app, &ada, &format!("/teams/{red}")).await;
     assert!(
         page.contains(
-            r#"name="in_siblings" data-row="siblings" data-up="0" aria-label="Sibling teams: can share goals with Red">"#
+            r#"name="in_siblings" data-row="siblings" data-up="0" aria-label="Siblings: can share goals with Red">"#
         ),
         "shows what applies: off, as Acme has it"
     );

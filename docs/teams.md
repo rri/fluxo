@@ -214,12 +214,12 @@ Run it against a copy of production first, to count what it removes.
   are hidden). "+ New team".
 - **/teams/<id>:** name and path; **Members** (Remove, disabled beside a manager for anyone who
   isn't one; Leave; managers marked "Manager", or "Manager via <team above>"; for managers: offer the
-  role, withdraw offers, step down; for others: who the managers are, or "Become a manager" when no
-  one manages the team); **Invitation links**; **Shared goals** in and out (Stop); **Without an
+  role, withdraw offers, step down, and "Become a manager here" for one managing it through a team
+  above; for others: "Become a manager" when no one manages the team); **Invitation links**; **Shared goals** in and out (Stop); **Without an
   owner** (Claim); **Organization** (where it sits and what's beneath it; for its managers, every
   team in its organization with its members and "Make manager"; proposals to move teams, with
   Accept, Decline and Withdraw; "Propose a new place" for this team or any team beneath it, disabled
-  with the reason for anyone else); **Policy** (inherited rows; limits, disabled for anyone who
+  with the reason for anyone else); **Policy** (one line per relation with Inherit, Shares in, Receives, Sees name; inherited rows; limits, disabled for anyone who
   isn't a manager; live preview); **Name**; **Leave**.
 - **/teams/manager/<id>:** an offer of a team's manager role: what it means, Decline / Accept.
 - **/teams/join/<token>:** an invitation link: the team, who made the link, its note, Decline /
