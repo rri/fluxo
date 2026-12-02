@@ -358,11 +358,26 @@ pub(crate) const ASSETS: &[(&str, &[u8], &str)] = &[
     ("icon-maskable-512.png", include_bytes!("../static/icon-maskable-512.png"), "image/png"),
 ];
 
-async fn asset(Path(file): Path<String>) -> Response {
+/// Static files are checked with the server on every use (`no-cache`, answered by their ETag with
+/// 304 when unchanged), so a new release's styles and scripts are never mixed with an old page's.
+async fn asset(Path(file): Path<String>, headers: axum::http::HeaderMap) -> Response {
     let Some(&(_, body, kind)) = ASSETS.iter().find(|(name, _, _)| *name == file) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "public, max-age=3600")], body).into_response()
+    let tag = {
+        use sha2::{Digest, Sha256};
+        let h = Sha256::digest(body);
+        format!("\"{}\"", h.iter().take(8).map(|b| format!("{b:02x}")).collect::<String>())
+    };
+    let cache = [(header::CACHE_CONTROL, "no-cache".to_string()), (header::ETAG, tag.clone())];
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(',').any(|t| t.trim() == tag))
+    {
+        return (StatusCode::NOT_MODIFIED, cache).into_response();
+    }
+    (cache, [(header::CONTENT_TYPE, kind)], body).into_response()
 }
 
 /// Renew the session cookie on every page that loads, so a session in use doesn't expire on the

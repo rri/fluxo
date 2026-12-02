@@ -1,7 +1,7 @@
 //! Goals: the Goals page, creating goals, a goal's own page, and the goal-only actions (statement,
 //! coverage and privacy, marking achieved, adding steps).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use askama::Template;
 use axum::extract::{Form, Path, Query, State};
@@ -32,6 +32,8 @@ pub struct GoalCard {
     /// "P50 Feb 12 · P85 Mar 3", "nebulous", or empty.
     pub forecast: String,
     pub critical_now: String,
+    /// The goal it feeds, for a goal shown beneath another ("Part of …"); empty for a goal at the top.
+    pub within: String,
 }
 
 #[derive(Template)]
@@ -73,6 +75,7 @@ fn card(
         title: g.title.clone(),
         why: g.why.clone(),
         role: role_label(world.access(user, g.id)),
+        within: String::new(),
         private: world.is_private(g.id),
         achieved: g.achieved_at.is_some(),
         coverage: g.coverage.clone().unwrap_or_default(),
@@ -127,11 +130,25 @@ pub async fn index(State(app): State<Shared>, jar: CookieJar) -> Result<Response
     let forecasts = crate::forecast::current(&app, &world).await?;
     let cals = crate::forecast::calendars(&app.db, &world).await?;
     let labels = crate::teams::space_labels(&app.db, &world).await?;
-    let goals = tops
-        .iter()
-        .filter(|n| n.archived_at.is_none())
-        .map(|g| card(&world, ctx.user_id, g, &forecasts, &cals, &labels))
-        .collect();
+    // Each goal at the top, followed by the goals beneath it that the person owns or contributes
+    // to, each with a card of its own (GO1). A goal beneath several shows once, after the first.
+    let mut goals = Vec::new();
+    let mut shown: HashSet<Id> = tops.iter().map(|n| n.id).collect();
+    for top in tops.iter().filter(|n| n.archived_at.is_none()) {
+        goals.push(card(&world, me, top, &forecasts, &cals, &labels));
+        let mut stack: Vec<(&Node, &Node)> = world.children_of(top.id).into_iter().rev().map(|k| (k, *top)).collect();
+        while let Some((g, above)) = stack.pop() {
+            if !g.is_goal() || !world.access(me, g.id).can_read() || !shown.insert(g.id) {
+                continue;
+            }
+            if world.access(me, g.id).can_contribute() {
+                let mut c = card(&world, me, g, &forecasts, &cals, &labels);
+                c.within = above.title.clone();
+                goals.push(c);
+            }
+            stack.extend(world.children_of(g.id).into_iter().rev().map(|k| (k, g)));
+        }
+    }
     // Tasks attached to no goal that this person can work on, so they're easy to find and place.
     let loose = |n: &&Node| !n.is_goal() && world.parents.get(&n.id).is_none_or(Vec::is_empty);
     let mut unattached: Vec<&Node> = world

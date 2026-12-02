@@ -81,7 +81,7 @@ unattached tasks; pending invitations and transfers; unread updates.
   with and without JavaScript: one `<h1>`, labelled fields, visible focus, sufficient contrast,
   `lang` set, and landmarks.
 - **G16** Performance: pages are server-rendered with one stylesheet and two small scripts (one
-  deferred), no web fonts or third-party requests, and static files are cached for an hour. The
+  deferred), no web fonts or third-party requests, and static files are checked on every use (no-cache with an ETag; 304 when unchanged), so a release never mixes old styles with new pages. The
   service worker (G20) is the only other script, and it never runs in a page.
 - **G17** Phone widths: from 320px up, no page scrolls sideways and nothing sticks out of the
   screen. Rows wrap; forms stack; tables become one labelled card per row; the path graph keeps
@@ -209,9 +209,11 @@ unattached tasks; pending invitations and transfers; unread updates.
 ## 7. Signed in: Goals (`/goals`)
 
 - **GO1** "+ New goal" button. Goals that feed no other goal in fluxo the person can see, theirs first, then ones they
-  have a role on, then the rest. Every card takes the same four lines: its label (role, private,
-  achieved) with its space ("Personal", the team's name, or "Shared from <team>"); the title on
-  one line; why it matters on one line (two on phone widths), or "Why it matters isn’t set yet."; and one line of facts (forecast P50 · P85 or "nebulous",
+  have a role on, then the rest; each is followed by the goals beneath it that the person owns or
+  contributes to, each with a card of its own (once, even beneath several). Every card takes the same four lines: its label (role, private,
+  achieved) with its space ("Personal", the team's name, or "Shared from <team>"), or for a goal
+  beneath another "Part of <that goal>"; the title on
+  one line; why it matters on one line (two on phone widths), or "Why it matters isn’t set yet."; and one line of facts, two on phone widths (forecast P50 · P85 or "nebulous",
   coverage, the step most critical now). Longer text ends with "…" (the full title is the
   tooltip). Cards don't count the goals or tasks beneath.
 - **GO2** No goals: "No goals yet." with a "+ New goal" button.

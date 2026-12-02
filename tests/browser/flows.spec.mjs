@@ -284,7 +284,7 @@ test('break a goal down and track a task', async ({ page }, info) => {
 test('a goal shows its forecast', async ({ page }, info) => {
   await signInAsAda(page, info);
   await page.goto('/goals');
-  await page.getByRole('link', { name: /Launch the beta/ }).click();
+  await page.locator('a.goal-card', { has: page.getByRole('heading', { name: 'Launch the beta', exact: true }) }).click();
   await expect(page.getByRole('heading', { name: 'Forecast' })).toBeVisible();
   // New goals start with low coverage, so the finish can't be dated yet.
   await expect(page.locator('.figures .v').first()).toHaveText('nebulous');
@@ -323,10 +323,10 @@ test('make a team, bring someone in with a link, move a goal in and invite them 
   await expect(them.getByRole('heading', { level: 1, name: 'Core' })).toBeVisible();
   // Personal goals stay out of view.
   await them.goto('/goals');
-  await expect(them.getByRole('link', { name: /Launch the beta/ })).toHaveCount(0);
+  await expect(them.locator('a.goal-card', { has: them.getByRole('heading', { name: 'Launch the beta', exact: true }) })).toHaveCount(0);
 
   await page.goto('/goals');
-  await page.getByRole('link', { name: /Launch the beta/ }).click();
+  await page.locator('a.goal-card', { has: page.getByRole('heading', { name: 'Launch the beta', exact: true }) }).click();
   await page.getByLabel('Team', { exact: true }).selectOption({ label: 'Core' });
   await page.getByRole('button', { name: 'Move' }).click();
   await expect(page.locator('.space-pill')).toHaveText('Core');
@@ -430,7 +430,7 @@ test('every page meets WCAG 2.1 AA in light and dark (G15)', async ({ browser },
     await page.locator('#app-h').locator('xpath=../..').getByRole('button', { name: 'Save' }).click();
   }
   await page.goto('/goals');
-  const goal = await page.getByRole('link', { name: /Launch the beta/ }).getAttribute('href');
+  const goal = await page.locator('a.goal-card', { has: page.getByRole('heading', { name: 'Launch the beta', exact: true }) }).getAttribute('href');
   await page.goto(goal);
   const task = await page.locator('a[href^="/tasks/"]').first().getAttribute('href');
   await page.goto('/teams');
@@ -472,7 +472,7 @@ test('every page fits a phone screen (G17)', async ({ browser }, info) => {
   for (const path of ['/login', '/signup', '/locked', '/join/not-a-real-link', '/nope']) await check(path);
   await signInAsAda(page, info);
   await page.goto('/goals');
-  const goal = await page.getByRole('link', { name: /Launch the beta/ }).getAttribute('href');
+  const goal = await page.locator('a.goal-card', { has: page.getByRole('heading', { name: 'Launch the beta', exact: true }) }).getAttribute('href');
   await page.goto(goal);
   const task = await page.locator('a[href^="/tasks/"]').first().getAttribute('href');
   await page.goto('/teams');
@@ -515,7 +515,7 @@ test('pages stay readable offline, read-only, and leave with the person (G20)', 
   const page = await context.newPage();
   await signInAsAda(page, info);
   await page.goto('/goals');
-  const goal = await page.getByRole('link', { name: /Launch the beta/ }).getAttribute('href');
+  const goal = await page.locator('a.goal-card', { has: page.getByRole('heading', { name: 'Launch the beta', exact: true }) }).getAttribute('href');
   await page.goto(goal);
   // The worker saves ada's own pages in the background.
   await expect.poll(async () => page.evaluate(async (g) => {

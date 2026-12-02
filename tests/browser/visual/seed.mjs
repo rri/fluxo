@@ -117,7 +117,7 @@ await join(lin, await teamLink(ada, S.sales));
 await ada.goto(`/teams/${S.sales}`); await ada.locator('#leave').getByRole('button', { name: 'Leave team' }).click();
 S.web = await newTeam(kofi, 'Web');
 await kofi.goto(`/teams/${S.web}`);
-await kofi.getByLabel(/Propose a new place/).selectOption({ label: 'Beneath Acme' });
+await kofi.locator('#mv-target').selectOption({ label: 'Beneath Acme' });
 await kofi.getByRole('button', { name: 'Propose' }).click();
 S.teamLink = await teamLink(ada, S.acme, 'Welcome aboard');
 

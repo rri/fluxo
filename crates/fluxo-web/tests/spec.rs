@@ -772,7 +772,16 @@ async fn g9_g16_pages_are_light_and_sign_in_uses_the_system_theme() {
     let req =
         Request::builder().uri("/static/styles.css").header(header::HOST, "fluxo.test").body(Body::empty()).unwrap();
     let res = app.router.clone().oneshot(req).await.unwrap();
-    assert_eq!(res.headers()[header::CACHE_CONTROL], "public, max-age=3600");
+    // Checked on every use, so a new release never mixes old styles with new pages.
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "no-cache");
+    let tag = res.headers()[header::ETAG].clone();
+    let req = Request::builder()
+        .uri("/static/styles.css")
+        .header(header::HOST, "fluxo.test")
+        .header(header::IF_NONE_MATCH, tag)
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(app.router.clone().oneshot(req).await.unwrap().status(), StatusCode::NOT_MODIFIED);
 }
 
 #[tokio::test]

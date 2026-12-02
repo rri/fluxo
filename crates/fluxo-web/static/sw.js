@@ -1,7 +1,8 @@
 // fluxo service worker: keeps pages readable offline (G20). Served from /sw.js; the server fills
 // in BUILD, which changes whenever this file or a static file does.
 //
-// - Static files are kept per build and served from the device.
+// - Static files are kept per build and served from the device. They're fetched past the browser's
+//   cache, so a new build never keeps an older copy.
 // - Focus, Goals, goal pages and task pages are fetched from the network first and a copy is kept;
 //   offline, the copy is shown, marked with when it was saved. No other page is ever kept
 //   (Settings, sign-in, invitations, exports, codes).
@@ -35,7 +36,7 @@ const SIGN_IN_OR_OUT = /^\/(?:login(?:\/2fa|\/recovery)?|logout|signup|setup|joi
 let lastRefresh = 0;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(STATIC).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(STATIC).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

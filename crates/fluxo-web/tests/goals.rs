@@ -78,12 +78,22 @@ async fn break_a_goal_down_into_a_path() {
 
     let r = send(&app, "GET", "/goals", Some(&c), None).await;
     assert!(r.body.contains("Launch fluxo.dev beta"));
-    // Cards don't count what's beneath: every card has the same four lines (GO1).
-    assert!(!r.body.contains("Accounts &#38; auth") && !r.body.contains("2 tasks") && !r.body.contains("descend"));
-    let card = &r.body[r.body.find(r#"<a class="goal-card""#).unwrap()..];
-    let card = &card[..card.find("</a>").unwrap()];
-    for part in [r#"class="card-top""#, "<h2 ", r#"<p class="why">"#, r#"<div class="facts">"#] {
-        assert_eq!(card.matches(part).count(), 1, "{part}");
+    // A goal you own beneath another gets a card of its own, right after the one it feeds, saying
+    // so; cards don't count what's beneath: every card has the same four lines (GO1).
+    assert!(!r.body.contains("2 tasks") && !r.body.contains("descend"));
+    let cards: Vec<&str> =
+        r.body.split(r#"<a class="goal-card""#).skip(1).map(|c| &c[..c.find("</a>").unwrap()]).collect();
+    assert_eq!(cards.len(), 2);
+    assert!(cards[0].contains("Launch fluxo.dev beta") && !cards[0].contains("Part of"));
+    assert!(
+        cards[1].contains("Accounts &#38; auth") && cards[1].contains(">Part of Launch fluxo.dev beta</span>"),
+        "{}",
+        cards[1]
+    );
+    for card in &cards {
+        for part in [r#"class="card-top""#, "<h2 ", r#"<p class="why">"#, r#"<div class="facts">"#] {
+            assert_eq!(card.matches(part).count(), 1, "{part}");
+        }
     }
 
     // A goal beneath another shows where it lives.
