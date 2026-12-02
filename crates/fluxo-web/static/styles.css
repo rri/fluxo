@@ -601,8 +601,8 @@
   .why.missing, .why.missing a { color: var(--text-3); font-style: italic; }
 
   /* Goal cards (Goals): one column, top to bottom (the order is the goals' order), every card the
-     same height: kind and space (or the goal it's part of); the title, then why it matters, two lines each at most; then
-     two lines of facts. Longer text ends in an ellipsis. */
+     same height: kind and space (or the goal it's part of); the title, then why it matters; then the
+     facts. Wide screens give each one line, phones two. Longer text ends in an ellipsis. */
   .goal-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .goal-stack > * { margin: 0; }
   .goal-stack + section { margin-top: var(--gap-section); }
@@ -637,6 +637,13 @@
   .goal-card .facts .crit { grid-area: crit; }
   .goal-card .facts b { font-weight: var(--weight-medium); color: var(--text); }
   .goal-card .facts b.mono { font: var(--weight-bold) var(--text-sm) var(--mono); }
+  /* Wide screens: one line each for the title and why, and the facts share one line. */
+  @media (min-width: 641px) {
+    .goal-card :is(h2, .why) { -webkit-line-clamp: 1; line-clamp: 1; }
+    .goal-card .words { height: calc(1.35 * var(--text-lg) + var(--s-1) + 1.5 * var(--text-md)); }
+    .goal-card .facts { grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "fin cov crit"; }
+    .goal-card .facts:has(.fin:empty) { grid-template-areas: "cov crit crit"; }
+  }
 
   /* The kind-specific fields of "Add a step": both show without JavaScript, one with it. */
   .kind-fields { margin-top: var(--s-4); }

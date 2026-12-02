@@ -215,9 +215,10 @@ unattached tasks; pending invitations and transfers; unread updates.
   the same height: the label (role, private, achieved)
   with the space ("Personal", the team's name, or "Shared from <team>"), or for a goal beneath
   another "Part of <that goal>"; the title, then why it matters (or "Why it matters isn’t set
-  yet."), each up to two lines, the why right under the title; then, below a rule, two lines of
-  facts: "Finish" (P50 · P85 or "nebulous"; none once achieved) with "Coverage", and "Critical now"
-  with the step most critical now (on phones: Finish, then Coverage with Critical now). Longer text
+  yet."), each one line on wide screens and up to two on phones, the why right under the title; then, below a rule, the
+  facts: "Finish" (P50 · P85 or "nebulous"; none once achieved), "Coverage", and "Critical now"
+  with the step most critical now, on one line on wide screens (on phones: Finish, then Coverage
+  with Critical now). Longer text
   ends with "…" (the full title is the tooltip). Cards don't count the goals or tasks beneath.
 - **GO2** No goals: "No goals yet." with a "+ New goal" button.
 - **GO3** Tasks attached to no goal that the person can contribute to are listed under "Tasks not
