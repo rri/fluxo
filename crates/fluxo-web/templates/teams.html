@@ -32,7 +32,7 @@
       <div class="field"><label for="nt-name">Name</label><input id="nt-name" name="name" class="input" value="{{ name }}" maxlength="60" required{% if error.is_some() %} autofocus{% endif %}></div>
       <div class="field"><label for="nt-parent">Beneath</label>
         <select id="nt-parent" name="parent" class="input" aria-describedby="nt-parent-hint">
-          <option value="">No team: start a new hierarchy</option>
+          <option value="">No team: start a new organization</option>
           {% for o in parents %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
         </select>
         <p class="help" id="nt-parent-hint">Members of the team above won’t see its goals. Unless you’re that team’s Manager, its Manager must accept the new team first; until then it has no team above it.</p></div>

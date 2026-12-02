@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT team_id, user_id FROM manager_requests WHERE id = ? AND status = 'pending'",
+  "query": "SELECT team_id, to_user FROM manager_offers WHERE status = 'pending' AND team_id IN (SELECT value FROM json_each(?))",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Integer"
       },
       {
-        "name": "user_id",
+        "name": "to_user",
         "ordinal": 1,
         "type_info": "Integer"
       }
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "d82a4193f862fe4f8b4653665e4a31fabe715076a0a4b74f7a09095d627fa0a2"
+  "hash": "254c51d1f1a8f473dd5264464bb3d25b382a83cf1d659e99f6cc61c9e2ad7a7b"
 }

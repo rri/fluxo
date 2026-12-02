@@ -41,11 +41,9 @@
         <span class="small grow muted">{% if own_names.len() > 1 || managed_above %}Others manage it too.{% else %}If you step down, it has no Manager until a member takes the role.{% endif %}</span><button class="btn sm ghost">Step down</button></form>
       {% endif %}
       {% else if !own_names.is_empty() %}
-      <p class="small">Managers: <b>{{ own_names|join(", ") }}</b>. Only Managers change where {{ name }} sits in the hierarchy.{% if managed_above %} Managers of the teams above act for it too.{% endif %}</p>
+      <p class="small">Managers: <b>{{ own_names|join(", ") }}</b>. Only Managers change where {{ name }} sits.{% if managed_above %} Managers of the teams above act for it too.{% endif %}</p>
       {% else if managed_above %}
-      <form class="cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="{% if asked %}cancel_request{% else %}ask_manager{% endif %}">
-        {% if asked %}{% call ui::desc("{} has no Manager of its own"|format(name), "You asked to be one. A Manager of a team above will answer.") %}<button class="btn sm ghost">Withdraw the request</button>
-        {% else %}{% call ui::desc("{} has no Manager of its own"|format(name), "Managers of the teams above act for it. You can ask them to make you a Manager.") %}<button class="btn sm">Ask to be a Manager</button>{% endif %}</form>
+      <p class="small"><b>{{ name }}</b> has no Manager of its own. Managers of the teams above act for it, and can make a member a Manager.</p>
       {% else %}
       <form class="cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="claim_manager">
         {% call ui::desc("{} has no Manager"|format(name), "Until a member takes the role, where the team sits can’t change.") %}
@@ -110,8 +108,8 @@
   </section>
   {% endif %}
 
-  <section id="hierarchy" aria-labelledby="hierarchy-h">
-    {% call ui::head("hierarchy-h", "Hierarchy", "Teams in the same hierarchy can share goals. Managers decide where teams sit") %}
+  <section id="organization" aria-labelledby="organization-h">
+    {% call ui::head("organization-h", "Organization", "Teams in the same organization can share goals. Managers decide where teams sit") %}
     <div class="card pad">
       <p class="small">{% if parent.is_empty() %}<b>{{ name }}</b> has no team above it.{% else %}<b>{{ name }}</b> sits beneath <b>{{ parent }}</b>.{% endif %}
         {% if children.is_empty() %}No teams sit beneath it.{% else %}Beneath it:
@@ -128,14 +126,20 @@
       {% endfor %}
     </ul>
     {% endif %}
-    {% if !requests.is_empty() %}
-    <ul class="list card">
-      {% for r in requests %}
-      <li class="row wrap"><span class="grow small">{{ r.1 }}</span>
-        <form method="post" action="/teams/manager-requests/{{ r.0 }}">{% call ui::csrf() %}<input type="hidden" name="from" value="{{ id }}">
-          <button class="btn sm ghost" name="answer" value="decline">Decline</button><button class="btn sm primary" name="answer" value="accept">Accept</button></form></li>
+    {% if !org_teams.is_empty() %}
+    <div class="card">
+      <h3 class="card-title">Teams in {{ name }}’s organization</h3>
+      <ul class="list">
+      {% for t in org_teams %}
+        <li class="row wrap"><span class="desc small"><b>{{ t.path }}</b><span class="line xs faint">{{ t.members }}</span></span>
+          {% for o in t.offers %}<form class="inline-form" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="cancel_offer"><input type="hidden" name="moving" value="{{ t.id }}"><input type="hidden" name="user" value="{{ o.0 }}"><button class="btn sm ghost">Withdraw the offer to {{ o.1 }}</button></form>{% endfor %}
+          {% if !t.options.is_empty() %}<form class="cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="offer_manager"><input type="hidden" name="moving" value="{{ t.id }}">
+            <label class="sr-only" for="og-{{ t.id }}">Member of {{ t.path }} to make a Manager</label>
+            <select id="og-{{ t.id }}" name="user" class="input sm w-auto">{% for o in t.options %}<option value="{{ o.0 }}">{{ o.1 }}</option>{% endfor %}</select>
+            <button class="btn sm">Offer the role</button></form>{% endif %}</li>
       {% endfor %}
-    </ul>
+      </ul>
+    </div>
     {% endif %}
     {% if !move_targets.is_empty() || has_parent || am_manager %}
     <form class="card pad" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="propose">
@@ -149,7 +153,7 @@
           <option value="none">No team above it</option>
           {% for o in move_targets %}<option value="{{ o.value }}">Beneath {{ o.label }}</option>{% endfor %}
         </select>
-        <p class="help" id="mv-hint">{% if am_manager %}A Manager of the team it moves beneath, of the team it leaves, and of any team above whose limits it would leave must accept.{% if own_pending %} A proposal for {{ name }} is already waiting.{% endif %} Shares the new place doesn’t allow will end.{% else if own_names.is_empty() && !managed_above %}Only a Manager can propose this, and {{ name }} has none. Take the role under Members first.{% else %}Only a Manager of {{ name }} can propose this.{% endif %}</p></div>
+        <p class="help" id="mv-hint">{% if am_manager %}A Manager of the team it joins, and of the largest organization it leaves, must accept.{% if own_pending %} A proposal for {{ name }} is already waiting.{% endif %} Shares the new place doesn’t allow will end.{% else if own_names.is_empty() && !managed_above %}Only a Manager can propose this, and {{ name }} has none. Take the role under Members first.{% else %}Only a Manager of {{ name }} can propose this.{% endif %}</p></div>
       {% call ui::save("Propose") %}
       </fieldset>
     </form>
@@ -181,11 +185,13 @@
       </div>
       {% if !can_inherit %}<p class="xs faint mt-8">* None for {{ name }}, which has no team above it. Applies to teams that inherit it.</p>{% endif %}
 
-      <h3 class="small mt-20">Limits for {{ name }} and every team beneath it</h3>
-      <label class="check small mt-8"><input type="checkbox" name="ceil_in" value="1"{% if ceil_share_in %} checked{% endif %}><span>Shares <b>into</b> this part of the hierarchy come only from inside it.</span></label>
-      <label class="check small mt-8"><input type="checkbox" name="ceil_out" value="1"{% if ceil_share_out %} checked{% endif %}><span>Shares <b>out of</b> this part of the hierarchy go only to teams inside it.</span></label>
-      <label class="check small mt-8"><input type="checkbox" name="ceil_names" value="1"{% if ceil_names %} checked{% endif %}><span><b>Names</b> in this part of the hierarchy are seen only from inside it.</span></label>
-      <p class="xs faint mt-8">Teams within this hierarchy cannot override these limits.</p>
+      <h3 class="small mt-20">Limits for {{ name }}’s organization</h3>
+      <fieldset class="mt-8"{% if !am_manager %} disabled aria-describedby="lim-why"{% endif %}>
+      <label class="check small"><input type="checkbox" name="ceil_in" value="1"{% if ceil_share_in %} checked{% endif %}><span>Shares <b>into</b> it come only from inside it.</span></label>
+      <label class="check small mt-8"><input type="checkbox" name="ceil_out" value="1"{% if ceil_share_out %} checked{% endif %}><span>Shares <b>out of</b> it go only to teams inside it.</span></label>
+      <label class="check small mt-8"><input type="checkbox" name="ceil_names" value="1"{% if ceil_names %} checked{% endif %}><span><b>Names</b> in it are seen only from inside it.</span></label>
+      </fieldset>
+      <p class="xs faint mt-8" id="lim-why">Teams in it can’t override these limits.{% if !am_manager %} Only its Managers change them.{% endif %}</p>
       {% if !ceilings_above.is_empty() %}
       <div class="callout info mt-12">{% for c in ceilings_above %}<p>{{ c }}</p>{% endfor %}<p>These apply here too.</p></div>
       {% endif %}

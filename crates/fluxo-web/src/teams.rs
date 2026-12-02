@@ -1,9 +1,9 @@
 //! Teams (docs/teams.md): creating them, members and invitation links, leaving and removal (and a
-//! team ending), the Manager role, hierarchies and their proposals, policies, sharing goals between teams, claiming
+//! team ending), the Manager role, organizations and their proposals, policies, sharing goals between teams, claiming
 //! items without an owner, and moving Personal goals into a team.
 //!
 //! Every team page and action needs membership of that team. Teams you're not in are never shown
-//! except by name, in your trees, where their policies allow (P3).
+//! except by name, in your organizations, where their policies allow (P3).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -48,7 +48,22 @@ pub async fn is_member(db: &SqlitePool, team: Id, user: Id) -> Result<bool> {
         > 0)
 }
 
-/// Do `a` and `b` share a team? Then each already sees the other's name (P26).
+/// Does `viewer` know `person` by name (principle 9)? Teammates do, and so do Managers of an
+/// organization `person` is in.
+async fn knows(db: &SqlitePool, viewer: Id, person: Id) -> Result<bool> {
+    if share_a_team(db, viewer, person).await? {
+        return Ok(true);
+    }
+    let managed = managed_by(db, viewer).await?;
+    if managed.is_empty() {
+        return Ok(false);
+    }
+    let theirs = mine(db, person).await?;
+    let f = forest(db, &theirs).await?;
+    Ok(theirs.iter().any(|t| f.chain(*t).iter().any(|a| managed.contains(a))))
+}
+
+/// Do `a` and `b` share a team?
 async fn share_a_team(db: &SqlitePool, a: Id, b: Id) -> Result<bool> {
     Ok(sqlx::query_scalar!(
         "SELECT COUNT(*) FROM team_members x JOIN team_members y ON x.team_id = y.team_id WHERE x.user_id = ? AND y.user_id = ?",
@@ -60,7 +75,7 @@ async fn share_a_team(db: &SqlitePool, a: Id, b: Id) -> Result<bool> {
         > 0)
 }
 
-/// Each team's own Managers, for every team in `f` (T30).
+/// Each team's own Managers, for every team in `f` (principle 3).
 pub async fn own_managers(db: &SqlitePool, f: &Forest) -> Result<HashMap<Id, HashSet<Id>>> {
     let ids = json_ids(f.teams.keys());
     let mut out: HashMap<Id, HashSet<Id>> = HashMap::new();
@@ -85,14 +100,14 @@ pub async fn managed_by(db: &SqlitePool, user: Id) -> Result<HashSet<Id>> {
         .collect())
 }
 
-/// Everyone who manages `team` now: its own Managers and those of every team above it (T35).
+/// Everyone who manages `team` now: its own Managers and those of every team above it (principle 4).
 pub async fn managers_of(db: &SqlitePool, team: Id) -> Result<HashSet<Id>> {
     let f = forest(db, &HashSet::from([team])).await?;
     let own = own_managers(db, &f).await?;
     Ok(f.managers(team, &own))
 }
 
-/// The whole trees containing `seeds`, and nothing else.
+/// The whole organizations containing `seeds`, and nothing else.
 pub async fn forest(db: &SqlitePool, seeds: &HashSet<Id>) -> Result<Forest> {
     if seeds.is_empty() {
         return Ok(Forest::default());
@@ -282,7 +297,7 @@ pub fn describe(e: &TeamEvent, names: &HashMap<Id, String>, me: Id, read: i64) -
             String::new(),
             format!(" between {} and {}", s("from"), s("to")),
             match s("why").as_str() {
-                "policy" => "A team policy or the hierarchy no longer allows it.".into(),
+                "policy" => "A team policy or the organization no longer allows it.".into(),
                 "ended" => "One of the teams ended.".into(),
                 _ => String::new(),
             },
@@ -328,7 +343,7 @@ pub fn describe(e: &TeamEvent, names: &HashMap<Id, String>, me: Id, read: i64) -
             team,
             href,
             " has no Manager of its own now".into(),
-            "Managers of the teams above it act for it. Members can ask them for the role on the team page.".into(),
+            "Managers of the teams above it act for it, and can make a member a Manager.".into(),
         ),
         "move_withdrawn" => (
             "A proposal to move".into(),
@@ -336,7 +351,7 @@ pub fn describe(e: &TeamEvent, names: &HashMap<Id, String>, me: Id, read: i64) -
             href,
             " was withdrawn".into(),
             match s("why").as_str() {
-                "managers" => "Only Managers propose changes to the hierarchy now.".into(),
+                "managers" => "Only Managers change organizations now.".into(),
                 "stale" => "Whoever proposed it is no longer a Manager, or the team has moved since.".into(),
                 _ => String::new(),
             },
@@ -374,12 +389,12 @@ pub fn describe(e: &TeamEvent, names: &HashMap<Id, String>, me: Id, read: i64) -
 
 // ---------------------------------------------------------------- waiting on you
 
-/// Hierarchy proposals `user` can approve.
+/// Proposals to move teams `user` can approve.
 pub async fn waiting(db: &SqlitePool, user: Id) -> Result<Vec<Waiting>> {
     let mut out = Vec::new();
     for m in pending_moves_for(db, user).await? {
         out.push(Waiting {
-            href: format!("/teams/{}#hierarchy-h", m.approve_in),
+            href: format!("/teams/{}#organization-h", m.approve_in),
             initials: initials(&m.proposer),
             who: m.proposer,
             text: m.text,
@@ -387,7 +402,6 @@ pub async fn waiting(db: &SqlitePool, user: Id) -> Result<Vec<Waiting>> {
         });
     }
     out.extend(offers_for(db, user).await?);
-    out.extend(requests_for(db, user).await?);
     Ok(out)
 }
 
@@ -402,7 +416,7 @@ struct PendingMove {
     text: String,
 }
 
-/// A waiting proposal, with the teams that must accept it and who has (T34).
+/// A waiting proposal, with the teams that must accept it and who has (T33).
 struct Pending {
     id: Id,
     team: Id,
@@ -475,8 +489,8 @@ impl Viewer<'_> {
     }
 }
 
-/// The proposer as `me` may see them: by name if they share a team, otherwise as a Manager of
-/// the moving team (P26).
+/// The proposer as `me` may see them: by name if `me` knows them (principle 9), otherwise as a
+/// Manager of the moving team.
 async fn proposer_label(
     db: &SqlitePool,
     me: Id,
@@ -484,7 +498,7 @@ async fn proposer_label(
     team_name: &str,
     names: &HashMap<Id, String>,
 ) -> Result<String> {
-    Ok(if share_a_team(db, me, p.proposer).await? {
+    Ok(if knows(db, me, p.proposer).await? {
         names.get(&p.proposer).cloned().unwrap_or_else(|| "Someone".into())
     } else {
         format!("A Manager of {team_name}")
@@ -512,39 +526,6 @@ async fn pending_moves_for(db: &SqlitePool, user: Id) -> Result<Vec<PendingMove>
         let who = proposer_label(db, user, p, &x, &names).await?;
         let text = v.text(p, "");
         out.push(PendingMove { proposer: who, approve_in, text: text.trim_start().to_string() });
-    }
-    Ok(out)
-}
-
-/// Requests for the Manager role that `user` can answer, as a Manager above the team (P30).
-async fn requests_for(db: &SqlitePool, user: Id) -> Result<Vec<Waiting>> {
-    let managed = managed_by(db, user).await?;
-    if managed.is_empty() {
-        return Ok(Vec::new());
-    }
-    let f = forest(db, &managed).await?;
-    let mut out = Vec::new();
-    for r in sqlx::query!(
-        r#"SELECT q.team_id, u.username, t.name FROM manager_requests q JOIN users u ON u.id = q.user_id
-           JOIN teams t ON t.id = q.team_id WHERE q.status = 'pending' ORDER BY q.created_at"#
-    )
-    .fetch_all(db)
-    .await?
-    {
-        if let Some(a) = f
-            .teams
-            .contains_key(&r.team_id)
-            .then(|| f.chain(r.team_id))
-            .and_then(|c| c.into_iter().find(|a| managed.contains(a)))
-        {
-            out.push(Waiting {
-                href: format!("/teams/{a}#hierarchy-h"),
-                initials: initials(&r.username),
-                who: r.username,
-                text: "asks to be a Manager of".into(),
-                subject: r.name,
-            });
-        }
     }
     Ok(out)
 }
@@ -640,7 +621,7 @@ pub async fn reconcile_roles(db: &SqlitePool, teams: &[Id]) -> Result<()> {
     Ok(())
 }
 
-/// End every share in the trees of `seeds` that the hierarchy and policies no longer allow (T12),
+/// End every share in the organizations of `seeds` that the organization and policies no longer allow (T12),
 /// telling both teams, then tidy the roles that relied on them.
 pub async fn reconcile_shares(db: &SqlitePool, seeds: &HashSet<Id>) -> Result<()> {
     let f = forest(db, seeds).await?;
@@ -785,8 +766,7 @@ pub async fn leave(app: &AppState, team: Id, who: Id, actor: Id) -> Result<Left>
     )
     .execute(&mut *tx)
     .await?;
-    // Someone who goes stops being one of its Managers (T33), and their offers of the role, and
-    // requests for it, lapse. Proposals they can no longer stand behind are withdrawn afterwards.
+    // Someone who goes stops being one of its Managers (T31), and their offers of the role lapse. Proposals they can no longer stand behind are withdrawn afterwards.
     let was_manager = sqlx::query!("DELETE FROM team_managers WHERE team_id = ? AND user_id = ?", team, who)
         .execute(&mut *tx)
         .await?
@@ -798,15 +778,6 @@ pub async fn leave(app: &AppState, team: Id, who: Id, actor: Id) -> Result<Left>
         t,
         team,
         who,
-        who
-    )
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query!(
-        "UPDATE manager_requests SET status = 'cancelled', resolved_at = ?
-         WHERE status = 'pending' AND team_id = ? AND user_id = ?",
-        t,
-        team,
         who
     )
     .execute(&mut *tx)
@@ -1000,7 +971,6 @@ fn done_text(key: Option<&str>) -> Option<&'static str> {
         "proposed" => "Proposed. Waiting for the Managers who must accept.",
         "manager" => "You’re a Manager now.",
         "stepped_down" => "You’re no longer a Manager of this team.",
-        "asked" => "Asked. A Manager of a team above will answer.",
         "accepted" => "Accepted. Waiting for the other teams that must accept.",
         "offered" => "Offered. They become a Manager when they accept.",
         "moved" => "Moved.",
@@ -1121,7 +1091,7 @@ pub async fn create(State(app): State<Shared>, jar: CookieJar, Form(f): Form<New
     let mut tx = app.db.begin().await?;
     // Every team starts by inheriting its whole policy (P19): from the team above, or, for a team
     // at the top, from whichever team it later moves beneath.
-    let rows = fluxo_core::teams::WHOLE_TREE;
+    let rows = fluxo_core::teams::WHOLE_ORG;
     sqlx::query!(
         "INSERT INTO teams (id, name, parent_id, created_by, created_at, inherit_rows) VALUES (?, ?, ?, ?, ?, ?)",
         id,
@@ -1155,11 +1125,11 @@ pub struct MemberRow {
     pub username: String,
     pub initials: String,
     pub me: bool,
-    /// One of the team's own Managers (T30).
+    /// One of the team's own Managers (principle 3).
     pub manager: bool,
-    /// A Manager of a team above it, so of this one too (T35).
+    /// A Manager of a team above it, so of this one too (principle 4).
     pub manages_above: bool,
-    /// Whether I may remove them: only a Manager removes a Manager (T36).
+    /// Whether I may remove them: only a Manager removes a Manager (T31).
     pub can_remove: bool,
     pub joined: String,
 }
@@ -1178,6 +1148,17 @@ pub struct ShareRow {
     pub goal: String,
     pub href: String,
     pub team: String,
+}
+
+/// A team in the organization, as its Managers see it.
+pub struct OrgTeam {
+    pub id: Id,
+    pub path: String,
+    /// "ada (Manager), kofi, lin (offered the role)".
+    pub members: String,
+    /// Members the role can be offered to, and those it's offered to.
+    pub options: Vec<(Id, String)>,
+    pub offers: Vec<(Id, String)>,
 }
 
 pub struct MoveRow {
@@ -1232,11 +1213,11 @@ struct TeamPage<'a> {
     children: Vec<(Id, String, bool)>,
     moves: Vec<MoveRow>,
     move_targets: Vec<Option_>,
-    /// The teams its Managers can move from here: this one and those beneath it (T35).
+    /// The teams its Managers can move from here: this one and those beneath it (principle 4).
     moving_options: Vec<Option_>,
-    /// Requests for the role from members of teams beneath (P30): (request, text).
-    requests: Vec<(Id, String)>,
-    /// A Manager of this team, its own or from above (T30, T35).
+    /// For its Managers: every team in its organization, with its members (principle 5).
+    org_teams: Vec<OrgTeam>,
+    /// A Manager of this team, its own or from above (principles 3, 4).
     am_manager: bool,
     am_own_manager: bool,
     /// A proposal for this team is waiting, so another can't be made.
@@ -1244,8 +1225,6 @@ struct TeamPage<'a> {
     /// Its own Managers' names; and whether teams above have Managers who act for it.
     own_names: Vec<String>,
     managed_above: bool,
-    /// I've asked the Managers above for the role.
-    asked: bool,
     /// Some member is a Manager of the team, so Remove is disabled beside them for non-Managers.
     manager_listed: bool,
     /// Members the role is offered to, waiting for their answer.
@@ -1319,7 +1298,7 @@ pub async fn show(
     let Some(team) = f.teams.get(&id) else { return Ok(not_found()) };
     let names = store::usernames(db).await?;
     let t = now();
-    // The Managers (T30, T35): its own, and those of every team above it.
+    // The Managers (principles 3, 4): its own, and those of every team above it.
     let managed = managed_by(db, me).await?;
     let own = own_managers(db, &f).await?;
     let managers = f.managers(id, &own);
@@ -1339,7 +1318,7 @@ pub async fn show(
         me: r.id == me,
         manager: own_here.contains(&r.id),
         manages_above: managers.contains(&r.id) && !own_here.contains(&r.id),
-        // Only a Manager can remove a Manager (T36).
+        // Only a Manager can remove a Manager (T31).
         can_remove: !managers.contains(&r.id) || am_manager,
         username: r.username,
         joined: date(r.joined_at),
@@ -1363,14 +1342,7 @@ pub async fn show(
     let own_names: Vec<String> = members.iter().filter(|m| m.manager).map(|m| m.username.clone()).collect();
     let manager_listed = members.iter().any(|m| m.manager || m.manages_above);
     let managed_above = managers.len() > own_here.len();
-    let asked = sqlx::query_scalar!(
-        "SELECT COUNT(*) FROM manager_requests WHERE team_id = ? AND user_id = ? AND status = 'pending'",
-        id,
-        me
-    )
-    .fetch_one(db)
-    .await?
-        > 0;
+
     let shown_since = t - 30 * 86_400;
     let invites = sqlx::query!(
         r#"SELECT i.id AS "id!", i.note, i.created_by, i.created_at, i.expires_at, i.used_by, i.answer, i.revoked_at
@@ -1430,7 +1402,7 @@ pub async fn show(
     }
     // One proposal per team at a time: while its own waits, the form can't be used for it.
     let own_pending = moves.iter().any(|m| m.own);
-    // What its Managers can move: this team and every team beneath it (T35).
+    // What its Managers can move: this team and every team beneath it (principle 4).
     let mut moving_options = Vec::new();
     if am_manager {
         moving_options.push(Option_ { value: id, label: team.name.clone(), selected: true });
@@ -1451,20 +1423,48 @@ pub async fn show(
         .map(|t| Option_ { value: *t, label: f.path_for(*t, &mine, &managed), selected: false })
         .collect::<Vec<_>>();
     move_targets.sort_by_key(|a| a.label.to_lowercase());
-    // Members of teams beneath asking for the role, for its Managers to answer (P30).
-    let mut requests = Vec::new();
+    // Its Managers see every team in its organization and their members (principle 5).
+    let mut org_teams = Vec::new();
     if am_manager {
-        for r in sqlx::query!(
-            r#"SELECT q.id AS "id!", q.team_id, u.username FROM manager_requests q JOIN users u ON u.id = q.user_id
-               WHERE q.status = 'pending' ORDER BY q.created_at"#
+        let below: Vec<Id> = f.subtree(id).into_iter().filter(|t| *t != id).collect();
+        let below_ids = json_ids(&below);
+        let offered: HashSet<(Id, Id)> = sqlx::query!(
+            "SELECT team_id, to_user FROM manager_offers WHERE status = 'pending' AND team_id IN (SELECT value FROM json_each(?))",
+            below_ids
         )
         .fetch_all(db)
         .await?
-        {
-            if scope.contains(&r.team_id) && r.team_id != id || (r.team_id == id && own_here.is_empty()) {
-                requests.push((r.id, format!("{} asks to be a Manager of {}", r.username, f.teams[&r.team_id].name)));
+        .into_iter()
+        .map(|r| (r.team_id, r.to_user))
+        .collect();
+        for t in below {
+            let people = self::members(db, t).await?;
+            let mine_here = own.get(&t).cloned().unwrap_or_default();
+            let mut listed = Vec::new();
+            let mut options = Vec::new();
+            let mut offers = Vec::new();
+            for (u, name) in people {
+                if mine_here.contains(&u) {
+                    listed.push(format!("{name} (Manager)"));
+                } else if offered.contains(&(t, u)) {
+                    listed.push(format!("{name} (offered the role)"));
+                    offers.push((u, name));
+                } else {
+                    listed.push(name.clone());
+                    if u != me {
+                        options.push((u, name));
+                    }
+                }
             }
+            org_teams.push(OrgTeam {
+                id: t,
+                path: f.path_for(t, &mine, &managed),
+                members: listed.join(", "),
+                options,
+                offers,
+            });
         }
+        org_teams.sort_by_key(|o| o.path.to_lowercase());
     }
     let share_rows = |incoming: bool| async move {
         let rows = sqlx::query!(
@@ -1535,7 +1535,7 @@ pub async fn show(
                 what.push("names");
             }
             let shown = if f.name_visible(a, &mine) { f.teams[&a].name.clone() } else { "A team above".into() };
-            (!what.is_empty()).then(|| format!("{shown} keeps {} inside its part of the hierarchy.", what.join(", ")))
+            (!what.is_empty()).then(|| format!("{shown} keeps {} inside its organization.", what.join(", ")))
         })
         .collect();
     // Items without an owner, for any member to claim (T13, P15). Private ones are named only for
@@ -1590,13 +1590,12 @@ pub async fn show(
         moves,
         move_targets,
         moving_options,
-        requests,
+        org_teams,
         am_manager,
         am_own_manager: own_here.contains(&me),
         own_pending,
         own_names,
         managed_above,
-        asked,
         manager_listed,
         offers,
         offer_options,
@@ -1604,7 +1603,7 @@ pub async fn show(
         shares_in,
         shares_out,
         policy,
-        inherit_all: has_parent && own.inherit_rows == fluxo_core::teams::WHOLE_TREE,
+        inherit_all: has_parent && own.inherit_rows == fluxo_core::teams::WHOLE_ORG,
         inherit_from,
         can_inherit: has_parent,
         ceil_share_in: p.ceil_share_in,
@@ -1640,7 +1639,7 @@ pub struct TeamForm {
     node: Id,
     #[serde(default)]
     target: String,
-    /// The team to move, when a Manager moves a team beneath this one (T35); 0 for this team.
+    /// The team to move, when a Manager moves a team beneath this one (principle 4); 0 for this team.
     #[serde(default)]
     moving: Id,
     #[serde(default)]
@@ -1723,7 +1722,7 @@ pub async fn act(
             if f.user == me {
                 return leave_self(&app, &ctx, id, &f.confirm).await;
             }
-            // Only a Manager can remove a Manager (T36).
+            // Only a Manager can remove a Manager (T31).
             let managers = managers_of(db, id).await?;
             if managers.contains(&f.user) && !managers.contains(&me) {
                 return Ok(back(id, "error=remove_manager", "members-h"));
@@ -1734,8 +1733,8 @@ pub async fn act(
             }
         }
         "leave" => leave_self(&app, &ctx, id, &f.confirm).await,
-        "claim_manager" | "offer_manager" | "cancel_offer" | "step_down" | "ask_manager" | "cancel_request" => {
-            manager_action(&app, &ctx, id, &f.action, f.user).await
+        "claim_manager" | "offer_manager" | "cancel_offer" | "step_down" => {
+            manager_action(&app, &ctx, id, f.moving, &f.action, f.user).await
         }
         "propose" => {
             let target: Option<Id> = match f.target.trim() {
@@ -1790,7 +1789,7 @@ async fn leave_self(app: &AppState, ctx: &Ctx, team: Id, confirm: &str) -> Resul
     }
 }
 
-// ---------------------------------------------------------------- hierarchy proposals
+// ---------------------------------------------------------------- proposals to move teams
 
 /// What became of a proposal.
 pub enum Proposal {
@@ -1801,8 +1800,8 @@ pub enum Proposal {
     Forbidden,
 }
 
-/// Propose a new place for `team`: beneath `to`, or with no team above it (T34). The proposer must
-/// be one of its Managers (its own, or a team's above it, T35), and `to` a team whose name they
+/// Propose a new place for `team`: beneath `to`, or with no team above it (T33). The proposer must
+/// be one of its Managers (its own, or a team's above it, principle 4), and `to` a team whose name they
 /// can see (P26). Every team in [`Forest::consents`] must then accept through one of its
 /// Managers; the proposer accepts at once for every team they manage (P25).
 pub async fn propose(app: &AppState, me: Id, team: Id, to: Option<Id>) -> Result<Proposal> {
@@ -1868,7 +1867,7 @@ async fn cancel_move(db: &SqlitePool, mid: Id) -> Result<()> {
 }
 
 /// Carry out a proposal once every team that must accept has, through someone who is still one
-/// of its Managers. Everything is checked again here against the hierarchy as it is now: a team
+/// of its Managers. Everything is checked again here against the organizations as they are now: a team
 /// that has moved meanwhile, or a proposer who is no longer a Manager, withdraws it; an acceptance
 /// from someone no longer a Manager is cleared; a team that must now accept too (a limit switched
 /// on since) is added. Returns whether it happened.
@@ -1963,12 +1962,12 @@ async fn try_apply_move(app: &AppState, mid: Id) -> Result<bool> {
     {
         team_event(db, p, None, None, "child_left", json!({ "team": name, "now": parent })).await?;
     }
-    tracing::info!(team = m.team_id, parent = ?m.new_parent_id, "team moved in the hierarchy");
+    tracing::info!(team = m.team_id, parent = ?m.new_parent_id, "team moved");
     reconcile_shares(db, &seeds).await?;
     Ok(true)
 }
 
-/// Re-check every waiting proposal after Managers or the hierarchy change: those whose proposer
+/// Re-check every waiting proposal after Managers or organizations change: those whose proposer
 /// no longer manages the team are withdrawn (P27), and acceptances from people who no longer
 /// manage the team they accepted for are cleared.
 pub async fn tidy_moves(app: &AppState) -> Result<()> {
@@ -2013,10 +2012,10 @@ async fn propose_move(app: &AppState, ctx: &Ctx, page_team: Id, moving: Id, targ
         }
     }
     Ok(match propose(app, ctx.user_id, moving, target).await? {
-        Proposal::Moved => back(page_team, "done=moved", "hierarchy-h"),
-        Proposal::Proposed => back(page_team, "done=proposed", "hierarchy-h"),
-        Proposal::Refused("same") => back(page_team, "", "hierarchy-h"),
-        Proposal::Refused(e) => back(page_team, &format!("error={e}"), "hierarchy-h"),
+        Proposal::Moved => back(page_team, "done=moved", "organization-h"),
+        Proposal::Proposed => back(page_team, "done=proposed", "organization-h"),
+        Proposal::Refused("same") => back(page_team, "", "organization-h"),
+        Proposal::Refused(e) => back(page_team, &format!("error={e}"), "organization-h"),
         Proposal::Forbidden => forbidden(),
     })
 }
@@ -2033,7 +2032,7 @@ pub struct AnswerForm {
 /// Where to go after answering on a team page: back to it, if it's one of yours.
 async fn back_to(db: &SqlitePool, me: Id, from: Id, query: &str) -> Result<Response> {
     Ok(if from != 0 && is_member(db, from, me).await? {
-        back(from, query, "hierarchy-h")
+        back(from, query, "organization-h")
     } else {
         Redirect::to("/teams").into_response()
     })
@@ -2069,20 +2068,20 @@ pub async fn answer_move(
             .map(|r| (r.team_id, r.ok_by))
             .collect();
     let seeds: HashSet<Id> = waiting.iter().map(|w| w.0).chain([m.team_id]).collect();
-    let tree = forest(db, &seeds).await?;
-    let own = own_managers(db, &tree).await?;
+    let organization = forest(db, &seeds).await?;
+    let own = own_managers(db, &organization).await?;
     let mine = mine(db, me).await?;
-    let involved = seeds.iter().any(|t| mine.contains(t) || tree.managers(*t, &own).contains(&me));
+    let involved = seeds.iter().any(|t| mine.contains(t) || organization.managers(*t, &own).contains(&me));
     if !involved {
         return Ok(not_found());
     }
     let can_fill: Vec<Id> = waiting
         .iter()
-        .filter(|(t, ok)| ok.is_none() && tree.managers(*t, &own).contains(&me))
+        .filter(|(t, ok)| ok.is_none() && organization.managers(*t, &own).contains(&me))
         .map(|(t, _)| *t)
         .collect();
     match f.answer.as_str() {
-        "cancel" if tree.managers(m.team_id, &own).contains(&me) => cancel_move(db, mid).await?,
+        "cancel" if organization.managers(m.team_id, &own).contains(&me) => cancel_move(db, mid).await?,
         "decline" if !can_fill.is_empty() => {
             cancel_move(db, mid).await?;
             team_event(db, m.team_id, None, None, "move_declined", json!({})).await?;
@@ -2114,15 +2113,27 @@ pub async fn answer_move(
 
 // ---------------------------------------------------------------- the Manager role
 
-/// The Manager role on a team page (T31, T33, P30): offering it to a member, withdrawing that,
-/// stepping down, taking it when the team has no Manager at all, and asking for it when only
-/// teams above have Managers.
-async fn manager_action(app: &AppState, ctx: &Ctx, team: Id, action: &str, user: Id) -> Result<Response> {
+/// The Manager role on a team page (principles 3–5): offering it to a member of this team or,
+/// for its Managers, of any team in its organization; withdrawing an offer; stepping down; and
+/// taking it when no one manages the team at all.
+async fn manager_action(
+    app: &AppState,
+    ctx: &Ctx,
+    page_team: Id,
+    for_team: Id,
+    action: &str,
+    user: Id,
+) -> Result<Response> {
     let (db, me, t) = (&app.db, ctx.user_id, now());
-    let tree = forest(db, &HashSet::from([team])).await?;
-    let own = own_managers(db, &tree).await?;
-    let managers = tree.managers(team, &own);
+    let team = if for_team == 0 { page_team } else { for_team };
+    let org = forest(db, &HashSet::from([page_team])).await?;
+    if !org.subtree(page_team).contains(&team) {
+        return Ok(forbidden());
+    }
+    let own = own_managers(db, &org).await?;
+    let managers = org.managers(team, &own);
     let own_here = own.get(&team).cloned().unwrap_or_default();
+    let back_here = |q: &str| back(page_team, q, if team == page_team { "members-h" } else { "organization-h" });
     match action {
         "offer_manager" => {
             if !managers.contains(&me) || user == me || own_here.contains(&user) || !is_member(db, team, user).await? {
@@ -2150,7 +2161,7 @@ async fn manager_action(app: &AppState, ctx: &Ctx, team: Id, action: &str, user:
             .execute(&mut *tx)
             .await?;
             tx.commit().await?;
-            Ok(back(team, "done=offered", "members-h"))
+            Ok(back_here("done=offered"))
         }
         "cancel_offer" => {
             if !managers.contains(&me) {
@@ -2165,8 +2176,9 @@ async fn manager_action(app: &AppState, ctx: &Ctx, team: Id, action: &str, user:
             )
             .execute(db)
             .await?;
-            Ok(back(team, "", "members-h"))
+            Ok(back_here(""))
         }
+        "step_down" | "claim_manager" if team != page_team => Ok(forbidden()),
         "step_down" => {
             let gone = sqlx::query!("DELETE FROM team_managers WHERE team_id = ? AND user_id = ?", team, me)
                 .execute(db)
@@ -2177,11 +2189,11 @@ async fn manager_action(app: &AppState, ctx: &Ctx, team: Id, action: &str, user:
             }
             team_event(db, team, Some(me), None, "manager_stepped_down", json!({})).await?;
             manager_gone(app, team, me).await?;
-            Ok(back(team, "done=stepped_down", "members-h"))
+            Ok(back_here("done=stepped_down"))
         }
         "claim_manager" => {
             // Only when no one manages it at all, checked in the same statement that claims it.
-            let chain = json_ids(&tree.chain(team));
+            let chain = json_ids(&org.chain(team));
             let ok = sqlx::query!(
                 "INSERT INTO team_managers (team_id, user_id, since)
                  SELECT ?, ?, ? WHERE NOT EXISTS
@@ -2197,115 +2209,12 @@ async fn manager_action(app: &AppState, ctx: &Ctx, team: Id, action: &str, user:
             if ok == 1 {
                 team_event(db, team, Some(me), None, "manager_claimed", json!({})).await?;
                 tracing::info!(team, by = me, "Manager role claimed");
-                return Ok(back(team, "done=manager", "members-h"));
+                return Ok(back_here("done=manager"));
             }
-            Ok(back(team, "error=has_manager", "members-h"))
-        }
-        "ask_manager" => {
-            if managers.contains(&me) || !own_here.is_empty() || managers.is_empty() {
-                return Ok(forbidden());
-            }
-            let open = sqlx::query_scalar!(
-                "SELECT COUNT(*) FROM manager_requests WHERE team_id = ? AND user_id = ? AND status = 'pending'",
-                team,
-                me
-            )
-            .fetch_one(db)
-            .await?;
-            if open == 0 {
-                let rid = fresh_id();
-                sqlx::query!(
-                    "INSERT INTO manager_requests (id, team_id, user_id, created_at) VALUES (?, ?, ?, ?)",
-                    rid,
-                    team,
-                    me,
-                    t
-                )
-                .execute(db)
-                .await?;
-            }
-            Ok(back(team, "done=asked", "members-h"))
-        }
-        "cancel_request" => {
-            sqlx::query!(
-                "UPDATE manager_requests SET status = 'cancelled', resolved_at = ?
-                 WHERE team_id = ? AND user_id = ? AND status = 'pending'",
-                t,
-                team,
-                me
-            )
-            .execute(db)
-            .await?;
-            Ok(back(team, "", "members-h"))
+            Ok(back_here("error=has_manager"))
         }
         _ => Ok(forbidden()),
     }
-}
-
-/// A Manager of a team above answers a member's request for the role (P30). It's granted only if
-/// they're still a member and the team still has no Manager of its own.
-pub async fn answer_request(
-    State(app): State<Shared>,
-    jar: CookieJar,
-    Path(rid): Path<Id>,
-    Form(f): Form<AnswerForm>,
-) -> Result<Response> {
-    let ctx = match require_user(&app, &jar).await? {
-        Ok(c) => c,
-        Err(r) => return Ok(r),
-    };
-    if !ctx.csrf_ok(&f.csrf) {
-        return Ok(forbidden());
-    }
-    let (db, me, t) = (&app.db, ctx.user_id, now());
-    let Some(r) =
-        sqlx::query!("SELECT team_id, user_id FROM manager_requests WHERE id = ? AND status = 'pending'", rid)
-            .fetch_optional(db)
-            .await?
-    else {
-        return back_to(db, me, f.from, "").await;
-    };
-    if !managers_of(db, r.team_id).await?.contains(&me) {
-        return Ok(not_found());
-    }
-    let mut granted = false;
-    if f.answer == "accept" {
-        granted = sqlx::query!(
-            "INSERT INTO team_managers (team_id, user_id, since)
-             SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ?)
-               AND NOT EXISTS (SELECT 1 FROM team_managers WHERE team_id = ?)",
-            r.team_id,
-            r.user_id,
-            t,
-            r.team_id,
-            r.user_id,
-            r.team_id
-        )
-        .execute(db)
-        .await?
-        .rows_affected()
-            == 1;
-    }
-    let status = if granted {
-        "accepted"
-    } else if f.answer == "accept" {
-        "cancelled"
-    } else {
-        "declined"
-    };
-    sqlx::query!(
-        "UPDATE manager_requests SET status = ?, answered_by = ?, resolved_at = ? WHERE id = ?",
-        status,
-        me,
-        t,
-        rid
-    )
-    .execute(db)
-    .await?;
-    if granted {
-        team_event(db, r.team_id, None, Some(r.user_id), "manager_added", json!({ "how": "asked" })).await?;
-    }
-    back_to(db, me, f.from, "").await
 }
 
 #[derive(Template)]
@@ -2425,7 +2334,8 @@ pub async fn policy(
     let db = &app.db;
     let before = forest(db, &HashSet::from([id])).await?;
     let Some(old) = before.teams.get(&id).map(|t| t.policy.clone()) else { return Ok(not_found()) };
-    let new = read_policy(&f, &old, before.parent(id).is_some());
+    let may_limit = managers_of(db, id).await?.contains(&ctx.user_id);
+    let new = read_policy(&f, &old, before.parent(id).is_some(), may_limit);
     let (cin, cout, cnames) = (new.ceil_share_in as i64, new.ceil_share_out as i64, new.ceil_names as i64);
     sqlx::query!(
         "UPDATE teams SET share_in = ?, share_out = ?, name_visible = ?,
@@ -2455,16 +2365,15 @@ pub async fn policy(
         }
     }
     reconcile_shares(db, &HashSet::from([id])).await?;
-    // A limit switched on can add a team that must agree to a waiting proposal (T34).
-    tidy_moves(&app).await?;
     Ok(back(id, "done=policy", "policy-h"))
 }
 
 /// The policy a submitted form asks for, as stored. Saving and previewing both use this, so a
 /// preview is exactly what saving would do. Inherited rows keep their stored values (unused while
 /// inherited) and the rest take the form's. A team with no team above can't change what it
-/// inherits: it keeps its stored choice for when it moves beneath one.
-fn read_policy(f: &HashMap<String, String>, old: &Policy, has_parent: bool) -> Policy {
+/// inherits: it keeps its stored choice for when it moves beneath one. Limits change only when
+/// `may_limit`: only Managers set an organization's limits (principle 3).
+fn read_policy(f: &HashMap<String, String>, old: &Policy, has_parent: bool, may_limit: bool) -> Policy {
     let on = |k: &str| f.contains_key(k);
     let bits = |prefix: &str| {
         Relation::ALL.iter().filter(|r| on(&format!("{prefix}_{}", r.key()))).map(|r| r.bit()).sum::<i64>()
@@ -2472,7 +2381,7 @@ fn read_policy(f: &HashMap<String, String>, old: &Policy, has_parent: bool) -> P
     let all = has_parent && on("inherit_all");
     let inherit_rows = match (has_parent, all) {
         (false, _) => old.inherit_rows,
-        (true, true) => fluxo_core::teams::WHOLE_TREE,
+        (true, true) => fluxo_core::teams::WHOLE_ORG,
         (true, false) => bits("inherit"),
     };
     // Only rows that actually come from above keep their stored values.
@@ -2482,9 +2391,9 @@ fn read_policy(f: &HashMap<String, String>, old: &Policy, has_parent: bool) -> P
         share_in: keep(bits("in"), old.share_in),
         share_out: keep(bits("out"), old.share_out),
         name_visible: keep(bits("name"), old.name_visible),
-        ceil_share_in: on("ceil_in"),
-        ceil_share_out: on("ceil_out"),
-        ceil_names: on("ceil_names"),
+        ceil_share_in: if may_limit { on("ceil_in") } else { old.ceil_share_in },
+        ceil_share_out: if may_limit { on("ceil_out") } else { old.ceil_share_out },
+        ceil_names: if may_limit { on("ceil_names") } else { old.ceil_names },
         inherit_rows,
     }
 }
@@ -2618,7 +2527,8 @@ pub async fn preview(
     let before = forest(db, &HashSet::from([id])).await?;
     let Some(team) = before.teams.get(&id) else { return Ok(not_found()) };
     let name = team.name.clone();
-    let new = read_policy(&f, &team.policy, before.parent(id).is_some());
+    let may_limit = managers_of(db, id).await?.contains(&ctx.user_id);
+    let new = read_policy(&f, &team.policy, before.parent(id).is_some(), may_limit);
     let impact = impact(db, ctx.user_id, id, &before, new).await?;
     if q.contains_key("fragment") {
         return page(ImpactFragment { name: &name, impact });

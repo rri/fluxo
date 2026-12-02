@@ -1,8 +1,8 @@
--- Teams (docs/teams.md). Every goal and task lives in exactly one space: a team (nodes.team_id)
--- or its owner's Personal space (nodes.space_user_id). Spaces are sealed: links and needs never
--- cross them (enforced below as well as in the code). Existing data is moved into Personal spaces,
--- and IDs are renumbered, by the one-time upgrade in `fluxo_web::upgrade`, which runs right after
--- this migration.
+-- Teams and their organizations (docs/teams.md). Every goal and task lives in exactly one space:
+-- a team (nodes.team_id) or its owner's Personal space (nodes.space_user_id). Spaces are sealed:
+-- links and needs never cross them (enforced below as well as in the code). Existing data is
+-- moved into Personal spaces, and IDs are renumbered, by the one-time upgrade in
+-- `fluxo_web::upgrade`, which runs right after this migration.
 
 CREATE TABLE teams (
     id               INTEGER PRIMARY KEY,
@@ -10,16 +10,18 @@ CREATE TABLE teams (
     parent_id        INTEGER REFERENCES teams(id),
     created_by       INTEGER REFERENCES users(id),
     created_at       INTEGER NOT NULL,
-    -- Policies (P1): sets of relations, as bits: 1 parent, 2 children, 4 siblings,
-    -- 8 other ancestors, 16 other descendants, 32 the rest of the tree. 63 = the whole tree.
+    -- Policies (P1), set by members: sets of relations, as bits: 1 parent, 2 children,
+    -- 4 siblings, 8 other ancestors, 16 other descendants, 32 the rest of the organization.
+    -- 63 = the whole organization.
     share_in         INTEGER NOT NULL DEFAULT 63 CHECK (share_in BETWEEN 0 AND 63),
-    share_in_accept  INTEGER NOT NULL DEFAULT 1,
     share_out        INTEGER NOT NULL DEFAULT 63 CHECK (share_out BETWEEN 0 AND 63),
     name_visible     INTEGER NOT NULL DEFAULT 63 CHECK (name_visible BETWEEN 0 AND 63),
-    -- Ceilings for everything beneath (P2): 1 = must stay inside this team's subtree.
+    -- Limits for its organization (P2), set by its Managers: 1 = stays inside the organization.
     ceil_share_in    INTEGER NOT NULL DEFAULT 0,
     ceil_share_out   INTEGER NOT NULL DEFAULT 0,
     ceil_names       INTEGER NOT NULL DEFAULT 0,
+    -- Rows of the policy taken from the team above (T28), as bits like share_in.
+    inherit_rows     INTEGER NOT NULL DEFAULT 0 CHECK (inherit_rows BETWEEN 0 AND 63),
     CHECK (parent_id IS NULL OR parent_id != id)
 ) STRICT;
 CREATE INDEX teams_by_parent ON teams(parent_id);
@@ -49,20 +51,52 @@ CREATE TABLE team_invites (
 ) STRICT;
 CREATE INDEX team_invites_by_team ON team_invites(team_id);
 
--- Proposals to join under, move to, or leave a parent (T6, P6). new_parent_id NULL = leave.
+-- A team's own Managers (principles 3 and 4), all members of it.
+CREATE TABLE team_managers (
+    team_id  INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    user_id  INTEGER NOT NULL REFERENCES users(id),
+    since    INTEGER NOT NULL,
+    PRIMARY KEY (team_id, user_id)
+) STRICT;
+CREATE INDEX team_managers_by_user ON team_managers(user_id);
+
+-- The Manager role offered to a member, waiting for their answer.
+CREATE TABLE manager_offers (
+    id          INTEGER PRIMARY KEY,
+    team_id     INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    from_user   INTEGER NOT NULL REFERENCES users(id),
+    to_user     INTEGER NOT NULL REFERENCES users(id),
+    created_at  INTEGER NOT NULL,
+    status      TEXT    NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled')),
+    resolved_at INTEGER,
+    CHECK (from_user != to_user)
+) STRICT;
+CREATE INDEX manager_offers_by_to ON manager_offers(to_user, status);
+CREATE INDEX manager_offers_by_team ON manager_offers(team_id, status);
+
+-- Proposals to move a team (principle 7): from old_parent_id to new_parent_id (NULL = no team
+-- above it).
 CREATE TABLE team_moves (
     id             INTEGER PRIMARY KEY,
     team_id        INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    old_parent_id  INTEGER REFERENCES teams(id) ON DELETE CASCADE,
     new_parent_id  INTEGER REFERENCES teams(id) ON DELETE CASCADE,
     proposed_by    INTEGER NOT NULL REFERENCES users(id),
     created_at     INTEGER NOT NULL,
-    team_ok_by     INTEGER REFERENCES users(id),
-    parent_ok_by   INTEGER REFERENCES users(id),
     status         TEXT    NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'done', 'cancelled')),
     resolved_at    INTEGER
 ) STRICT;
 CREATE INDEX team_moves_by_team ON team_moves(team_id, status);
 CREATE INDEX team_moves_by_parent ON team_moves(new_parent_id, status);
+
+-- One row per team that must accept a proposal, filled by whichever of its Managers accepts.
+CREATE TABLE team_move_oks (
+    move_id  INTEGER NOT NULL REFERENCES team_moves(id) ON DELETE CASCADE,
+    team_id  INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    ok_by    INTEGER REFERENCES users(id),
+    PRIMARY KEY (move_id, team_id)
+) STRICT;
 
 -- A goal (and everything beneath it) shared from its team with another team (T3, T4).
 CREATE TABLE shares (
@@ -72,13 +106,10 @@ CREATE TABLE shares (
     to_team      INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
     shared_by    INTEGER NOT NULL REFERENCES users(id),
     created_at   INTEGER NOT NULL,
-    status       TEXT    NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active')),
-    answered_by  INTEGER REFERENCES users(id),
-    answered_at  INTEGER,
     UNIQUE (node_id, to_team),
     CHECK (from_team != to_team)
 ) STRICT;
-CREATE INDEX shares_by_to ON shares(to_team, status);
+CREATE INDEX shares_by_to ON shares(to_team);
 CREATE INDEX shares_by_from ON shares(from_team);
 
 -- What happened to a team, for its members' Updates (P7). about_user: the person a removal was

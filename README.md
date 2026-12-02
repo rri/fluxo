@@ -13,7 +13,7 @@ and on removing the risk and ambiguity along it.
 - **Focus** ranks what to do next by how much expected delay it removes.
 - **Teams** keep their work to themselves: every goal lives in one team, or in your Personal
   space, and is visible nowhere else unless a team shares it, read-only, with another team in
-  its hierarchy. Each team's Managers decide where it sits in that hierarchy.
+  its organization. Each team's Managers decide where it sits in its organization.
 
 Read more:
 
@@ -30,7 +30,7 @@ Read more:
 | Path | What |
 |---|---|
 | [`crates/fluxo-sim`](crates/fluxo-sim) | The simulation engine (pure, no I/O) |
-| [`crates/fluxo-core`](crates/fluxo-core) | Domain rules: access, team hierarchies and policies, usernames, working calendars |
+| [`crates/fluxo-core`](crates/fluxo-core) | Domain rules: access, organizations of teams and their policies, usernames, working calendars |
 | [`crates/fluxo-web`](crates/fluxo-web) | Web app: routes, pages (askama), sign-in, forecasts, Focus |
 | [`crates/fluxo`](crates/fluxo) | The server binary |
 | [`migrations/`](migrations) | SQLite schema |

@@ -1,13 +1,14 @@
-//! Team hierarchies and their policies (docs/teams.md, T5–T12, P1–P3).
+//! Organizations of teams and their policies (docs/teams.md §1, T5–T12, P1–P3).
 //!
-//! There's one kind of team. Any team may have a parent, and so children and siblings; a team
-//! with no parent is the root of its own tree. The tree never grants access to goals (T7). It
-//! only decides which teams can see each other's names and share goals with each other.
+//! There's one kind of team. Any team may have a parent, and so children and siblings. Every team
+//! heads an organization: itself and everything beneath it. An organization never grants access
+//! to goals (principle 6); it only decides which teams can see each other's names and share goals
+//! with each other, and who manages what (principles 3 and 4).
 //!
 //! A policy names, for each of "may share with us", "we may share to" and "can see our name",
-//! the set of relations (seen from the team) that are allowed (P1). Ceilings on a team limit its
-//! whole subtree, itself included, to partners inside that subtree (P2). Teams in different trees
-//! are never related, so nothing ever crosses between trees.
+//! the set of relations (seen from the team) that are allowed (P1). Limits on a team keep its
+//! whole organization to partners inside it (P2). Teams in different organizations are never
+//! related, so nothing ever crosses between them.
 //!
 //! Any row of a policy (one relation, across all three rules) can be **inherited**: it then takes
 //! the effective value of the same row on the team above, all the way up. New teams inherit every
@@ -31,7 +32,7 @@ pub enum Relation {
     Ancestor,
     /// Below, but not a child.
     Descendant,
-    /// Anywhere else in the same tree.
+    /// Anywhere else in the same organization.
     Rest,
 }
 
@@ -76,7 +77,7 @@ impl Relation {
             Relation::Sibling => "Sibling teams",
             Relation::Ancestor => "Teams further above",
             Relation::Descendant => "Teams further below",
-            Relation::Rest => "All other teams in the hierarchy",
+            Relation::Rest => "All other teams in the organization",
         }
     }
 
@@ -86,8 +87,8 @@ impl Relation {
     }
 }
 
-/// All six relations: the whole tree.
-pub const WHOLE_TREE: i64 = 63;
+/// All six relations: the whole organization.
+pub const WHOLE_ORG: i64 = 63;
 
 /// What a policy rule is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,12 +112,12 @@ pub struct Policy {
 }
 
 impl Default for Policy {
-    /// Open to the whole tree (T10).
+    /// Open to the whole organization (T10).
     fn default() -> Self {
         Policy {
-            share_in: WHOLE_TREE,
-            share_out: WHOLE_TREE,
-            name_visible: WHOLE_TREE,
+            share_in: WHOLE_ORG,
+            share_out: WHOLE_ORG,
+            name_visible: WHOLE_ORG,
             ceil_share_in: false,
             ceil_share_out: false,
             ceil_names: false,
@@ -162,8 +163,8 @@ pub struct Team {
     pub policy: Policy,
 }
 
-/// Some or all of the teams of one or more trees. Teams whose parent isn't loaded are treated as
-/// roots, so load whole trees.
+/// Some or all of the teams of one or more organizations. Teams whose parent isn't loaded are treated as
+/// roots, so load whole organizations.
 #[derive(Clone, Debug, Default)]
 pub struct Forest {
     pub teams: HashMap<Id, Team>,
@@ -259,7 +260,7 @@ impl Forest {
         v
     }
 
-    /// How `other` is related to `team`, or `None` if they're the same team or in different trees.
+    /// How `other` is related to `team`, or `None` if they're the same team or in different organizations.
     pub fn relation(&self, team: Id, other: Id) -> Option<Relation> {
         if team == other || !self.teams.contains_key(&team) || !self.teams.contains_key(&other) {
             return None;
@@ -309,53 +310,48 @@ impl Forest {
 
     /// Can someone in `mine`, who manages the teams in `managed`, see `team`'s name? As
     /// [`Forest::name_visible`], and also every team beneath one they manage, whatever its policy
-    /// says: they act for it (T35).
+    /// says: they act for it (principle 4).
     pub fn seen(&self, team: Id, mine: &HashSet<Id>, managed: &HashSet<Id>) -> bool {
         self.name_visible(team, mine) || self.chain(team).iter().any(|a| managed.contains(a))
     }
 
-    /// Everyone who manages `team`: its own Managers and those of every team above it (T30, T35).
+    /// Everyone who manages `team`: its own Managers and those of every team above it (principles 3, 4).
     /// `own` maps a team to its own Managers.
     pub fn managers(&self, team: Id, own: &HashMap<Id, HashSet<Id>>) -> HashSet<Id> {
         self.chain(team).iter().filter_map(|t| own.get(t)).flatten().copied().collect()
     }
 
-    /// The teams whose Managers must accept moving `team` beneath `to` (`None`: no team above it),
-    /// in this order: the team itself; the team it moves beneath; the team it moves away from;
-    /// every team above it with a limit switched on whose part of the hierarchy it would leave
-    /// (T34). Each appears once.
+    /// The teams whose Managers must accept moving `team` beneath `to` (`None`: no team above
+    /// it), in this order: the team itself; the team it joins; and the largest organization it
+    /// leaves, that is the highest team above it whose organization doesn't contain `to`. A
+    /// Manager of an organization manages everything in it, so one Manager of that team speaks
+    /// for every organization the move takes the team out of (principles 3, 4 and 7). Each team
+    /// appears once.
     pub fn consents(&self, team: Id, to: Option<Id>) -> Vec<Id> {
         let mut out = vec![team];
-        let mut add = |t: Id| {
-            if !out.contains(&t) {
-                out.push(t);
-            }
-        };
-        if let Some(q) = to {
-            add(q);
+        if let Some(q) = to.filter(|q| *q != team) {
+            out.push(q);
         }
-        if let Some(p) = self.parent(team).filter(|p| Some(*p) != to) {
-            add(p);
-        }
-        for a in self.chain(team).into_iter().skip(1) {
-            let p = &self.teams[&a].policy;
-            let limited = p.ceil_share_in || p.ceil_share_out || p.ceil_names;
-            let stays = to.is_some_and(|q| self.subtree(a).contains(&q));
-            if limited && !stays {
-                add(a);
-            }
+        let left = self
+            .chain(team)
+            .into_iter()
+            .skip(1)
+            .take_while(|a| !to.is_some_and(|q| self.subtree(*a).contains(&q)))
+            .last();
+        if let Some(l) = left.filter(|l| !out.contains(l)) {
+            out.push(l);
         }
         out
     }
 
-    /// The tree as someone in `mine` sees it (P3): teams they can't see are left out, and their
+    /// The organization as someone in `mine` sees it (P3): teams they can't see are left out, and their
     /// visible descendants hang from the nearest visible ancestor. Returns (team, depth) in
-    /// display order, for every tree containing one of `mine`.
+    /// display order, for every organization containing one of `mine`.
     pub fn visible_outline(&self, mine: &HashSet<Id>) -> Vec<(Id, usize)> {
         self.outline_for(mine, &HashSet::new())
     }
 
-    /// [`Forest::visible_outline`] for someone who also manages `managed` (T35).
+    /// [`Forest::visible_outline`] for someone who also manages `managed` (principle 4).
     pub fn outline_for(&self, mine: &HashSet<Id>, managed: &HashSet<Id>) -> Vec<(Id, usize)> {
         let mut out = Vec::new();
         let mut roots: Vec<Id> = mine.iter().map(|m| self.root(*m)).collect();
@@ -390,7 +386,7 @@ impl Forest {
         self.path_for(id, mine, &HashSet::new())
     }
 
-    /// [`Forest::path`] for someone who also manages `managed` (T35).
+    /// [`Forest::path`] for someone who also manages `managed` (principle 4).
     pub fn path_for(&self, id: Id, mine: &HashSet<Id>, managed: &HashSet<Id>) -> String {
         let mut names: Vec<&str> = self
             .chain(id)
@@ -418,7 +414,7 @@ mod tests {
     //  4 Infra 5 Web    6 EMEA
     //    |
     //  7 SRE
-    //  8 Other (a separate tree)
+    //  8 Other (a separate organization)
     fn forest() -> Forest {
         Forest::new([
             team(1, "Acme", None),
@@ -441,8 +437,8 @@ mod tests {
         assert_eq!(f.relation(7, 1), Some(Relation::Ancestor));
         assert_eq!(f.relation(1, 7), Some(Relation::Descendant));
         assert_eq!(f.relation(4, 6), Some(Relation::Rest));
-        assert_eq!(f.relation(4, 3), Some(Relation::Rest), "an uncle is the rest of the tree");
-        assert_eq!(f.relation(4, 8), None, "different trees are never related");
+        assert_eq!(f.relation(4, 3), Some(Relation::Rest), "an uncle is the rest of the organization");
+        assert_eq!(f.relation(4, 8), None, "different organizations are never related");
         assert_eq!(f.relation(4, 4), None);
         assert_eq!(f.relation(1, 8), None, "two roots are not siblings");
     }
@@ -482,7 +478,7 @@ mod tests {
         assert!(f.may_share(3, 4), "it limits sharing out, not in");
         // A team beneath can't loosen it: even widening its own policy changes nothing.
         let mut g = f.clone();
-        g.teams.get_mut(&7).unwrap().policy.share_out = WHOLE_TREE;
+        g.teams.get_mut(&7).unwrap().policy.share_out = WHOLE_ORG;
         let g = Forest::new(g.teams.into_values());
         assert!(!g.may_share(7, 6));
     }
@@ -501,7 +497,7 @@ mod tests {
         let depth = |t| outline.iter().find(|(i, _)| *i == t).unwrap().1;
         assert_eq!(depth(4), 1, "Infra hangs from Acme, the nearest visible ancestor");
         assert_eq!(f.path(7, &mine), "Acme › Infra › SRE");
-        assert!(!ids.contains(&8), "other trees never show");
+        assert!(!ids.contains(&8), "other organizations never show");
         let mine = HashSet::from([4]);
         assert!(f.visible_outline(&mine).iter().any(|(t, _)| *t == 2), "Infra sees its parent");
     }
@@ -511,12 +507,12 @@ mod tests {
         let mut f = forest();
         // Acme: siblings may not share with us.
         let acme = &mut f.teams.get_mut(&1).unwrap().policy;
-        acme.share_in = WHOLE_TREE & !Relation::Sibling.bit();
+        acme.share_in = WHOLE_ORG & !Relation::Sibling.bit();
         // Platform inherits everything; Infra inherits the siblings row only.
         let p = &mut f.teams.get_mut(&2).unwrap().policy;
-        (p.inherit_rows, p.share_in) = (WHOLE_TREE, 0);
+        (p.inherit_rows, p.share_in) = (WHOLE_ORG, 0);
         let i = &mut f.teams.get_mut(&4).unwrap().policy;
-        (i.inherit_rows, i.share_in) = (Relation::Sibling.bit(), WHOLE_TREE);
+        (i.inherit_rows, i.share_in) = (Relation::Sibling.bit(), WHOLE_ORG);
         let f = Forest::new(f.teams.into_values());
         assert!(!f.may_share(3, 2), "Platform inherits Acme's 'no shares from siblings'");
         assert!(f.may_share(1, 2), "and the rest of Acme's rows, not its own stored zeros");
@@ -525,7 +521,7 @@ mod tests {
         // A team with no parent has nothing to inherit: its own values apply.
         let mut g = forest();
         let o = &mut g.teams.get_mut(&8).unwrap().policy;
-        (o.inherit_rows, o.name_visible) = (WHOLE_TREE, 0);
+        (o.inherit_rows, o.name_visible) = (WHOLE_ORG, 0);
         let g = Forest::new(g.teams.into_values());
         assert_eq!(g.effective(8).unwrap().name_visible, 0);
     }
@@ -535,7 +531,7 @@ mod tests {
         let mut f = forest();
         f.teams.get_mut(&2).unwrap().policy.ceil_share_out = true;
         let sre = &mut f.teams.get_mut(&7).unwrap().policy;
-        (sre.inherit_rows, sre.share_out) = (0, WHOLE_TREE);
+        (sre.inherit_rows, sre.share_out) = (0, WHOLE_ORG);
         let f = Forest::new(f.teams.into_values());
         assert!(!f.may_share(7, 6), "Platform's limit holds whatever SRE's rows say");
     }
@@ -557,26 +553,26 @@ mod tests {
         let own = HashMap::from([(1, HashSet::from([100])), (4, HashSet::from([400, 401]))]);
         assert_eq!(f.managers(7, &own), HashSet::from([100, 400, 401]), "SRE: Infra's and Acme's");
         assert_eq!(f.managers(5, &own), HashSet::from([100]), "Web: only Acme's");
-        assert!(f.managers(8, &own).is_empty(), "another tree: none");
+        assert!(f.managers(8, &own).is_empty(), "another organization: none");
     }
 
     #[test]
-    fn moves_need_both_parents_and_every_limit_they_would_escape() {
-        let mut f = forest();
-        f.teams.get_mut(&1).unwrap().policy.ceil_share_out = true;
-        f.teams.get_mut(&2).unwrap().policy.ceil_names = true;
-        let f = Forest::new(f.teams.into_values());
-        // Infra (beneath Platform) to beneath Web: inside Platform's and Acme's parts.
-        assert_eq!(f.consents(4, Some(5)), vec![4, 5, 2]);
-        // Infra to beneath Sales: leaves Platform's part (it has a limit), stays in Acme's.
+    fn moves_need_the_organizations_they_leave_and_join() {
+        let f = forest();
+        // Infra (in Platform, in Acme) to beneath Web: it stays in both organizations.
+        assert_eq!(f.consents(4, Some(5)), vec![4, 5]);
+        // Infra to beneath Sales: it leaves Platform's organization, stays in Acme's.
         assert_eq!(f.consents(4, Some(3)), vec![4, 3, 2]);
-        // Infra to another tree, or to no team above: Platform and Acme both have limits.
-        assert_eq!(f.consents(4, Some(8)), vec![4, 8, 2, 1]);
-        assert_eq!(f.consents(4, None), vec![4, 2, 1]);
-        // Without limits, only the two parents (and the team itself).
-        let g = forest();
-        assert_eq!(g.consents(4, None), vec![4, 2]);
-        assert_eq!(g.consents(8, Some(1)), vec![8, 1], "a team with no parent joining a tree");
+        // Infra to another organization, or to none: it leaves Acme's, which holds Platform's.
+        assert_eq!(f.consents(4, Some(8)), vec![4, 8, 1]);
+        assert_eq!(f.consents(4, None), vec![4, 1]);
+        // A team at the top leaves nothing when it joins one.
+        assert_eq!(f.consents(8, Some(1)), vec![8, 1]);
+        // Limits play no part: they govern sharing and names only.
+        let mut g = forest();
+        g.teams.get_mut(&2).unwrap().policy.ceil_share_out = true;
+        let g = Forest::new(g.teams.into_values());
+        assert_eq!(g.consents(4, Some(5)), vec![4, 5]);
     }
 
     #[test]

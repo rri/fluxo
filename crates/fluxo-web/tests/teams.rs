@@ -1,6 +1,5 @@
-//! Teams (docs/teams.md): isolation between spaces, membership, invitation links, leaving and the
-//! end of a team, sharing, policies, hierarchies, and moving Personal goals into a team. Each test
-//! names the decisions (T…) and proposals (P…) it checks.
+//! Teams and organizations (docs/teams.md), grouped by the principle each test checks (§1 there).
+//! Test names start with the principle (p…), decision (T…) or rule (HI…, V…) they check.
 
 mod common;
 use common::*;
@@ -87,6 +86,33 @@ async fn invite_link(app: &App, c: &str, team: i64) -> String {
     assert!(!body(app, c, &format!("/teams/{team}")).await.contains(&link), "the link is shown once");
     link.trim_start_matches("https://fluxo.test").to_string()
 }
+
+async fn parent_of(app: &App, team: i64) -> Option<i64> {
+    sqlx::query_scalar("SELECT parent_id FROM teams WHERE id = ?").bind(team).fetch_one(&app.db).await.unwrap()
+}
+
+async fn own_managers(app: &App, team: i64) -> Vec<i64> {
+    sqlx::query_scalar("SELECT user_id FROM team_managers WHERE team_id = ? ORDER BY user_id")
+        .bind(team)
+        .fetch_all(&app.db)
+        .await
+        .unwrap()
+}
+
+async fn pending_moves(app: &App) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM team_moves WHERE status = 'pending'").fetch_one(&app.db).await.unwrap()
+}
+
+async fn pending_move(app: &App) -> i64 {
+    sqlx::query_scalar("SELECT id FROM team_moves WHERE status = 'pending'").fetch_one(&app.db).await.unwrap()
+}
+
+fn sorted(mut v: Vec<i64>) -> Vec<i64> {
+    v.sort();
+    v
+}
+
+// ---------------------------------------------------------------- Principle 1: a team's work is its own, and other teams see it only through a share
 
 #[tokio::test]
 async fn t1_t20_nothing_crosses_between_spaces() {
@@ -184,6 +210,177 @@ async fn t2_links_and_needs_never_cross_spaces() {
 }
 
 #[tokio::test]
+async fn t3_t4_sharing_gives_read_and_watch_and_nothing_more() {
+    let (app, [ada, kofi, lin, _], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
+    let acme = team_with(&app, "Acme", None, &[ada_id]).await;
+    let red = team_with(&app, "Red", Some(acme), &[ada_id, kofi_id]).await;
+    let blue = team_with(&app, "Blue", Some(acme), &[lin_id]).await;
+    let other = team_with(&app, "Elsewhere", None, &[bo_id]).await;
+    let g = goal_in(&app, &ada, "Shared plan", &red.to_string(), None).await;
+    let step = task(&app, &ada, g, "Visible step").await;
+    let hidden = goal_in(&app, &ada, "Hidden part", &red.to_string(), Some(g)).await;
+    let t = token(&app, &ada, &format!("/goals/{hidden}")).await;
+    send(
+        &app,
+        "POST",
+        &format!("/goals/{hidden}/shape"),
+        Some(&ada),
+        Some(&format!("csrf={t}&coverage=low&private=1")),
+    )
+    .await;
+    let secret = goal_in(&app, &ada, "Secret", &red.to_string(), None).await;
+    let t = token(&app, &ada, &format!("/goals/{secret}")).await;
+    send(
+        &app,
+        "POST",
+        &format!("/goals/{secret}/shape"),
+        Some(&ada),
+        Some(&format!("csrf={t}&coverage=low&private=1")),
+    )
+    .await;
+
+    // The goal page offers teams in the tree only; a forged choice outside it is refused.
+    let page = body(&app, &kofi, &format!("/goals/{g}")).await;
+    assert!(page.contains("Acme › Blue") && !page.contains("Elsewhere"));
+    let r = post(&app, &kofi, &format!("/nodes/{g}/share"), &format!("to={other}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=share#sharing-h").as_str()));
+    // Private goals can't be shared.
+    let r = post(&app, &ada, &format!("/nodes/{secret}/share"), &format!("to={blue}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{secret}?error=share#sharing-h").as_str()));
+
+    // Any member who can read it shares it (T4), and it's shared at once: Blue has nothing to
+    // accept (P4), only an Update saying so.
+    let r = post(&app, &kofi, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?done=shared#sharing-h").as_str()));
+    let f = body(&app, &lin, "/").await;
+    assert!(f.contains("Red shared") && f.contains("Shared plan") && !f.contains("wants to share"));
+    let page = body(&app, &lin, &format!("/teams/{blue}")).await;
+    assert!(page.contains("Shared plan") && !page.contains("Accept"));
+    let sid: i64 = sqlx::query_scalar("SELECT id FROM shares").fetch_one(&app.db).await.unwrap();
+    let r = post(&app, &lin, &format!("/teams/shares/{sid}"), "answer=accept").await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "there's no accepting any more");
+
+    // Blue reads it and what's beneath, except what's private in Red.
+    let page = body(&app, &lin, &format!("/goals/{g}")).await;
+    assert!(page.contains("Shared plan") && page.contains("Visible step") && page.contains("Shared from Red"));
+    assert!(!page.contains("Hidden part"));
+    assert_eq!(status(&app, &lin, &format!("/tasks/{step}")).await, StatusCode::OK);
+    assert_eq!(status(&app, &lin, &format!("/goals/{hidden}")).await, StatusCode::NOT_FOUND);
+    assert_eq!(status(&app, &lin, &format!("/goals/{secret}")).await, StatusCode::NOT_FOUND);
+    // Red's people aren't shown to Blue.
+    assert!(!page.contains("kofi") && page.contains("Its people aren’t shown"));
+    assert!(body(&app, &lin, "/goals").await.contains("Shared from Red"));
+    // Read and watch only: no edits, no roles, no sharing onward (T3).
+    let lt = token(&app, &lin, "/").await;
+    for (path, form) in [
+        (format!("/goals/{g}/steps"), "title=x&kind=task&estimate=1".to_string()),
+        (format!("/tasks/{step}"), "title=x&estimate=1&clarity=high&status=done".into()),
+        (format!("/nodes/{step}/risks"), "title=x&likelihood=50&min=1&max=2".into()),
+        (format!("/nodes/{g}/transfer"), format!("action=request&user={lin_id}")),
+        (format!("/nodes/{g}/people"), format!("action=invite&user={lin_id}&role=contributor")),
+    ] {
+        let r = send(&app, "POST", &path, Some(&lin), Some(&format!("csrf={lt}&{form}"))).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}");
+    }
+    let r = post(&app, &lin, &format!("/nodes/{g}/share"), &format!("to={red}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=share#sharing-h").as_str()));
+    // A forged Contributor row gives nothing more than Watch.
+    sqlx::query("INSERT INTO memberships (node_id, user_id, role, status, invited_at, joined_at) VALUES (?, ?, 'contributor', 'active', 1, 1)")
+        .bind(g)
+        .bind(lin_id)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    let r = send(
+        &app,
+        "POST",
+        &format!("/goals/{g}/steps"),
+        Some(&lin),
+        Some(&format!("csrf={lt}&title=x&kind=task&estimate=1")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    sqlx::query("DELETE FROM memberships").execute(&app.db).await.unwrap();
+
+    // Watching works, and brings Updates.
+    let r = post(&app, &lin, &format!("/nodes/{g}/people"), "action=watch").await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER);
+    assert!(body(&app, &lin, &format!("/goals/{g}")).await.contains("Stop watching"));
+    let t = token(&app, &ada, &format!("/goals/{g}")).await;
+    send(&app, "POST", &format!("/goals/{g}/achieved"), Some(&ada), Some(&format!("csrf={t}&achieved=1"))).await;
+    let f = body(&app, &lin, "/").await;
+    assert!(f.contains("Someone marked") && !f.contains("ada marked"), "Red's people aren't named to Blue");
+
+    // Stopping the share ends access and the Watch (P8).
+    let r = post(&app, &kofi, &format!("/teams/shares/{sid}"), "answer=stop").await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}#sharing-h").as_str()));
+    assert_eq!(status(&app, &lin, &format!("/goals/{g}")).await, StatusCode::NOT_FOUND);
+    let watches: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM memberships").fetch_one(&app.db).await.unwrap();
+    assert_eq!(watches, 0);
+    assert!(body(&app, &lin, "/").await.contains("Sharing ended for"));
+}
+
+/// Export holds a shared goal, but not the sharing team's people (T3).
+#[tokio::test]
+async fn t3_export_of_a_shared_goal_names_no_one_from_the_other_team() {
+    let (app, [ada, _, lin, _], [ada_id, _, lin_id, _]) = four().await;
+    let acme = team_with(&app, "Acme", None, &[]).await;
+    let red = team_with(&app, "Red", Some(acme), &[ada_id]).await;
+    let blue = team_with(&app, "Blue", Some(acme), &[lin_id]).await;
+    let g = goal_in(&app, &ada, "Plan", &red.to_string(), None).await;
+    post(&app, &ada, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
+    let doc: serde_json::Value = serde_json::from_str(&body(&app, &lin, "/settings/export").await).unwrap();
+    let item = &doc["items"][0];
+    assert_eq!(item["title"], "Plan");
+    assert_eq!(item["space"], "Shared from Red");
+    assert!(item["owner"].is_null());
+    assert!(item["history"].as_array().unwrap().iter().all(|h| h["by"].is_null()));
+    assert!(!doc.to_string().contains("ada"));
+}
+
+#[tokio::test]
+async fn t21_one_teams_edits_never_recompute_anothers_forecast() {
+    let (app, [ada, _, lin, _], [ada_id, _, lin_id, _]) = four().await;
+    let red = team_with(&app, "Red", None, &[ada_id]).await;
+    let blue = team_with(&app, "Blue", None, &[lin_id]).await;
+    let a = goal_in(&app, &ada, "Red goal", &red.to_string(), None).await;
+    task(&app, &ada, a, "Red task").await;
+    let b = goal_in(&app, &lin, "Blue goal", &blue.to_string(), None).await;
+    task(&app, &lin, b, "Blue task").await;
+    body(&app, &ada, &format!("/goals/{a}")).await;
+    body(&app, &lin, &format!("/goals/{b}")).await;
+    let blue_before = app.state.forecasts.lock().unwrap().get(&fluxo_web::store::Space::Team(blue)).cloned().unwrap();
+    // Red changes a lot.
+    for i in 0..3 {
+        task(&app, &ada, a, &format!("More {i}")).await;
+        body(&app, &ada, &format!("/goals/{a}")).await;
+    }
+    body(&app, &lin, &format!("/goals/{b}")).await;
+    let blue_after = app.state.forecasts.lock().unwrap().get(&fluxo_web::store::Space::Team(blue)).cloned().unwrap();
+    assert!(std::sync::Arc::ptr_eq(&blue_before, &blue_after), "Blue's forecast was reused, not recomputed");
+    assert!(!blue_after.by_node.contains_key(&a), "and holds nothing of Red");
+}
+
+#[tokio::test]
+async fn t23_ids_are_random_and_updates_read_by_time() {
+    let (app, [ada, ..], _) = four().await;
+    let a = goal_in(&app, &ada, "One", "personal", None).await;
+    let b = goal_in(&app, &ada, "Two", "personal", None).await;
+    for id in [a, b] {
+        assert!((1 << 32..1 << 53).contains(&id), "{id}");
+    }
+    assert_ne!(b, a + 1);
+    let r = post(&app, &ada, "/teams", "name=Team&parent=").await;
+    let team: i64 = r.location.unwrap().trim_start_matches("/teams/").split('?').next().unwrap().parse().unwrap();
+    assert!(team >= 1 << 32);
+    // Focus posts a time, not an event id.
+    let page = body(&app, &ada, "/").await;
+    assert!(!page.contains("name=\"upto\" value=\"1\""));
+}
+
+// ---------------------------------------------------------------- Principle 2: members are equal (joining, leaving, the end of a team, goals in a team)
+
+#[tokio::test]
 async fn t15_invitation_links_work_once() {
     let (app, [ada, kofi, lin, bo], [ada_id, kofi_id, lin_id, _]) = four().await;
     // Creating a team makes you its first member (T5).
@@ -237,6 +434,116 @@ async fn t15_invitation_links_work_once() {
     post(&app, &bo, &link, "answer=accept").await;
     assert_eq!(members(&app, team).await.len(), 3, "bo could still use it");
     let _ = kofi_id;
+}
+
+/// Opening an invitation link signed out leads back to it after signing in (and only to such links).
+#[tokio::test]
+async fn t15_a_signed_out_invitee_comes_back_to_the_link() {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use tower::ServiceExt;
+    let (app, [ada, ..], [ada_id, ..]) = four().await;
+    let team = team_with(&app, "Red", None, &[ada_id]).await;
+    let link = invite_link(&app, &ada, team).await;
+    let res = app
+        .router
+        .clone()
+        .oneshot(Request::get(&link).header(header::HOST, "fluxo.test").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.headers()[header::LOCATION], "/login");
+    let next = res
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|v| v.to_str().unwrap().to_string())
+        .find(|v| v.starts_with("fluxo_next="))
+        .expect("remembered");
+    assert!(next.contains("HttpOnly") && next.contains("Max-Age=900"));
+    let next = next.split(';').next().unwrap().to_string();
+    assert_eq!(next, format!("fluxo_next={}", link.trim_start_matches("/teams/join/")));
+
+    // Sign in as kofi with that cookie: back to the link, and the cookie is cleared.
+    let r = send(&app, "GET", "/login", None, None).await;
+    let (anon, t) = (r.cookie.unwrap(), csrf(&r.body));
+    let req = Request::post("/login")
+        .header(header::HOST, "fluxo.test")
+        .header(header::COOKIE, format!("fluxo_session={anon}; {next}"))
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(format!("csrf={t}&username=kofi&password=a+long+enough+password")))
+        .unwrap();
+    let res = app.router.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.headers()[header::LOCATION], link.as_str());
+    assert!(res.headers().get_all(header::SET_COOKIE).iter().any(|v| v.to_str().unwrap().starts_with("fluxo_next=;")));
+
+    // A forged cookie pointing anywhere else is ignored.
+    let r = send(&app, "GET", "/login", None, None).await;
+    let (anon, t) = (r.cookie.unwrap(), csrf(&r.body));
+    let req = Request::post("/login")
+        .header(header::HOST, "fluxo.test")
+        .header(header::COOKIE, format!("fluxo_session={anon}; fluxo_next=..%2F..%2Fsettings"))
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(format!("csrf={t}&username=lin&password=a+long+enough+password")))
+        .unwrap();
+    let res = app.router.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.headers()[header::LOCATION], "/");
+}
+
+/// With 2FA, the remembered invitation is opened after the code, not after the password (V5, TM11).
+#[tokio::test]
+async fn v5_tm11_the_return_waits_for_the_second_factor() {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use fluxo_web::auth::totp;
+    use tower::ServiceExt;
+    let (app, secret) = with_ada(true).await;
+    let ada_id: i64 =
+        sqlx::query_scalar("SELECT id FROM users WHERE username = 'ada'").fetch_one(&app.db).await.unwrap();
+    let ada = sign_in(&app, "ada", Some(&secret)).await;
+    let team = team_with(&app, "Red", None, &[ada_id]).await;
+    let link = invite_link(&app, &ada, team).await;
+    let next = format!("fluxo_next={}", link.trim_start_matches("/teams/join/"));
+    let call = |method: &str, path: &str, cookie: String, form: Option<String>| {
+        let mut req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::HOST, "fluxo.test")
+            .header(header::COOKIE, cookie);
+        if form.is_some() {
+            req = req.header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+        }
+        let req = req.body(form.map(Body::from).unwrap_or_else(Body::empty)).unwrap();
+        app.router.clone().oneshot(req)
+    };
+    let r = send(&app, "GET", "/login", None, None).await;
+    let (anon, t) = (r.cookie.unwrap(), csrf(&r.body));
+    let res = call(
+        "POST",
+        "/login",
+        format!("fluxo_session={anon}; {next}"),
+        Some(format!("csrf={t}&username=ada&password=a+long+enough+password")),
+    )
+    .await
+    .unwrap();
+    assert_eq!(res.headers()[header::LOCATION], "/login/2fa", "the code comes first");
+    let half = res
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|v| v.to_str().unwrap())
+        .find_map(|v| v.strip_prefix("fluxo_session="))
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    let t = csrf(&send(&app, "GET", "/login/2fa", Some(&half), None).await.body);
+    let code = totp::code_at(&secret, fluxo_web::now() as u64 + 30);
+    let res =
+        call("POST", "/login/2fa", format!("fluxo_session={half}; {next}"), Some(format!("csrf={t}&code={code}")))
+            .await
+            .unwrap();
+    assert_eq!(res.headers()[header::LOCATION], link.as_str());
 }
 
 #[tokio::test]
@@ -352,438 +659,51 @@ async fn t14_the_last_member_leaving_ends_the_team() {
     let _ = clash;
 }
 
+/// A team ends only if the one leaving is still its only member when it's carried out (T14).
 #[tokio::test]
-async fn t3_t4_sharing_gives_read_and_watch_and_nothing_more() {
-    let (app, [ada, kofi, lin, _], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
-    let acme = team_with(&app, "Acme", None, &[ada_id]).await;
-    let red = team_with(&app, "Red", Some(acme), &[ada_id, kofi_id]).await;
-    let blue = team_with(&app, "Blue", Some(acme), &[lin_id]).await;
-    let other = team_with(&app, "Elsewhere", None, &[bo_id]).await;
-    let g = goal_in(&app, &ada, "Shared plan", &red.to_string(), None).await;
-    let step = task(&app, &ada, g, "Visible step").await;
-    let hidden = goal_in(&app, &ada, "Hidden part", &red.to_string(), Some(g)).await;
-    let t = token(&app, &ada, &format!("/goals/{hidden}")).await;
-    send(
-        &app,
-        "POST",
-        &format!("/goals/{hidden}/shape"),
-        Some(&ada),
-        Some(&format!("csrf={t}&coverage=low&private=1")),
-    )
-    .await;
-    let secret = goal_in(&app, &ada, "Secret", &red.to_string(), None).await;
-    let t = token(&app, &ada, &format!("/goals/{secret}")).await;
-    send(
-        &app,
-        "POST",
-        &format!("/goals/{secret}/shape"),
-        Some(&ada),
-        Some(&format!("csrf={t}&coverage=low&private=1")),
-    )
-    .await;
-
-    // The goal page offers teams in the tree only; a forged choice outside it is refused.
-    let page = body(&app, &kofi, &format!("/goals/{g}")).await;
-    assert!(page.contains("Acme › Blue") && !page.contains("Elsewhere"));
-    let r = post(&app, &kofi, &format!("/nodes/{g}/share"), &format!("to={other}")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=share#sharing-h").as_str()));
-    // Private goals can't be shared.
-    let r = post(&app, &ada, &format!("/nodes/{secret}/share"), &format!("to={blue}")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/goals/{secret}?error=share#sharing-h").as_str()));
-
-    // Any member who can read it shares it (T4), and it's shared at once: Blue has nothing to
-    // accept (P4), only an Update saying so.
-    let r = post(&app, &kofi, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?done=shared#sharing-h").as_str()));
-    let f = body(&app, &lin, "/").await;
-    assert!(f.contains("Red shared") && f.contains("Shared plan") && !f.contains("wants to share"));
-    let page = body(&app, &lin, &format!("/teams/{blue}")).await;
-    assert!(page.contains("Shared plan") && !page.contains("Accept"));
-    let sid: i64 = sqlx::query_scalar("SELECT id FROM shares").fetch_one(&app.db).await.unwrap();
-    let r = post(&app, &lin, &format!("/teams/shares/{sid}"), "answer=accept").await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN, "there's no accepting any more");
-
-    // Blue reads it and what's beneath, except what's private in Red.
-    let page = body(&app, &lin, &format!("/goals/{g}")).await;
-    assert!(page.contains("Shared plan") && page.contains("Visible step") && page.contains("Shared from Red"));
-    assert!(!page.contains("Hidden part"));
-    assert_eq!(status(&app, &lin, &format!("/tasks/{step}")).await, StatusCode::OK);
-    assert_eq!(status(&app, &lin, &format!("/goals/{hidden}")).await, StatusCode::NOT_FOUND);
-    assert_eq!(status(&app, &lin, &format!("/goals/{secret}")).await, StatusCode::NOT_FOUND);
-    // Red's people aren't shown to Blue.
-    assert!(!page.contains("kofi") && page.contains("Its people aren’t shown"));
-    assert!(body(&app, &lin, "/goals").await.contains("Shared from Red"));
-    // Read and watch only: no edits, no roles, no sharing onward (T3).
-    let lt = token(&app, &lin, "/").await;
-    for (path, form) in [
-        (format!("/goals/{g}/steps"), "title=x&kind=task&estimate=1".to_string()),
-        (format!("/tasks/{step}"), "title=x&estimate=1&clarity=high&status=done".into()),
-        (format!("/nodes/{step}/risks"), "title=x&likelihood=50&min=1&max=2".into()),
-        (format!("/nodes/{g}/transfer"), format!("action=request&user={lin_id}")),
-        (format!("/nodes/{g}/people"), format!("action=invite&user={lin_id}&role=contributor")),
-    ] {
-        let r = send(&app, "POST", &path, Some(&lin), Some(&format!("csrf={lt}&{form}"))).await;
-        assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}");
-    }
-    let r = post(&app, &lin, &format!("/nodes/{g}/share"), &format!("to={red}")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=share#sharing-h").as_str()));
-    // A forged Contributor row gives nothing more than Watch.
-    sqlx::query("INSERT INTO memberships (node_id, user_id, role, status, invited_at, joined_at) VALUES (?, ?, 'contributor', 'active', 1, 1)")
-        .bind(g)
-        .bind(lin_id)
-        .execute(&app.db)
-        .await
-        .unwrap();
-    let r = send(
-        &app,
-        "POST",
-        &format!("/goals/{g}/steps"),
-        Some(&lin),
-        Some(&format!("csrf={lt}&title=x&kind=task&estimate=1")),
-    )
-    .await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN);
-    sqlx::query("DELETE FROM memberships").execute(&app.db).await.unwrap();
-
-    // Watching works, and brings Updates.
-    let r = post(&app, &lin, &format!("/nodes/{g}/people"), "action=watch").await;
-    assert_eq!(r.status, StatusCode::SEE_OTHER);
-    assert!(body(&app, &lin, &format!("/goals/{g}")).await.contains("Stop watching"));
-    let t = token(&app, &ada, &format!("/goals/{g}")).await;
-    send(&app, "POST", &format!("/goals/{g}/achieved"), Some(&ada), Some(&format!("csrf={t}&achieved=1"))).await;
-    let f = body(&app, &lin, "/").await;
-    assert!(f.contains("Someone marked") && !f.contains("ada marked"), "Red's people aren't named to Blue");
-
-    // Stopping the share ends access and the Watch (P8).
-    let r = post(&app, &kofi, &format!("/teams/shares/{sid}"), "answer=stop").await;
-    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}#sharing-h").as_str()));
-    assert_eq!(status(&app, &lin, &format!("/goals/{g}")).await, StatusCode::NOT_FOUND);
-    let watches: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM memberships").fetch_one(&app.db).await.unwrap();
-    assert_eq!(watches, 0);
-    assert!(body(&app, &lin, "/").await.contains("Sharing ended for"));
-}
-
-#[tokio::test]
-async fn t9_t12_policies_decide_and_changes_end_shares() {
-    let (app, [ada, _, lin, _], [ada_id, _, lin_id, _]) = four().await;
-    let acme = team_with(&app, "Acme", None, &[ada_id]).await;
-    let red = team_with(&app, "Red", Some(acme), &[ada_id]).await;
-    let blue = team_with(&app, "Blue", Some(acme), &[lin_id, ada_id]).await;
-    let g = goal_in(&app, &ada, "Plan", &red.to_string(), None).await;
-    let r = post(&app, &ada, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
-    assert_eq!(
-        r.location.as_deref(),
-        Some(format!("/goals/{g}?done=shared#sharing-h").as_str()),
-        "no acceptance asked"
-    );
-    assert_eq!(status(&app, &lin, &format!("/goals/{g}")).await, StatusCode::OK);
-
-    // Blue stops accepting shares from siblings: the existing share ends at once (T12).
-    let form = "in_parent=1&in_children=1&out_parent=1&out_children=1&out_siblings=1&name_parent=1&name_siblings=1";
-    let r = post(&app, &lin, &format!("/teams/{blue}/policy"), form).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{blue}?done=policy#policy-h").as_str()));
-    assert_eq!(status(&app, &lin, &format!("/goals/{g}")).await, StatusCode::NOT_FOUND);
-    assert!(body(&app, &ada, &format!("/goals/{g}")).await.contains("Only your team can see it."));
-    let page = body(&app, &ada, &format!("/goals/{g}")).await;
-    assert!(!page.contains("Acme › Blue"), "no longer offered");
-    let r = post(&app, &ada, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
-    assert!(r.location.unwrap().contains("error=share"));
-    assert!(body(&app, &lin, "/").await.contains("A team policy or the hierarchy no longer allows it"));
-
-    // A ceiling on Acme keeps Red's shares inside Acme's subtree even after Red widens its own.
-    let outside = team_with(&app, "Partner", Some(acme), &[ada_id]).await;
-    sqlx::query("UPDATE teams SET parent_id = NULL WHERE id = ?").bind(outside).execute(&app.db).await.unwrap();
-    let f = body(&app, &ada, &format!("/goals/{g}")).await;
-    assert!(!f.contains("Partner"), "other trees are never offered");
-    let _ = acme;
-}
-
-#[tokio::test]
-async fn p3_hidden_names_stay_out_of_view() {
-    let (app, [ada, kofi, ..], [ada_id, kofi_id, ..]) = four().await;
-    let acme = team_with(&app, "Acme", None, &[ada_id]).await;
-    let secret = team_with(&app, "Skunkworks", Some(acme), &[ada_id]).await;
-    let inner = team_with(&app, "Inner", Some(secret), &[kofi_id]).await;
-    team_with(&app, "Sales", Some(acme), &[kofi_id]).await;
-    // Skunkworks shows its name to its parent and children only.
-    sqlx::query("UPDATE teams SET name_visible = 3 WHERE id = ?").bind(secret).execute(&app.db).await.unwrap();
-    let page = body(&app, &kofi, "/teams").await;
-    assert!(page.contains("Inner"), "kofi is in Inner, a child: it sees its parent");
-    // From Sales alone, the tree has no Skunkworks at all.
-    sqlx::query("DELETE FROM team_members WHERE team_id = ?").bind(inner).execute(&app.db).await.unwrap();
-    let page = body(&app, &kofi, "/teams").await;
-    assert!(!page.contains("Skunkworks"), "hidden from Sales, a sibling");
-    assert!(page.contains("Inner") && page.contains("Sales") && page.contains("Acme"), "Inner's own name isn't hidden");
-    assert!(page.contains("row depth-1\">\n        <span class=\"grow muted\">Inner"), "it hangs from Acme");
-    let _ = ada;
-}
-
-async fn parent_of(app: &App, team: i64) -> Option<i64> {
-    sqlx::query_scalar("SELECT parent_id FROM teams WHERE id = ?").bind(team).fetch_one(&app.db).await.unwrap()
-}
-
-async fn own_managers(app: &App, team: i64) -> Vec<i64> {
-    sqlx::query_scalar("SELECT user_id FROM team_managers WHERE team_id = ? ORDER BY user_id")
+async fn t14_someone_joining_at_the_last_moment_stops_the_end() {
+    let (app, [ada, ..], [ada_id, kofi_id, ..]) = four().await;
+    let team = team_with(&app, "Red", None, &[ada_id]).await;
+    goal_in(&app, &ada, "Keep me", &team.to_string(), None).await;
+    // kofi joins after the leave was judged "last", but before the team ends.
+    sqlx::query("INSERT INTO team_members (team_id, user_id, joined_at) VALUES (?, ?, 0)")
         .bind(team)
-        .fetch_all(&app.db)
-        .await
-        .unwrap()
-}
-
-async fn pending_moves(app: &App) -> i64 {
-    sqlx::query_scalar("SELECT COUNT(*) FROM team_moves WHERE status = 'pending'").fetch_one(&app.db).await.unwrap()
-}
-
-async fn pending_move(app: &App) -> i64 {
-    sqlx::query_scalar("SELECT id FROM team_moves WHERE status = 'pending'").fetch_one(&app.db).await.unwrap()
-}
-
-fn sorted(mut v: Vec<i64>) -> Vec<i64> {
-    v.sort();
-    v
-}
-
-#[tokio::test]
-async fn t30_t34_only_managers_change_the_hierarchy() {
-    let (app, [ada, kofi, lin, _], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
-    // lin manages Acme; kofi manages Ops (beneath Acme) and Web (on its own); ada is in Acme and
-    // Web without managing either.
-    let acme = team_with(&app, "Acme", None, &[lin_id, ada_id]).await;
-    let _ops = team_with(&app, "Ops", Some(acme), &[kofi_id]).await;
-    let web = team_with(&app, "Web", None, &[kofi_id, ada_id]).await;
-
-    // A member who isn't a Manager can't propose, and the page says who can.
-    let r = post(&app, &ada, &format!("/teams/{web}"), &format!("action=propose&target={acme}")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{web}?error=manager#hierarchy-h").as_str()));
-    assert_eq!(pending_moves(&app).await, 0);
-    assert!(body(&app, &ada, &format!("/teams/{web}")).await.contains("Only a Manager of Web can propose this."));
-
-    // kofi isn't in Acme, but sees it through Ops, so he can propose Web beneath it (P26).
-    let r = post(&app, &kofi, &format!("/teams/{web}"), &format!("action=propose&target={acme}")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{web}?done=proposed#hierarchy-h").as_str()));
-    let mid = pending_move(&app).await;
-    // Acme's Manager is asked, and sees the proposer only as a Manager of Web: they share no team.
-    let lin_focus = body(&app, &lin, "/").await;
-    assert!(lin_focus.contains("A Manager of Web") && lin_focus.contains("proposes putting Web beneath Acme"));
-    assert!(!lin_focus.contains("kofi"));
-    assert!(!body(&app, &ada, "/").await.contains("proposes putting"), "only Managers are asked");
-    // Nobody else can accept: not a member of Acme, not the proposer.
-    for c in [&ada, &kofi] {
-        let r = post(&app, c, &format!("/teams/moves/{mid}"), "answer=approve").await;
-        assert_eq!(r.status, StatusCode::FORBIDDEN);
-    }
-    assert_eq!(parent_of(&app, web).await, None);
-    let r = post(&app, &lin, &format!("/teams/moves/{mid}"), &format!("answer=approve&from={acme}")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{acme}?done=moved#hierarchy-h").as_str()));
-    assert_eq!(parent_of(&app, web).await, Some(acme));
-    assert!(body(&app, &kofi, "/").await.contains(" now sits under Acme"));
-    assert!(body(&app, &ada, "/").await.contains("Web now sits beneath"), "the team above hears of it");
-
-    // Loops are refused; hidden teams and other trees can't be targets.
-    let r = post(&app, &lin, &format!("/teams/{acme}"), &format!("action=propose&target={web}")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{acme}?error=loop#hierarchy-h").as_str()));
-    let secret = team_with(&app, "Secret", Some(acme), &[ada_id]).await;
-    sqlx::query("UPDATE teams SET name_visible = 0, inherit_rows = 0 WHERE id = ?")
-        .bind(secret)
+        .bind(kofi_id)
         .execute(&app.db)
         .await
         .unwrap();
-    let far = team_with(&app, "Far", None, &[bo_id]).await;
-    for target in [secret, far] {
-        let r = post(&app, &kofi, &format!("/teams/{web}"), &format!("action=propose&target={target}")).await;
-        assert_eq!(r.status, StatusCode::FORBIDDEN);
-    }
-    assert_eq!(pending_moves(&app).await, 0);
-
-    // Leaving the team above needs its Manager too (T34): declined, then withdrawn.
-    let r = post(&app, &kofi, &format!("/teams/{web}"), "action=propose&target=none").await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{web}?done=proposed#hierarchy-h").as_str()));
-    post(&app, &lin, &format!("/teams/moves/{}", pending_move(&app).await), "answer=decline").await;
-    assert_eq!(parent_of(&app, web).await, Some(acme));
-    assert!(body(&app, &kofi, "/").await.contains(" was declined"));
-    post(&app, &kofi, &format!("/teams/{web}"), "action=propose&target=none").await;
-    let mid = pending_move(&app).await;
-    let r = post(&app, &ada, &format!("/teams/moves/{mid}"), "answer=cancel").await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN, "ada doesn't manage Web");
-    post(&app, &kofi, &format!("/teams/moves/{mid}"), "answer=cancel").await;
-    assert_eq!(pending_moves(&app).await, 0);
-
-    // A Manager of Acme manages everything beneath it (T35): lin moves Web out from Acme's page,
-    // accepting for both teams at once.
-    assert!(body(&app, &lin, &format!("/teams/{acme}")).await.contains("Team to move"));
-    let r = post(&app, &lin, &format!("/teams/{acme}"), &format!("action=propose&moving={web}&target=none")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{acme}?done=moved#hierarchy-h").as_str()));
-    assert_eq!(parent_of(&app, web).await, None);
-    // …but not teams outside it.
-    let r = post(&app, &lin, &format!("/teams/{acme}"), &format!("action=propose&moving={far}&target={acme}")).await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN);
-}
-
-#[tokio::test]
-async fn t34_limits_above_must_agree_to_a_team_leaving_them() {
-    let (app, [ada, kofi, lin, _], [ada_id, kofi_id, lin_id, _]) = four().await;
-    let root = team_with(&app, "Root", None, &[ada_id]).await;
-    let mid_team = team_with(&app, "Mid", Some(root), &[lin_id]).await;
-    let leaf = team_with(&app, "Leaf", Some(mid_team), &[kofi_id]).await;
-    let far = team_with(&app, "Far", None, &[kofi_id]).await;
-    // kofi manages Leaf and Far: moving Leaf beneath Far needs Mid (the team it leaves).
-    post(&app, &kofi, &format!("/teams/{leaf}"), &format!("action=propose&target={far}")).await;
-    let mv = pending_move(&app).await;
-    // Meanwhile Root keeps its shares inside its part of the hierarchy: now Root must agree too.
-    sqlx::query("UPDATE teams SET ceil_share_out = 1 WHERE id = ?").bind(root).execute(&app.db).await.unwrap();
-    post(&app, &lin, &format!("/teams/moves/{mv}"), "answer=approve").await;
-    assert_eq!(parent_of(&app, leaf).await, Some(mid_team), "Root hasn't agreed");
-    // Root's Manager is asked, and can't see Far (another tree).
-    let ada_focus = body(&app, &ada, "/").await;
-    assert!(ada_focus.contains("proposes putting Leaf beneath a team you can’t see"), "{ada_focus}");
-    post(&app, &ada, &format!("/teams/moves/{mv}"), "answer=approve").await;
-    assert_eq!(parent_of(&app, leaf).await, Some(far));
-    // Moves that stay inside the limit's part don't ask Root: Mid's Manager moves a new team
-    // from beneath Mid to beneath Root, and only the two parents must agree; ada accepts for Root.
-    let twig = team_with(&app, "Twig", Some(mid_team), &[lin_id]).await;
-    post(&app, &lin, &format!("/teams/{twig}"), &format!("action=propose&target={root}")).await;
-    let oks: Vec<i64> = sqlx::query_scalar("SELECT team_id FROM team_move_oks WHERE move_id = ? ORDER BY team_id")
-        .bind(pending_move(&app).await)
-        .fetch_all(&app.db)
-        .await
-        .unwrap();
-    assert_eq!(oks, sorted(vec![twig, root, mid_team]));
-}
-
-#[tokio::test]
-async fn t36_p30_only_a_manager_removes_a_manager() {
-    let (app, [ada, kofi, _, bo], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
-    // bo manages Top; Red sits beneath it, managed by ada, with kofi, lin and bo as members.
-    let top = team_with(&app, "Top", None, &[bo_id]).await;
-    let red = team_with(&app, "Red", Some(top), &[ada_id, kofi_id, lin_id, bo_id]).await;
-    let r = post(&app, &kofi, &format!("/teams/{red}"), &format!("action=remove&user={ada_id}")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?error=remove_manager#members-h").as_str()));
-    assert!(members(&app, red).await.contains(&ada_id));
-    let page = body(&app, &kofi, &format!("/teams/{red}")).await;
-    assert!(page.contains("Only a Manager can remove a Manager.") && page.contains("Manager from above"));
-    // Anyone can still remove someone who isn't a Manager.
-    post(&app, &kofi, &format!("/teams/{red}"), &format!("action=remove&user={lin_id}")).await;
-    assert!(!members(&app, red).await.contains(&lin_id));
-    // bo manages Red from above and is a member: he can remove its Manager.
-    post(&app, &bo, &format!("/teams/{red}"), &format!("action=remove&user={ada_id}")).await;
-    assert!(!members(&app, red).await.contains(&ada_id));
-    assert!(own_managers(&app, red).await.is_empty());
-    assert!(body(&app, &kofi, "/").await.contains(" has no Manager of its own now"));
-    // With Managers above, a member can't simply take the role: they ask, and bo answers (P30).
-    let r = post(&app, &kofi, &format!("/teams/{red}"), "action=claim_manager").await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?error=has_manager#members-h").as_str()));
-    post(&app, &kofi, &format!("/teams/{red}"), "action=ask_manager").await;
-    assert!(body(&app, &bo, "/").await.contains("asks to be a Manager of"));
-    assert!(body(&app, &bo, &format!("/teams/{top}")).await.contains("kofi asks to be a Manager of Red"));
-    let rid: i64 = sqlx::query_scalar("SELECT id FROM manager_requests WHERE status = 'pending'")
+    assert!(!fluxo_web::teams::end_team(&app.state, team, ada_id).await.ok().unwrap());
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM nodes").fetch_one(&app.db).await.unwrap();
+    assert_eq!(n, 1, "nothing was deleted");
+    let events: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM team_events WHERE kind = 'share_ended'")
         .fetch_one(&app.db)
         .await
         .unwrap();
-    let r = post(&app, &ada, &format!("/teams/manager-requests/{rid}"), "answer=accept").await;
-    assert_eq!(r.status, StatusCode::NOT_FOUND, "ada manages nothing above Red");
-    post(&app, &bo, &format!("/teams/manager-requests/{rid}"), &format!("answer=accept&from={top}")).await;
-    assert_eq!(own_managers(&app, red).await, vec![kofi_id]);
+    assert_eq!(events, 0);
 }
 
 #[tokio::test]
-async fn t32_p25_a_new_team_beneath_another_waits_for_its_manager() {
-    let (app, [ada, _, lin, _], [ada_id, _, lin_id, _]) = four().await;
-    let acme = team_with(&app, "Acme", None, &[lin_id, ada_id]).await;
-    // ada creates a team beneath Acme: she manages the new team; it waits for Acme's Manager.
-    let r = post(&app, &ada, "/teams", &format!("name=Design&parent={acme}")).await;
-    let design: i64 =
-        sqlx::query_scalar("SELECT id FROM teams WHERE name = 'Design'").fetch_one(&app.db).await.unwrap();
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{design}?done=requested").as_str()));
-    assert_eq!(parent_of(&app, design).await, None);
-    assert_eq!(own_managers(&app, design).await, vec![ada_id]);
-    // lin and ada share Acme, so lin sees who asked (P26).
-    assert!(body(&app, &lin, "/").await.contains("<b>ada</b> proposes putting Design beneath Acme"));
-    // While it waits, the page says so.
-    assert!(body(&app, &ada, &format!("/teams/{design}")).await.contains("A proposal for Design is already waiting."));
-    post(&app, &lin, &format!("/teams/moves/{}", pending_move(&app).await), "answer=approve").await;
-    assert_eq!(parent_of(&app, design).await, Some(acme));
-
-    // Declined: the team carries on with no team above it.
-    post(&app, &ada, "/teams", &format!("name=Ghost&parent={acme}")).await;
-    let ghost: i64 = sqlx::query_scalar("SELECT id FROM teams WHERE name = 'Ghost'").fetch_one(&app.db).await.unwrap();
-    post(&app, &lin, &format!("/teams/moves/{}", pending_move(&app).await), "answer=decline").await;
-    assert_eq!(parent_of(&app, ghost).await, None);
-    assert_eq!(own_managers(&app, ghost).await, vec![ada_id]);
-
-    // Acme's own Manager places a new team at once (P25: one person accepts for both teams).
-    let r = post(&app, &lin, "/teams", &format!("name=Infra&parent={acme}")).await;
-    let infra: i64 = sqlx::query_scalar("SELECT id FROM teams WHERE name = 'Infra'").fetch_one(&app.db).await.unwrap();
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{infra}?done=created").as_str()));
-    assert_eq!(parent_of(&app, infra).await, Some(acme));
-    // …and moves it out and back at once: lin manages every team that must agree.
-    let r = post(&app, &lin, &format!("/teams/{infra}"), "action=propose&target=none").await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{infra}?done=moved#hierarchy-h").as_str()));
-    let r = post(&app, &lin, &format!("/teams/{infra}"), &format!("action=propose&target={acme}")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{infra}?done=moved#hierarchy-h").as_str()));
-    assert_eq!(pending_moves(&app).await, 0);
-}
-
-#[tokio::test]
-async fn t31_t33_managers_add_managers_and_step_down() {
-    let (app, [ada, kofi, lin, bo], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
-    let red = team_with(&app, "Red", None, &[ada_id, kofi_id, lin_id]).await;
-    assert!(body(&app, &kofi, &format!("/teams/{red}")).await.contains("Managers: <b>ada</b>"));
-
-    // Only a Manager offers the role, and only to another member.
-    let r = post(&app, &kofi, &format!("/teams/{red}"), &format!("action=offer_manager&user={lin_id}")).await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN);
-    let r = post(&app, &ada, &format!("/teams/{red}"), &format!("action=offer_manager&user={bo_id}")).await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN, "bo isn't a member");
-
-    // Offered, declined; offered again, accepted: both are Managers.
-    post(&app, &ada, &format!("/teams/{red}"), &format!("action=offer_manager&user={kofi_id}")).await;
-    assert!(body(&app, &kofi, "/").await.contains("offers you the Manager role of"));
-    let oid: i64 =
-        sqlx::query_scalar("SELECT id FROM manager_offers WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
-    assert_eq!(status(&app, &lin, &format!("/teams/manager/{oid}")).await, StatusCode::NOT_FOUND, "not lin's");
-    assert_eq!(status(&app, &kofi, &format!("/teams/manager/{oid}")).await, StatusCode::OK);
-    post(&app, &kofi, &format!("/teams/manager/{oid}"), "answer=decline").await;
-    assert_eq!(own_managers(&app, red).await, vec![ada_id]);
-    post(&app, &ada, &format!("/teams/{red}"), &format!("action=offer_manager&user={kofi_id}")).await;
-    let oid: i64 =
-        sqlx::query_scalar("SELECT id FROM manager_offers WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
-    let r = post(&app, &kofi, &format!("/teams/manager/{oid}"), "answer=accept").await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?done=manager").as_str()));
-    assert_eq!(own_managers(&app, red).await, sorted(vec![ada_id, kofi_id]));
-    assert!(body(&app, &lin, "/").await.contains("ada made kofi a Manager of"));
-    // ada steps down: kofi carries on.
-    post(&app, &ada, &format!("/teams/{red}"), "action=step_down").await;
-    assert_eq!(own_managers(&app, red).await, vec![kofi_id]);
-    let r = post(&app, &ada, &format!("/teams/{red}"), "action=propose&target=none").await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?error=manager#hierarchy-h").as_str()));
-
-    // kofi proposes Red beneath Top (lin's), then steps down: Red has no Manager, the proposal is
-    // withdrawn (P27), and members are told.
-    let top = team_with(&app, "Top", None, &[lin_id, kofi_id]).await;
-    post(&app, &kofi, &format!("/teams/{red}"), &format!("action=propose&target={top}")).await;
-    assert_eq!(pending_moves(&app).await, 1);
-    post(&app, &kofi, &format!("/teams/{red}"), "action=step_down").await;
-    assert!(own_managers(&app, red).await.is_empty());
-    assert_eq!(pending_moves(&app).await, 0);
-    let ada_focus = body(&app, &ada, "/").await;
-    assert!(ada_focus.contains(" has no Manager now") && ada_focus.contains(" was withdrawn"));
-    assert!(body(&app, &ada, &format!("/teams/{red}")).await.contains("Become a Manager"));
-
-    // A proposal waiting for Red's answer waits until someone takes the role.
-    let sub = team_with(&app, "Sub", None, &[ada_id]).await;
-    post(&app, &ada, &format!("/teams/{sub}"), &format!("action=propose&target={red}")).await;
-    assert!(body(&app, &ada, &format!("/teams/{red}")).await.contains("Waiting for a Manager of: Red"));
-    // Two members take the role at once: the first wins.
-    let r = post(&app, &lin, &format!("/teams/{red}"), "action=claim_manager").await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?done=manager#members-h").as_str()));
-    let r = post(&app, &ada, &format!("/teams/{red}"), "action=claim_manager").await;
-    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?error=has_manager#members-h").as_str()));
-    assert_eq!(own_managers(&app, red).await, vec![lin_id]);
-    post(&app, &lin, &format!("/teams/moves/{}", pending_move(&app).await), "answer=approve").await;
-    assert_eq!(parent_of(&app, sub).await, Some(red));
-    // Someone outside the team can't take the role.
-    let r = post(&app, &bo, &format!("/teams/{red}"), "action=claim_manager").await;
-    assert_ne!(r.status, StatusCode::SEE_OTHER);
+async fn t16_roles_and_ownership_only_for_members() {
+    let (app, [ada, kofi, ..], [ada_id, kofi_id, lin_id, _]) = four().await;
+    let team = team_with(&app, "Red", None, &[ada_id, kofi_id]).await;
+    let g = goal_in(&app, &ada, "Plan", &team.to_string(), None).await;
+    let page = body(&app, &ada, &format!("/goals/{g}")).await;
+    assert!(page.contains(&format!(r#"<option value="{kofi_id}">kofi</option>"#)));
+    assert!(!page.contains(">lin<"), "only members are offered");
+    let r = post(&app, &ada, &format!("/nodes/{g}/people"), &format!("action=invite&user={lin_id}&role=watcher")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=not-member#people").as_str()));
+    let r = post(&app, &ada, &format!("/nodes/{g}/transfer"), &format!("action=request&user={lin_id}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=not-member#people").as_str()));
+    // An offer to a member who then leaves is cancelled.
+    post(&app, &ada, &format!("/nodes/{g}/transfer"), &format!("action=request&user={kofi_id}")).await;
+    post(&app, &ada, &format!("/nodes/{g}/people"), &format!("action=invite&user={kofi_id}&role=contributor")).await;
+    post(&app, &kofi, &format!("/teams/{team}"), "action=leave").await;
+    let pending: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM transfers WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
+    assert_eq!(pending, 0);
+    let invites: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM memberships").fetch_one(&app.db).await.unwrap();
+    assert_eq!(invites, 0);
+    assert!(!body(&app, &kofi, "/").await.contains("Waiting on you"));
 }
 
 #[tokio::test]
@@ -849,321 +769,356 @@ async fn t27_personal_goals_move_into_a_team_whole() {
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 }
 
-#[tokio::test]
-async fn t16_roles_and_ownership_only_for_members() {
-    let (app, [ada, kofi, ..], [ada_id, kofi_id, lin_id, _]) = four().await;
-    let team = team_with(&app, "Red", None, &[ada_id, kofi_id]).await;
-    let g = goal_in(&app, &ada, "Plan", &team.to_string(), None).await;
-    let page = body(&app, &ada, &format!("/goals/{g}")).await;
-    assert!(page.contains(&format!(r#"<option value="{kofi_id}">kofi</option>"#)));
-    assert!(!page.contains(">lin<"), "only members are offered");
-    let r = post(&app, &ada, &format!("/nodes/{g}/people"), &format!("action=invite&user={lin_id}&role=watcher")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=not-member#people").as_str()));
-    let r = post(&app, &ada, &format!("/nodes/{g}/transfer"), &format!("action=request&user={lin_id}")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?error=not-member#people").as_str()));
-    // An offer to a member who then leaves is cancelled.
-    post(&app, &ada, &format!("/nodes/{g}/transfer"), &format!("action=request&user={kofi_id}")).await;
-    post(&app, &ada, &format!("/nodes/{g}/people"), &format!("action=invite&user={kofi_id}&role=contributor")).await;
-    post(&app, &kofi, &format!("/teams/{team}"), "action=leave").await;
-    let pending: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM transfers WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
-    assert_eq!(pending, 0);
-    let invites: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM memberships").fetch_one(&app.db).await.unwrap();
-    assert_eq!(invites, 0);
-    assert!(!body(&app, &kofi, "/").await.contains("Waiting on you"));
-}
+// ---------------------------------------------------------------- Principles 3 to 7 and 9: Managers and organizations
 
 #[tokio::test]
-async fn t21_one_teams_edits_never_recompute_anothers_forecast() {
-    let (app, [ada, _, lin, _], [ada_id, _, lin_id, _]) = four().await;
-    let red = team_with(&app, "Red", None, &[ada_id]).await;
-    let blue = team_with(&app, "Blue", None, &[lin_id]).await;
-    let a = goal_in(&app, &ada, "Red goal", &red.to_string(), None).await;
-    task(&app, &ada, a, "Red task").await;
-    let b = goal_in(&app, &lin, "Blue goal", &blue.to_string(), None).await;
-    task(&app, &lin, b, "Blue task").await;
-    body(&app, &ada, &format!("/goals/{a}")).await;
-    body(&app, &lin, &format!("/goals/{b}")).await;
-    let blue_before = app.state.forecasts.lock().unwrap().get(&fluxo_web::store::Space::Team(blue)).cloned().unwrap();
-    // Red changes a lot.
-    for i in 0..3 {
-        task(&app, &ada, a, &format!("More {i}")).await;
-        body(&app, &ada, &format!("/goals/{a}")).await;
+async fn p3_p7_only_managers_move_teams() {
+    let (app, [ada, kofi, lin, bo], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
+    // lin manages Acme; kofi manages Ops (in Acme's organization) and Web (on its own); ada is in
+    // Acme and Web without managing either.
+    let acme = team_with(&app, "Acme", None, &[lin_id, ada_id]).await;
+    let _ops = team_with(&app, "Ops", Some(acme), &[kofi_id]).await;
+    let web = team_with(&app, "Web", None, &[kofi_id, ada_id]).await;
+
+    // A member who isn't a Manager can't propose, and the page says who can.
+    let r = post(&app, &ada, &format!("/teams/{web}"), &format!("action=propose&target={acme}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{web}?error=manager#organization-h").as_str()));
+    assert_eq!(pending_moves(&app).await, 0);
+    assert!(body(&app, &ada, &format!("/teams/{web}")).await.contains("Only a Manager of Web can propose this."));
+
+    // kofi isn't in Acme, but sees it through Ops, so he can propose Web joins it.
+    let r = post(&app, &kofi, &format!("/teams/{web}"), &format!("action=propose&target={acme}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{web}?done=proposed#organization-h").as_str()));
+    let mid = pending_move(&app).await;
+    // Acme's Manager is asked; kofi is in her organization, so she knows him (principle 9).
+    assert!(body(&app, &lin, "/").await.contains("<b>kofi</b> proposes putting Web beneath Acme"));
+    assert!(!body(&app, &ada, "/").await.contains("proposes putting"), "only Managers are asked");
+    for c in [&ada, &kofi] {
+        let r = post(&app, c, &format!("/teams/moves/{mid}"), "answer=approve").await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "not a Manager of Acme");
     }
-    body(&app, &lin, &format!("/goals/{b}")).await;
-    let blue_after = app.state.forecasts.lock().unwrap().get(&fluxo_web::store::Space::Team(blue)).cloned().unwrap();
-    assert!(std::sync::Arc::ptr_eq(&blue_before, &blue_after), "Blue's forecast was reused, not recomputed");
-    assert!(!blue_after.by_node.contains_key(&a), "and holds nothing of Red");
-}
+    assert_eq!(parent_of(&app, web).await, None);
+    let r = post(&app, &lin, &format!("/teams/moves/{mid}"), &format!("answer=approve&from={acme}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{acme}?done=moved#organization-h").as_str()));
+    assert_eq!(parent_of(&app, web).await, Some(acme));
+    assert!(body(&app, &kofi, "/").await.contains(" now sits under Acme"));
+    assert!(body(&app, &ada, "/").await.contains("Web now sits beneath"), "the team above hears of it");
 
-#[tokio::test]
-async fn t23_ids_are_random_and_updates_read_by_time() {
-    let (app, [ada, ..], _) = four().await;
-    let a = goal_in(&app, &ada, "One", "personal", None).await;
-    let b = goal_in(&app, &ada, "Two", "personal", None).await;
-    for id in [a, b] {
-        assert!((1 << 32..1 << 53).contains(&id), "{id}");
-    }
-    assert_ne!(b, a + 1);
-    let r = post(&app, &ada, "/teams", "name=Team&parent=").await;
-    let team: i64 = r.location.unwrap().trim_start_matches("/teams/").split('?').next().unwrap().parse().unwrap();
-    assert!(team >= 1 << 32);
-    // Focus posts a time, not an event id.
-    let page = body(&app, &ada, "/").await;
-    assert!(!page.contains("name=\"upto\" value=\"1\""));
-}
-
-/// The one-time upgrade (T19, T23) on data from before teams.
-#[tokio::test]
-async fn t19_upgrade_moves_everything_into_personal_spaces() {
-    use sqlx::sqlite::SqlitePoolOptions;
-    let db = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    // Migrations up to 0010, as on fluxo.dev before teams.
-    let mut old =
-        sqlx::migrate::Migrator::new(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../migrations")))
-            .await
-            .unwrap();
-    old.migrations = old.migrations.iter().filter(|m| m.version <= 10).cloned().collect::<Vec<_>>().into();
-    old.run(&db).await.unwrap();
-    let q = |sql: &'static str| sqlx::query(sql).execute(&db);
-    q("INSERT INTO users (id, username, password_hash, created_at) VALUES (1, 'ada', 'x', 0), (2, 'kofi', 'x', 0), (3, 'gone', 'x', 0)").await.unwrap();
-    q("UPDATE users SET deleted_at = 5 WHERE id = 3").await.unwrap();
-    // ada's goal 10, with kofi's task 11 beneath it, which also feeds kofi's goal 20.
-    q("INSERT INTO nodes (id, kind, title, owner_id, home_parent_id, coverage, clarity, estimate_days, statement_changed_at, created_by, created_at) VALUES
-        (10, 'goal', 'Ada goal', 1, NULL, 'low', NULL, NULL, 0, 1, 0),
-        (11, 'task', 'Kofi task', 2, 10, NULL, 'high', 1, 0, 2, 0),
-        (20, 'goal', 'Kofi goal', 2, NULL, 'low', NULL, NULL, 0, 2, 0),
-        (21, 'task', 'Kofi other', 2, 20, NULL, 'high', 1, 0, 2, 0),
-        (30, 'goal', 'Orphan', NULL, NULL, 'low', NULL, NULL, 0, 3, 0),
-        (31, 'task', 'Orphan task', NULL, 30, NULL, 'high', 1, 0, 3, 0),
-        (40, 'goal', 'Was ada''s', NULL, NULL, 'low', NULL, NULL, 0, 1, 0)").await.unwrap();
-    q("UPDATE nodes SET previous_owner_id = 3 WHERE id = 30").await.unwrap();
-    q("UPDATE nodes SET previous_owner_id = 1 WHERE id = 40").await.unwrap();
-    q("INSERT INTO node_parents (child_id, parent_id, added_at) VALUES (11, 10, 0), (11, 20, 0), (21, 20, 0), (31, 30, 0)").await.unwrap();
-    q("INSERT INTO dependencies (node_id, needs_id, added_at) VALUES (21, 11, 0)").await.unwrap();
-    q("INSERT INTO memberships (node_id, user_id, role, status, invited_at) VALUES (10, 2, 'contributor', 'active', 0)").await.unwrap();
-    q("INSERT INTO risks (id, node_id, title, impact_min_days, impact_max_days, created_by, created_at) VALUES (7, 11, 'R', 1, 2, 2, 0)").await.unwrap();
-    q("INSERT INTO risk_likelihood (risk_id, likelihood_pct, set_by, set_at) VALUES (7, 50, 2, 0)").await.unwrap();
-    q(r#"INSERT INTO events (node_id, actor_id, kind, detail, at) VALUES
-        (11, 2, 'parent_added', '{"goal":20}', 1),
-        (11, 2, 'risk_added', '{"risk":7,"title":"R"}', 2),
-        (10, 1, 'owner_changed', '{"from":2,"to":1}', 3),
-        (10, NULL, 'forecast_moved', '{"causes":[{"node":11,"actor":2,"kind":"need_added","detail":{"needs":20}}]}', 4)"#).await.unwrap();
-
-    fluxo_web::migrate(&db).await.unwrap();
-    assert!(!fluxo_web::upgrade::run(&db).await.ok().unwrap(), "it runs once");
-
-    let user = |name: &'static str| {
-        let db = db.clone();
-        async move {
-            sqlx::query_scalar::<_, i64>("SELECT id FROM users WHERE username = ?")
-                .bind(name)
-                .fetch_one(&db)
-                .await
-                .unwrap()
-        }
-    };
-    let (ada, kofi) = (user("ada").await, user("kofi").await);
-    assert!(ada >= 1 << 32 && kofi >= 1 << 32, "people renumbered");
-    type Row = (String, Option<i64>, Option<i64>, Option<i64>);
-    let rows: Vec<Row> = sqlx::query_as("SELECT title, space_user_id, team_id, owner_id FROM nodes ORDER BY title")
-        .fetch_all(&db)
-        .await
-        .unwrap();
-    let rows: Vec<(String, Option<i64>, Option<i64>)> =
-        rows.into_iter().map(|(t, s, tm, o)| (t, s, o.filter(|_| tm.is_none()))).collect();
-    assert_eq!(
-        rows,
-        vec![
-            ("Ada goal".into(), Some(ada), Some(ada)),
-            ("Kofi goal".into(), Some(kofi), Some(kofi)),
-            ("Kofi other".into(), Some(kofi), Some(kofi)),
-            ("Kofi task".into(), Some(ada), Some(ada)), // homed under ada's goal: ada's space, and hers
-            ("Was ada's".into(), Some(ada), Some(ada)), // no owner, but its previous owner is still here
-        ],
-        "the orphan with no living previous owner is gone"
-    );
-    let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM nodes").fetch_all(&db).await.unwrap();
-    assert!(ids.iter().all(|&i| i >= 1 << 32), "goals and tasks renumbered");
-    // Links and needs across spaces are gone, with a note; the rest stay.
-    let links: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM node_parents").fetch_one(&db).await.unwrap();
-    assert_eq!(links, 2, "11→10 and 21→20 stay; 11→20 crossed");
-    let needs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM dependencies").fetch_one(&db).await.unwrap();
-    assert_eq!(needs, 0, "21 (kofi's) needed 11 (now ada's)");
-    let notes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE detail LIKE '%teams_move%'")
-        .fetch_one(&db)
-        .await
-        .unwrap();
-    assert_eq!(notes, 2);
-    let roles: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM memberships").fetch_one(&db).await.unwrap();
-    assert_eq!(roles, 0);
-    // Event details point at the new IDs.
-    let goal20: i64 =
-        sqlx::query_scalar("SELECT id FROM nodes WHERE title = 'Kofi goal'").fetch_one(&db).await.unwrap();
-    let risk: i64 = sqlx::query_scalar("SELECT id FROM risks").fetch_one(&db).await.unwrap();
-    let details: Vec<(String, String)> =
-        sqlx::query_as("SELECT kind, detail FROM events ORDER BY id").fetch_all(&db).await.unwrap();
-    assert_eq!(details[0].1, format!(r#"{{"goal":{goal20}}}"#));
-    assert_eq!(details[1].1, format!(r#"{{"risk":{risk},"title":"R"}}"#));
-    assert_eq!(details[2].1, format!(r#"{{"from":{kofi},"to":{ada}}}"#));
-    let moved: serde_json::Value = serde_json::from_str(&details[3].1).unwrap();
-    assert_eq!(moved["causes"][0]["actor"], kofi);
-    assert_eq!(moved["causes"][0]["detail"]["needs"], goal20);
-    // The database is consistent.
-    let bad: Vec<(String,)> =
-        sqlx::query_as("SELECT \"table\" FROM pragma_foreign_key_check").fetch_all(&db).await.unwrap();
-    assert!(bad.is_empty(), "{bad:?}");
-}
-
-/// Opening an invitation link signed out leads back to it after signing in (and only to such links).
-#[tokio::test]
-async fn t15_a_signed_out_invitee_comes_back_to_the_link() {
-    use axum::body::Body;
-    use axum::http::{Request, header};
-    use tower::ServiceExt;
-    let (app, [ada, ..], [ada_id, ..]) = four().await;
-    let team = team_with(&app, "Red", None, &[ada_id]).await;
-    let link = invite_link(&app, &ada, team).await;
-    let res = app
-        .router
-        .clone()
-        .oneshot(Request::get(&link).header(header::HOST, "fluxo.test").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(res.headers()[header::LOCATION], "/login");
-    let next = res
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .map(|v| v.to_str().unwrap().to_string())
-        .find(|v| v.starts_with("fluxo_next="))
-        .expect("remembered");
-    assert!(next.contains("HttpOnly") && next.contains("Max-Age=900"));
-    let next = next.split(';').next().unwrap().to_string();
-    assert_eq!(next, format!("fluxo_next={}", link.trim_start_matches("/teams/join/")));
-
-    // Sign in as kofi with that cookie: back to the link, and the cookie is cleared.
-    let r = send(&app, "GET", "/login", None, None).await;
-    let (anon, t) = (r.cookie.unwrap(), csrf(&r.body));
-    let req = Request::post("/login")
-        .header(header::HOST, "fluxo.test")
-        .header(header::COOKIE, format!("fluxo_session={anon}; {next}"))
-        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .body(Body::from(format!("csrf={t}&username=kofi&password=a+long+enough+password")))
-        .unwrap();
-    let res = app.router.clone().oneshot(req).await.unwrap();
-    assert_eq!(res.headers()[header::LOCATION], link.as_str());
-    assert!(res.headers().get_all(header::SET_COOKIE).iter().any(|v| v.to_str().unwrap().starts_with("fluxo_next=;")));
-
-    // A forged cookie pointing anywhere else is ignored.
-    let r = send(&app, "GET", "/login", None, None).await;
-    let (anon, t) = (r.cookie.unwrap(), csrf(&r.body));
-    let req = Request::post("/login")
-        .header(header::HOST, "fluxo.test")
-        .header(header::COOKIE, format!("fluxo_session={anon}; fluxo_next=..%2F..%2Fsettings"))
-        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .body(Body::from(format!("csrf={t}&username=lin&password=a+long+enough+password")))
-        .unwrap();
-    let res = app.router.clone().oneshot(req).await.unwrap();
-    assert_eq!(res.headers()[header::LOCATION], "/");
-}
-
-/// A team ends only if the one leaving is still its only member when it's carried out (T14).
-#[tokio::test]
-async fn t14_someone_joining_at_the_last_moment_stops_the_end() {
-    let (app, [ada, ..], [ada_id, kofi_id, ..]) = four().await;
-    let team = team_with(&app, "Red", None, &[ada_id]).await;
-    goal_in(&app, &ada, "Keep me", &team.to_string(), None).await;
-    // kofi joins after the leave was judged "last", but before the team ends.
-    sqlx::query("INSERT INTO team_members (team_id, user_id, joined_at) VALUES (?, ?, 0)")
-        .bind(team)
-        .bind(kofi_id)
+    // Loops are refused; hidden teams and other organizations can't be targets.
+    let r = post(&app, &lin, &format!("/teams/{acme}"), &format!("action=propose&target={web}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{acme}?error=loop#organization-h").as_str()));
+    let secret = team_with(&app, "Secret", Some(acme), &[ada_id]).await;
+    sqlx::query("UPDATE teams SET name_visible = 0, inherit_rows = 0 WHERE id = ?")
+        .bind(secret)
         .execute(&app.db)
         .await
         .unwrap();
-    assert!(!fluxo_web::teams::end_team(&app.state, team, ada_id).await.ok().unwrap());
-    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM nodes").fetch_one(&app.db).await.unwrap();
-    assert_eq!(n, 1, "nothing was deleted");
-    let events: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM team_events WHERE kind = 'share_ended'")
-        .fetch_one(&app.db)
+    let far = team_with(&app, "Far", None, &[bo_id]).await;
+    for target in [secret, far] {
+        let r = post(&app, &kofi, &format!("/teams/{web}"), &format!("action=propose&target={target}")).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(pending_moves(&app).await, 0);
+
+    // Leaving Acme's organization needs Acme's Manager: declined, then withdrawn.
+    let r = post(&app, &kofi, &format!("/teams/{web}"), "action=propose&target=none").await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{web}?done=proposed#organization-h").as_str()));
+    post(&app, &lin, &format!("/teams/moves/{}", pending_move(&app).await), "answer=decline").await;
+    assert_eq!(parent_of(&app, web).await, Some(acme));
+    assert!(body(&app, &kofi, "/").await.contains(" was declined"));
+    post(&app, &kofi, &format!("/teams/{web}"), "action=propose&target=none").await;
+    let mid = pending_move(&app).await;
+    let r = post(&app, &ada, &format!("/teams/moves/{mid}"), "answer=cancel").await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "ada doesn't manage Web");
+    post(&app, &kofi, &format!("/teams/moves/{mid}"), "answer=cancel").await;
+    assert_eq!(pending_moves(&app).await, 0);
+
+    // bo joins Acme and proposes that Far (which he manages) joins Ops. kofi manages Ops but shares
+    // no team with bo, and bo is in no team of Ops's organization: kofi sees only his role.
+    sqlx::query("INSERT INTO team_members (team_id, user_id, joined_at) VALUES (?, ?, 1)")
+        .bind(acme)
+        .bind(bo_id)
+        .execute(&app.db)
         .await
         .unwrap();
-    assert_eq!(events, 0);
+    post(&app, &bo, &format!("/teams/{far}"), &format!("action=propose&target={_ops}")).await;
+    let kofi_focus = body(&app, &kofi, "/").await;
+    assert!(kofi_focus.contains("A Manager of Far") && !kofi_focus.contains("bo proposes"), "{kofi_focus}");
+    post(&app, &bo, &format!("/teams/moves/{}", pending_move(&app).await), "answer=cancel").await;
+
+    // A Manager of Acme manages everything in its organization (principle 4): lin moves Web out
+    // from Acme's page, accepting for both at once…
+    assert!(body(&app, &lin, &format!("/teams/{acme}")).await.contains("Team to move"));
+    let r = post(&app, &lin, &format!("/teams/{acme}"), &format!("action=propose&moving={web}&target=none")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{acme}?done=moved#organization-h").as_str()));
+    assert_eq!(parent_of(&app, web).await, None);
+    // …but nothing outside it.
+    let r = post(&app, &lin, &format!("/teams/{acme}"), &format!("action=propose&moving={far}&target={acme}")).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
 }
 
-/// Export holds a shared goal, but not the sharing team's people (T3).
 #[tokio::test]
-async fn t3_export_of_a_shared_goal_names_no_one_from_the_other_team() {
-    let (app, [ada, _, lin, _], [ada_id, _, lin_id, _]) = four().await;
-    let acme = team_with(&app, "Acme", None, &[]).await;
-    let red = team_with(&app, "Red", Some(acme), &[ada_id]).await;
-    let blue = team_with(&app, "Blue", Some(acme), &[lin_id]).await;
-    let g = goal_in(&app, &ada, "Plan", &red.to_string(), None).await;
-    post(&app, &ada, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
-    let doc: serde_json::Value = serde_json::from_str(&body(&app, &lin, "/settings/export").await).unwrap();
-    let item = &doc["items"][0];
-    assert_eq!(item["title"], "Plan");
-    assert_eq!(item["space"], "Shared from Red");
-    assert!(item["owner"].is_null());
-    assert!(item["history"].as_array().unwrap().iter().all(|h| h["by"].is_null()));
-    assert!(!doc.to_string().contains("ada"));
-}
-
-/// With 2FA, the remembered invitation is opened after the code, not after the password (V5, TM11).
-#[tokio::test]
-async fn v5_tm11_the_return_waits_for_the_second_factor() {
-    use axum::body::Body;
-    use axum::http::{Request, header};
-    use fluxo_web::auth::totp;
-    use tower::ServiceExt;
-    let (app, secret) = with_ada(true).await;
-    let ada_id: i64 =
-        sqlx::query_scalar("SELECT id FROM users WHERE username = 'ada'").fetch_one(&app.db).await.unwrap();
-    let ada = sign_in(&app, "ada", Some(&secret)).await;
-    let team = team_with(&app, "Red", None, &[ada_id]).await;
-    let link = invite_link(&app, &ada, team).await;
-    let next = format!("fluxo_next={}", link.trim_start_matches("/teams/join/"));
-    let call = |method: &str, path: &str, cookie: String, form: Option<String>| {
-        let mut req = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::HOST, "fluxo.test")
-            .header(header::COOKIE, cookie);
-        if form.is_some() {
-            req = req.header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+async fn p7_a_move_needs_the_organizations_it_leaves_and_joins() {
+    let (app, [ada, kofi, lin, _], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
+    // Root (ada) › Mid (lin) › Leaf (kofi); Twig (kofi) also beneath Root; Far (kofi) elsewhere.
+    let root = team_with(&app, "Root", None, &[ada_id]).await;
+    let mid_team = team_with(&app, "Mid", Some(root), &[lin_id]).await;
+    let leaf = team_with(&app, "Leaf", Some(mid_team), &[kofi_id]).await;
+    let twig = team_with(&app, "Twig", Some(root), &[kofi_id]).await;
+    let far = team_with(&app, "Far", None, &[kofi_id, bo_id]).await;
+    let oks = |mv: i64| {
+        let db = app.db.clone();
+        async move {
+            sorted(
+                sqlx::query_scalar("SELECT team_id FROM team_move_oks WHERE move_id = ?")
+                    .bind(mv)
+                    .fetch_all(&db)
+                    .await
+                    .unwrap(),
+            )
         }
-        let req = req.body(form.map(Body::from).unwrap_or_else(Body::empty)).unwrap();
-        app.router.clone().oneshot(req)
     };
-    let r = send(&app, "GET", "/login", None, None).await;
-    let (anon, t) = (r.cookie.unwrap(), csrf(&r.body));
-    let res = call(
-        "POST",
-        "/login",
-        format!("fluxo_session={anon}; {next}"),
-        Some(format!("csrf={t}&username=ada&password=a+long+enough+password")),
-    )
-    .await
-    .unwrap();
-    assert_eq!(res.headers()[header::LOCATION], "/login/2fa", "the code comes first");
-    let half = res
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .map(|v| v.to_str().unwrap())
-        .find_map(|v| v.strip_prefix("fluxo_session="))
-        .unwrap()
-        .split(';')
-        .next()
-        .unwrap()
-        .to_string();
-    let t = csrf(&send(&app, "GET", "/login/2fa", Some(&half), None).await.body);
-    let code = totp::code_at(&secret, fluxo_web::now() as u64 + 30);
-    let res =
-        call("POST", "/login/2fa", format!("fluxo_session={half}; {next}"), Some(format!("csrf={t}&code={code}")))
+    // Leaf to beneath Twig: it leaves Mid's organization, stays in Root's.
+    post(&app, &kofi, &format!("/teams/{leaf}"), &format!("action=propose&target={twig}")).await;
+    let mv = pending_move(&app).await;
+    assert_eq!(oks(mv).await, sorted(vec![leaf, twig, mid_team]));
+    post(&app, &kofi, &format!("/teams/moves/{mv}"), "answer=cancel").await;
+    // Leaf to Far, another organization: it leaves Root's (which holds Mid's), so Root's Manager
+    // decides, whatever the limits; Mid's own Manager can't.
+    post(&app, &kofi, &format!("/teams/{leaf}"), &format!("action=propose&target={far}")).await;
+    let mv = pending_move(&app).await;
+    assert_eq!(oks(mv).await, sorted(vec![leaf, far, root]));
+    let r = post(&app, &lin, &format!("/teams/moves/{mv}"), "answer=approve").await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "lin manages Mid, not Root");
+    // Root's Manager can't see Far, another organization.
+    let ada_focus = body(&app, &ada, "/").await;
+    assert!(ada_focus.contains("proposes putting Leaf beneath a team you can’t see"), "{ada_focus}");
+    post(&app, &ada, &format!("/teams/moves/{mv}"), "answer=approve").await;
+    assert_eq!(parent_of(&app, leaf).await, Some(far));
+}
+
+#[tokio::test]
+async fn p3_only_managers_change_limits() {
+    let (app, [ada, kofi, ..], [ada_id, kofi_id, ..]) = four().await;
+    let acme = team_with(&app, "Acme", None, &[ada_id, kofi_id]).await;
+    let limit = |db: sqlx::SqlitePool| async move {
+        sqlx::query_scalar::<_, i64>("SELECT ceil_share_out FROM teams WHERE id = ?")
+            .bind(acme)
+            .fetch_one(&db)
             .await
-            .unwrap();
-    assert_eq!(res.headers()[header::LOCATION], link.as_str());
+            .unwrap()
+    };
+    let page = body(&app, &kofi, &format!("/teams/{acme}")).await;
+    assert!(page.contains("Only its Managers change them."));
+    // kofi isn't a Manager: his policy saves, his limit doesn't.
+    post(&app, &kofi, &format!("/teams/{acme}/policy"), "ceil_out=1&in_parent=1").await;
+    assert_eq!(limit(app.db.clone()).await, 0);
+    post(&app, &ada, &format!("/teams/{acme}/policy"), "ceil_out=1").await;
+    assert_eq!(limit(app.db.clone()).await, 1);
+    // …and a member saving the policy afterwards doesn't switch it off.
+    post(&app, &kofi, &format!("/teams/{acme}/policy"), "").await;
+    assert_eq!(limit(app.db.clone()).await, 1);
+}
+
+#[tokio::test]
+async fn p2_p5_only_a_manager_removes_a_manager_and_managers_appoint_beneath() {
+    let (app, [_, kofi, _, bo], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
+    // bo manages Top; Red sits beneath it, managed by ada, with kofi, lin and bo as members.
+    let top = team_with(&app, "Top", None, &[bo_id]).await;
+    let red = team_with(&app, "Red", Some(top), &[ada_id, kofi_id, lin_id, bo_id]).await;
+    let r = post(&app, &kofi, &format!("/teams/{red}"), &format!("action=remove&user={ada_id}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?error=remove_manager#members-h").as_str()));
+    assert!(members(&app, red).await.contains(&ada_id));
+    let page = body(&app, &kofi, &format!("/teams/{red}")).await;
+    assert!(page.contains("Only a Manager can remove a Manager.") && page.contains("Manager from above"));
+    // Anyone can still remove someone who isn't a Manager.
+    post(&app, &kofi, &format!("/teams/{red}"), &format!("action=remove&user={lin_id}")).await;
+    assert!(!members(&app, red).await.contains(&lin_id));
+    // bo manages Red from above and is a member: he can remove its Manager.
+    post(&app, &bo, &format!("/teams/{red}"), &format!("action=remove&user={ada_id}")).await;
+    assert!(own_managers(&app, red).await.is_empty());
+    assert!(body(&app, &kofi, "/").await.contains(" has no Manager of its own now"));
+    // With Managers above, a member can't simply take the role…
+    let r = post(&app, &kofi, &format!("/teams/{red}"), "action=claim_manager").await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?error=has_manager#members-h").as_str()));
+    // …but Top's Manager sees Red's members from Top's page and offers kofi the role (principle 5).
+    let top_page = body(&app, &bo, &format!("/teams/{top}")).await;
+    assert!(
+        top_page.contains("Teams in Top’s organization")
+            && top_page.contains("Top › Red")
+            && top_page.contains(">bo, kofi<"),
+        "{top_page}"
+    );
+    let r =
+        post(&app, &bo, &format!("/teams/{top}"), &format!("action=offer_manager&moving={red}&user={kofi_id}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{top}?done=offered#organization-h").as_str()));
+    // Only into teams in the organization, and only to their members.
+    let other = team_with(&app, "Other", None, &[ada_id]).await;
+    let r =
+        post(&app, &bo, &format!("/teams/{top}"), &format!("action=offer_manager&moving={other}&user={ada_id}")).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let oid: i64 =
+        sqlx::query_scalar("SELECT id FROM manager_offers WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
+    post(&app, &kofi, &format!("/teams/manager/{oid}"), "answer=accept").await;
+    assert_eq!(own_managers(&app, red).await, vec![kofi_id]);
+}
+
+#[tokio::test]
+async fn t32_p25_a_new_team_beneath_another_waits_for_its_manager() {
+    let (app, [ada, _, lin, _], [ada_id, _, lin_id, _]) = four().await;
+    let acme = team_with(&app, "Acme", None, &[lin_id, ada_id]).await;
+    // ada creates a team beneath Acme: she manages the new team; it waits for Acme's Manager.
+    let r = post(&app, &ada, "/teams", &format!("name=Design&parent={acme}")).await;
+    let design: i64 =
+        sqlx::query_scalar("SELECT id FROM teams WHERE name = 'Design'").fetch_one(&app.db).await.unwrap();
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{design}?done=requested").as_str()));
+    assert_eq!(parent_of(&app, design).await, None);
+    assert_eq!(own_managers(&app, design).await, vec![ada_id]);
+    // lin and ada share Acme, so lin sees who asked (P26).
+    assert!(body(&app, &lin, "/").await.contains("<b>ada</b> proposes putting Design beneath Acme"));
+    // While it waits, the page says so.
+    assert!(body(&app, &ada, &format!("/teams/{design}")).await.contains("A proposal for Design is already waiting."));
+    post(&app, &lin, &format!("/teams/moves/{}", pending_move(&app).await), "answer=approve").await;
+    assert_eq!(parent_of(&app, design).await, Some(acme));
+
+    // Declined: the team carries on with no team above it.
+    post(&app, &ada, "/teams", &format!("name=Ghost&parent={acme}")).await;
+    let ghost: i64 = sqlx::query_scalar("SELECT id FROM teams WHERE name = 'Ghost'").fetch_one(&app.db).await.unwrap();
+    post(&app, &lin, &format!("/teams/moves/{}", pending_move(&app).await), "answer=decline").await;
+    assert_eq!(parent_of(&app, ghost).await, None);
+    assert_eq!(own_managers(&app, ghost).await, vec![ada_id]);
+
+    // Acme's own Manager places a new team at once (P25: one person accepts for both teams).
+    let r = post(&app, &lin, "/teams", &format!("name=Infra&parent={acme}")).await;
+    let infra: i64 = sqlx::query_scalar("SELECT id FROM teams WHERE name = 'Infra'").fetch_one(&app.db).await.unwrap();
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{infra}?done=created").as_str()));
+    assert_eq!(parent_of(&app, infra).await, Some(acme));
+    // …and moves it out and back at once: lin manages every team that must agree.
+    let r = post(&app, &lin, &format!("/teams/{infra}"), "action=propose&target=none").await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{infra}?done=moved#organization-h").as_str()));
+    let r = post(&app, &lin, &format!("/teams/{infra}"), &format!("action=propose&target={acme}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{infra}?done=moved#organization-h").as_str()));
+    assert_eq!(pending_moves(&app).await, 0);
+}
+
+#[tokio::test]
+async fn t31_t33_managers_add_managers_and_step_down() {
+    let (app, [ada, kofi, lin, bo], [ada_id, kofi_id, lin_id, bo_id]) = four().await;
+    let red = team_with(&app, "Red", None, &[ada_id, kofi_id, lin_id]).await;
+    assert!(body(&app, &kofi, &format!("/teams/{red}")).await.contains("Managers: <b>ada</b>"));
+
+    // Only a Manager offers the role, and only to another member.
+    let r = post(&app, &kofi, &format!("/teams/{red}"), &format!("action=offer_manager&user={lin_id}")).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = post(&app, &ada, &format!("/teams/{red}"), &format!("action=offer_manager&user={bo_id}")).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "bo isn't a member");
+
+    // Offered, declined; offered again, accepted: both are Managers.
+    post(&app, &ada, &format!("/teams/{red}"), &format!("action=offer_manager&user={kofi_id}")).await;
+    assert!(body(&app, &kofi, "/").await.contains("offers you the Manager role of"));
+    let oid: i64 =
+        sqlx::query_scalar("SELECT id FROM manager_offers WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
+    assert_eq!(status(&app, &lin, &format!("/teams/manager/{oid}")).await, StatusCode::NOT_FOUND, "not lin's");
+    assert_eq!(status(&app, &kofi, &format!("/teams/manager/{oid}")).await, StatusCode::OK);
+    post(&app, &kofi, &format!("/teams/manager/{oid}"), "answer=decline").await;
+    assert_eq!(own_managers(&app, red).await, vec![ada_id]);
+    post(&app, &ada, &format!("/teams/{red}"), &format!("action=offer_manager&user={kofi_id}")).await;
+    let oid: i64 =
+        sqlx::query_scalar("SELECT id FROM manager_offers WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
+    let r = post(&app, &kofi, &format!("/teams/manager/{oid}"), "answer=accept").await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?done=manager").as_str()));
+    assert_eq!(own_managers(&app, red).await, sorted(vec![ada_id, kofi_id]));
+    assert!(body(&app, &lin, "/").await.contains("ada made kofi a Manager of"));
+    // ada steps down: kofi carries on.
+    post(&app, &ada, &format!("/teams/{red}"), "action=step_down").await;
+    assert_eq!(own_managers(&app, red).await, vec![kofi_id]);
+    let r = post(&app, &ada, &format!("/teams/{red}"), "action=propose&target=none").await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?error=manager#organization-h").as_str()));
+
+    // kofi proposes Red beneath Top (lin's), then steps down: Red has no Manager, the proposal is
+    // withdrawn (P27), and members are told.
+    let top = team_with(&app, "Top", None, &[lin_id, kofi_id]).await;
+    post(&app, &kofi, &format!("/teams/{red}"), &format!("action=propose&target={top}")).await;
+    assert_eq!(pending_moves(&app).await, 1);
+    post(&app, &kofi, &format!("/teams/{red}"), "action=step_down").await;
+    assert!(own_managers(&app, red).await.is_empty());
+    assert_eq!(pending_moves(&app).await, 0);
+    let ada_focus = body(&app, &ada, "/").await;
+    assert!(ada_focus.contains(" has no Manager now") && ada_focus.contains(" was withdrawn"));
+    assert!(body(&app, &ada, &format!("/teams/{red}")).await.contains("Become a Manager"));
+
+    // A proposal waiting for Red's answer waits until someone takes the role.
+    let sub = team_with(&app, "Sub", None, &[ada_id]).await;
+    post(&app, &ada, &format!("/teams/{sub}"), &format!("action=propose&target={red}")).await;
+    assert!(body(&app, &ada, &format!("/teams/{red}")).await.contains("Waiting for a Manager of: Red"));
+    // Two members take the role at once: the first wins.
+    let r = post(&app, &lin, &format!("/teams/{red}"), "action=claim_manager").await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?done=manager#members-h").as_str()));
+    let r = post(&app, &ada, &format!("/teams/{red}"), "action=claim_manager").await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{red}?error=has_manager#members-h").as_str()));
+    assert_eq!(own_managers(&app, red).await, vec![lin_id]);
+    post(&app, &lin, &format!("/teams/moves/{}", pending_move(&app).await), "answer=approve").await;
+    assert_eq!(parent_of(&app, sub).await, Some(red));
+    // Someone outside the team can't take the role.
+    let r = post(&app, &bo, &format!("/teams/{red}"), "action=claim_manager").await;
+    assert_ne!(r.status, StatusCode::SEE_OTHER);
+}
+
+// ---------------------------------------------------------------- Principle 8: open inside an organization, closed outside it (policies and limits)
+
+#[tokio::test]
+async fn t9_t12_policies_decide_and_changes_end_shares() {
+    let (app, [ada, _, lin, _], [ada_id, _, lin_id, _]) = four().await;
+    let acme = team_with(&app, "Acme", None, &[ada_id]).await;
+    let red = team_with(&app, "Red", Some(acme), &[ada_id]).await;
+    let blue = team_with(&app, "Blue", Some(acme), &[lin_id, ada_id]).await;
+    let g = goal_in(&app, &ada, "Plan", &red.to_string(), None).await;
+    let r = post(&app, &ada, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
+    assert_eq!(
+        r.location.as_deref(),
+        Some(format!("/goals/{g}?done=shared#sharing-h").as_str()),
+        "no acceptance asked"
+    );
+    assert_eq!(status(&app, &lin, &format!("/goals/{g}")).await, StatusCode::OK);
+
+    // Blue stops accepting shares from siblings: the existing share ends at once (T12).
+    let form = "in_parent=1&in_children=1&out_parent=1&out_children=1&out_siblings=1&name_parent=1&name_siblings=1";
+    let r = post(&app, &lin, &format!("/teams/{blue}/policy"), form).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/teams/{blue}?done=policy#policy-h").as_str()));
+    assert_eq!(status(&app, &lin, &format!("/goals/{g}")).await, StatusCode::NOT_FOUND);
+    assert!(body(&app, &ada, &format!("/goals/{g}")).await.contains("Only your team can see it."));
+    let page = body(&app, &ada, &format!("/goals/{g}")).await;
+    assert!(!page.contains("Acme › Blue"), "no longer offered");
+    let r = post(&app, &ada, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
+    assert!(r.location.unwrap().contains("error=share"));
+    assert!(body(&app, &lin, "/").await.contains("A team policy or the organization no longer allows it"));
+
+    // A ceiling on Acme keeps Red's shares inside Acme's subtree even after Red widens its own.
+    let outside = team_with(&app, "Partner", Some(acme), &[ada_id]).await;
+    sqlx::query("UPDATE teams SET parent_id = NULL WHERE id = ?").bind(outside).execute(&app.db).await.unwrap();
+    let f = body(&app, &ada, &format!("/goals/{g}")).await;
+    assert!(!f.contains("Partner"), "other trees are never offered");
+    let _ = acme;
+}
+
+#[tokio::test]
+async fn p3_hidden_names_stay_out_of_view() {
+    let (app, [ada, kofi, ..], [ada_id, kofi_id, ..]) = four().await;
+    let acme = team_with(&app, "Acme", None, &[ada_id]).await;
+    let secret = team_with(&app, "Skunkworks", Some(acme), &[ada_id]).await;
+    let inner = team_with(&app, "Inner", Some(secret), &[kofi_id]).await;
+    team_with(&app, "Sales", Some(acme), &[kofi_id]).await;
+    // Skunkworks shows its name to its parent and children only.
+    sqlx::query("UPDATE teams SET name_visible = 3 WHERE id = ?").bind(secret).execute(&app.db).await.unwrap();
+    let page = body(&app, &kofi, "/teams").await;
+    assert!(page.contains("Inner"), "kofi is in Inner, a child: it sees its parent");
+    // From Sales alone, the tree has no Skunkworks at all.
+    sqlx::query("DELETE FROM team_members WHERE team_id = ?").bind(inner).execute(&app.db).await.unwrap();
+    let page = body(&app, &kofi, "/teams").await;
+    assert!(!page.contains("Skunkworks"), "hidden from Sales, a sibling");
+    assert!(page.contains("Inner") && page.contains("Sales") && page.contains("Acme"), "Inner's own name isn't hidden");
+    assert!(page.contains("row depth-1\">\n        <span class=\"grow muted\">Inner"), "it hangs from Acme");
+    let _ = ada;
 }
 
 /// Policies can be inherited, row by row or whole (HI5).
@@ -1385,4 +1340,108 @@ async fn t12_shares_no_longer_allowed_end_at_startup() {
     fluxo_web::migrate(&app.db).await.unwrap();
     let shares: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shares").fetch_one(&app.db).await.unwrap();
     assert_eq!(shares, 0);
+}
+
+// ---------------------------------------------------------------- The one-time upgrade
+
+/// The one-time upgrade (T19, T23) on data from before teams.
+#[tokio::test]
+async fn t19_upgrade_moves_everything_into_personal_spaces() {
+    use sqlx::sqlite::SqlitePoolOptions;
+    let db = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+    // Migrations up to 0010, as on fluxo.dev before teams.
+    let mut old =
+        sqlx::migrate::Migrator::new(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../migrations")))
+            .await
+            .unwrap();
+    old.migrations = old.migrations.iter().filter(|m| m.version <= 10).cloned().collect::<Vec<_>>().into();
+    old.run(&db).await.unwrap();
+    let q = |sql: &'static str| sqlx::query(sql).execute(&db);
+    q("INSERT INTO users (id, username, password_hash, created_at) VALUES (1, 'ada', 'x', 0), (2, 'kofi', 'x', 0), (3, 'gone', 'x', 0)").await.unwrap();
+    q("UPDATE users SET deleted_at = 5 WHERE id = 3").await.unwrap();
+    // ada's goal 10, with kofi's task 11 beneath it, which also feeds kofi's goal 20.
+    q("INSERT INTO nodes (id, kind, title, owner_id, home_parent_id, coverage, clarity, estimate_days, statement_changed_at, created_by, created_at) VALUES
+        (10, 'goal', 'Ada goal', 1, NULL, 'low', NULL, NULL, 0, 1, 0),
+        (11, 'task', 'Kofi task', 2, 10, NULL, 'high', 1, 0, 2, 0),
+        (20, 'goal', 'Kofi goal', 2, NULL, 'low', NULL, NULL, 0, 2, 0),
+        (21, 'task', 'Kofi other', 2, 20, NULL, 'high', 1, 0, 2, 0),
+        (30, 'goal', 'Orphan', NULL, NULL, 'low', NULL, NULL, 0, 3, 0),
+        (31, 'task', 'Orphan task', NULL, 30, NULL, 'high', 1, 0, 3, 0),
+        (40, 'goal', 'Was ada''s', NULL, NULL, 'low', NULL, NULL, 0, 1, 0)").await.unwrap();
+    q("UPDATE nodes SET previous_owner_id = 3 WHERE id = 30").await.unwrap();
+    q("UPDATE nodes SET previous_owner_id = 1 WHERE id = 40").await.unwrap();
+    q("INSERT INTO node_parents (child_id, parent_id, added_at) VALUES (11, 10, 0), (11, 20, 0), (21, 20, 0), (31, 30, 0)").await.unwrap();
+    q("INSERT INTO dependencies (node_id, needs_id, added_at) VALUES (21, 11, 0)").await.unwrap();
+    q("INSERT INTO memberships (node_id, user_id, role, status, invited_at) VALUES (10, 2, 'contributor', 'active', 0)").await.unwrap();
+    q("INSERT INTO risks (id, node_id, title, impact_min_days, impact_max_days, created_by, created_at) VALUES (7, 11, 'R', 1, 2, 2, 0)").await.unwrap();
+    q("INSERT INTO risk_likelihood (risk_id, likelihood_pct, set_by, set_at) VALUES (7, 50, 2, 0)").await.unwrap();
+    q(r#"INSERT INTO events (node_id, actor_id, kind, detail, at) VALUES
+        (11, 2, 'parent_added', '{"goal":20}', 1),
+        (11, 2, 'risk_added', '{"risk":7,"title":"R"}', 2),
+        (10, 1, 'owner_changed', '{"from":2,"to":1}', 3),
+        (10, NULL, 'forecast_moved', '{"causes":[{"node":11,"actor":2,"kind":"need_added","detail":{"needs":20}}]}', 4)"#).await.unwrap();
+
+    fluxo_web::migrate(&db).await.unwrap();
+    assert!(!fluxo_web::upgrade::run(&db).await.ok().unwrap(), "it runs once");
+
+    let user = |name: &'static str| {
+        let db = db.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT id FROM users WHERE username = ?")
+                .bind(name)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        }
+    };
+    let (ada, kofi) = (user("ada").await, user("kofi").await);
+    assert!(ada >= 1 << 32 && kofi >= 1 << 32, "people renumbered");
+    type Row = (String, Option<i64>, Option<i64>, Option<i64>);
+    let rows: Vec<Row> = sqlx::query_as("SELECT title, space_user_id, team_id, owner_id FROM nodes ORDER BY title")
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    let rows: Vec<(String, Option<i64>, Option<i64>)> =
+        rows.into_iter().map(|(t, s, tm, o)| (t, s, o.filter(|_| tm.is_none()))).collect();
+    assert_eq!(
+        rows,
+        vec![
+            ("Ada goal".into(), Some(ada), Some(ada)),
+            ("Kofi goal".into(), Some(kofi), Some(kofi)),
+            ("Kofi other".into(), Some(kofi), Some(kofi)),
+            ("Kofi task".into(), Some(ada), Some(ada)), // homed under ada's goal: ada's space, and hers
+            ("Was ada's".into(), Some(ada), Some(ada)), // no owner, but its previous owner is still here
+        ],
+        "the orphan with no living previous owner is gone"
+    );
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM nodes").fetch_all(&db).await.unwrap();
+    assert!(ids.iter().all(|&i| i >= 1 << 32), "goals and tasks renumbered");
+    // Links and needs across spaces are gone, with a note; the rest stay.
+    let links: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM node_parents").fetch_one(&db).await.unwrap();
+    assert_eq!(links, 2, "11→10 and 21→20 stay; 11→20 crossed");
+    let needs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM dependencies").fetch_one(&db).await.unwrap();
+    assert_eq!(needs, 0, "21 (kofi's) needed 11 (now ada's)");
+    let notes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE detail LIKE '%teams_move%'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(notes, 2);
+    let roles: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM memberships").fetch_one(&db).await.unwrap();
+    assert_eq!(roles, 0);
+    // Event details point at the new IDs.
+    let goal20: i64 =
+        sqlx::query_scalar("SELECT id FROM nodes WHERE title = 'Kofi goal'").fetch_one(&db).await.unwrap();
+    let risk: i64 = sqlx::query_scalar("SELECT id FROM risks").fetch_one(&db).await.unwrap();
+    let details: Vec<(String, String)> =
+        sqlx::query_as("SELECT kind, detail FROM events ORDER BY id").fetch_all(&db).await.unwrap();
+    assert_eq!(details[0].1, format!(r#"{{"goal":{goal20}}}"#));
+    assert_eq!(details[1].1, format!(r#"{{"risk":{risk},"title":"R"}}"#));
+    assert_eq!(details[2].1, format!(r#"{{"from":{kofi},"to":{ada}}}"#));
+    let moved: serde_json::Value = serde_json::from_str(&details[3].1).unwrap();
+    assert_eq!(moved["causes"][0]["actor"], kofi);
+    assert_eq!(moved["causes"][0]["detail"]["needs"], goal20);
+    // The database is consistent.
+    let bad: Vec<(String,)> =
+        sqlx::query_as("SELECT \"table\" FROM pragma_foreign_key_check").fetch_all(&db).await.unwrap();
+    assert!(bad.is_empty(), "{bad:?}");
 }

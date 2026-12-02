@@ -11,7 +11,7 @@ it and how, what stops each attack, and what's knowingly left open. Tests for th
 |---|---|
 | Each team's space, and each Personal space | Everything in it is for its members (or its person) alone: titles, whys, steps, risks, people, history, forecasts, and how busy it is. |
 | Private goals and everything homed under them | Plans people chose not to share even within their team. |
-| Team membership, hierarchy and names | Who works with whom, and which teams exist, are visible only where policies allow. |
+| Team membership, organizations and names | Who works with whom, and which teams exist, are visible only where policies allow. |
 | Accounts | An account can change or archive everything its owner owns, and see their private work. |
 | Administrator accounts | Can issue recovery codes (take over any account), change sign-up, make Administrators, delete archived work for good. |
 | Integrity of plans and forecasts | People decide what to work on from Focus and forecasts. Quiet edits mislead them. |
@@ -178,12 +178,16 @@ shared goal, a member with no roles), a private goal with a task and a risk, and
 | Denial of service | 2,000 nested goals; then pages for the owner and for others | **Found D8, D9** (fixed). |
 | Races | 20 parallel acceptances of one ownership transfer | Exactly one took effect. |
 
-## 8. Teams: isolation between tenants (2026-11-30)
+## 8. Teams and organizations: isolation between tenants
 
-Teams make fluxo multi-tenant (`docs/teams.md`). Every goal and task lives in one space, a team
-or one person's Personal space, and nothing crosses spaces except through a share, which gives
-Read or Watch only. Tests: `crates/fluxo-web/tests/teams.rs`, the isolation checks in
-`fluxo-core/src/access.rs`, and the rules TM, SH, HI and IS in `docs/spec.md`.
+Teams make fluxo multi-tenant (`docs/teams.md`, whose §1 states the principles these threats are
+grouped by). Every goal and task lives in one space, a team or one person's Personal space, and
+nothing crosses spaces except through a share, which gives Read or Watch only. Tests:
+`crates/fluxo-web/tests/teams.rs` (grouped the same way), the isolation checks in
+`fluxo-core/src/access.rs`, the organization rules in `fluxo-core/src/teams.rs`, and the rules TM,
+SH, HI and IS in `docs/spec.md`.
+
+### Principle 1: a team's work is its own
 
 | # | Threat | Status | How |
 |---|---|---|---|
@@ -192,27 +196,62 @@ Read or Watch only. Tests: `crates/fluxo-web/tests/teams.rs`, the isolation chec
 | X3 | Linking work across spaces (forged parent or need), coupling forecasts or leaking titles | Mitigated | Refused by the handlers and, independently, by database triggers on `node_parents`, `dependencies` and `shares`. |
 | X4 | A shared goal leaking its team's people or private steps | Mitigated | Shared readers see nothing private in the owning team, and no names: owner, history actors, People and export are withheld (SH3). |
 | X5 | Sharing onward, or a receiving team changing a shared goal | Mitigated | Clamped to Watch in the core; sharing needs membership of the goal's own team. |
+| X10 | A receiving team's pages costing in proportion to the sharing team's size | Accepted | The sharing space is read whole to work out what's private, then pruned before the page sees it. Only teams a goal is shared with are affected, which their own policy allows (SH1), and either team can stop a share. |
+| X23 | Goals pushed into a team that didn't want them (noise, or content it would rather not hold) | Accepted / Mitigated | Shares take effect at once (T29): accepting them protected nothing, since any member could accept. The receiving team's policy decides which teams may share with it at all, limits above can close a subtree, every share is an Update for its members, and any of them can stop one. |
+
+### Principle 2: members are equal
+
+| # | Threat | Status | How |
+|---|---|---|---|
+| X16 | A hostile member: removing others, claiming items without an owner (including private ones), ending shares, changing the policy | Accepted (by design) | Members are equal (principle 2) except that only a Manager can remove a Manager (T31). Every such action is a team Update for the others, and removal tells the removed person who did it. |
+| X18 | Ending a team (deleting its goals) while someone joins | **Fixed** | Ending re-checks, inside the deleting transaction, that the person leaving is still the only member. |
+| X13 | Usernames probed through team invitations | Mitigated | Invitations are bearer links; no username is typed (T15). |
+| X14 | Forwarded or leaked invitation links | Accepted / Mitigated | Whoever holds a link can join, by design. Links work once (claimed atomically), for 14 days, can be revoked, and every member sees each link's status and who used it. Only the SHA-256 is stored; the link is shown once. |
+| X15 | Open redirect through the sign-in return | Mitigated | The return cookie holds only a link token (letters, digits, `-`, `_`), is HttpOnly and short-lived, and the path is rebuilt server-side. |
+
+### Principles 3 to 7: Managers and organizations
+
+| # | Threat | Status | How |
+|---|---|---|---|
+| X17 | Attaching a team to an organization, moving it, or taking it out of one, to gain visibility or to carry its work beyond the organization's limits | Mitigated | A Manager of the moving team proposes, and a Manager of the team it joins and of the largest organization it leaves must accept (T33): no organization gains or loses a team without its Managers, so its limits can't be escaped by moving. Targets are limited to teams the proposer can already see (P26); a hidden team, or one in another organization, is refused like one that doesn't exist. Every proposal is re-checked against organizations and Managers as they are when it's applied (P27). Accepted: members can always read their team's work, and so can copy it out by hand or by export; limits govern sharing and names, not what members do with what they can read. |
+| X24 | A member taking control of where a team sits: removing its Managers, then taking the empty role | **Fixed** | Only a Manager can remove a Manager, and a member can take the role only when no one manages the team at all, its own Managers or those above (T31). Accepted: Managers can add Managers and remove each other, so a team's Managers must trust one another; Managers above can remove a team's own Managers if they're members of it. Every such change is an Update for the team. |
+| X25 | A Manager offer or acceptance going stale: given by someone no longer a Manager, accepted by someone no longer a member, or two members taking an empty role at once | **Fixed** | Offers are granted only if the offerer still manages the team and the recipient is still a member; taking the role is one conditional insert that fails if anyone in the chain is a Manager. Proposal acceptances count only while their giver still manages the team they accepted for (P27). Leaving cancels offers to and from the person. |
+| X27 | A limit's guarantee bypassed by switching it off | **Fixed** | Only Managers change limits (T34); a member's policy save keeps them as they are, and the page shows them disabled with the reason. Moving out of an organization needs its Managers whether or not it has limits (T33). |
+| X28 | Managers who stop responding: a team's place, and moves out of an organization they manage, can't change | Accepted / Mitigated | Managers above act for every team in their organization (principle 4) and can make more Managers; any Manager can add more. An organization at the top with an unresponsive sole Manager stays as it is until they act, hand over, leave or delete their account. Administrators can't intervene (principle 10), except through account recovery (E3). |
+| X29 | Managers above seeing a team's name, place and members, even where its policy hides its name | Accepted (by design) | Principle 5: they manage it, so they see who is in it. They see none of its work: membership never flows (principle 6). |
+
+### Principle 8: open inside an organization, closed outside it
+
+| # | Threat | Status | How |
+|---|---|---|---|
+| X12 | Team names learned outside an organization, or hidden names inside one | Mitigated | Organizations never see each other. Inside one, names follow policies and limits (P3); a hidden team is left out of the outline entirely. Names are unique only beside each other, so creating a team can't probe for others. Accepted: a share shows the receiving team the sharing team's name, and a share made while a name was visible keeps showing it. |
+| X21 | An inherited policy being loosened beneath, or a change above silently changing what a team beneath allows | Accepted / Mitigated | Inheriting is a default: members of a team beneath can set a row of their own (principle 2). What must hold across an organization is a limit, which only its Managers set (T34) and policies can't loosen. When a change above alters what a team inherits, its members get an Update, and shares that are no longer allowed end. A team losing its parent keeps the values it had. |
+| X22 | A policy preview revealing other teams' shares | Accepted / Mitigated | The preview names shares only where the person is in one of the two teams, and teams only if their names are visible to them; shares between other teams beneath that a change would end are given as a count, so whoever changes a policy can see its reach. |
+
+### Principle 9: people are known to their teammates and the Managers above them
+
+| # | Threat | Status | How |
+|---|---|---|---|
+| X26 | A proposal revealing people or teams across organizations | Mitigated | The teams that must accept see the moving team's name (the proposer chose to show it). People are named only to their teammates and to Managers above them (principle 9); others see "A Manager of <team>". A destination the viewer can't see is "a team you can’t see". |
+
+### Principle 10: the Administrator runs the instance, not its organizations
+
+| # | Threat | Status | How |
+|---|---|---|---|
+| X19 | Administrators reading team content | Mitigated / Accepted | The Administrator views of unowned and archived items are gone; Administrators see no team names, members or goals. Still accepted (E3): a recovery code lets an Administrator take over an account, and with it that person's teams. It's logged and visible to the person. |
+
+### One instance shared by many teams
+
+| # | Threat | Status | How |
+|---|---|---|---|
 | X6 | Sequential IDs in addresses revealing how much other teams create | **Fixed** | Random IDs (2³²–2⁵³) for every addressable row; existing ones renumbered by the upgrade, with history rewritten. Event IDs never appear in pages (IS4). |
 | X7 | Page timing revealing other teams' activity (a forecast recomputed because someone else edited) | **Fixed** | Forecasts and their caches are per space (IS2): another team's edits never change your page's work. |
 | X8 | Noisy neighbours: a large or busy team using every core | Mitigated | One simulation runs at a time, waiters served first come, first served, at most one waiting per space, so each space waits for at most one run of each other. |
 | X9 | Shared database write lock: a burst of writes from one team delays another's by milliseconds | Accepted | Inherent in one SQLite database (T20, chosen over a database per team). |
-| X10 | A receiving team's pages costing in proportion to the sharing team's size | Accepted | The sharing space is read whole to work out what's private, then pruned before the page sees it. Only teams a goal is shared with are affected, which their own policy allows (SH1), and either team can stop a share. |
 | X11 | Lookup timing telling a missing share or proposal ID from one in another team | Accepted | The difference is one membership query; IDs are random 53-bit numbers, so there's nothing to probe. Risk IDs take the same path either way. |
-| X12 | Team names learned outside a tree, or hidden names inside one | Mitigated | Trees never see each other. Within a tree, names follow policies and ceilings (P3); a hidden team is left out of the outline entirely. Names are unique only beside each other, so creating a team can't probe for others. Accepted: a share shows the receiving team the sharing team's name, and a share made while a name was visible keeps showing it. |
-| X13 | Usernames probed through team invitations | Mitigated | Invitations are bearer links; no username is typed (T15). |
-| X14 | Forwarded or leaked invitation links | Accepted / Mitigated | Whoever holds a link can join, by design. Links work once (claimed atomically), for 14 days, can be revoked, and every member sees each link's status and who used it. Only the SHA-256 is stored; the link is shown once. |
-| X15 | Open redirect through the sign-in return | Mitigated | The return cookie holds only a link token (letters, digits, `-`, `_`), is HttpOnly and short-lived, and the path is rebuilt server-side. |
-| X16 | A hostile member: removing others, claiming items without an owner (including private ones), ending shares, changing the policy | Accepted (by design) | Members are equal except that only a Manager can remove a Manager (T36) (T13, P12, P15). Every such action is a team Update for the others, and removal tells the removed person who did it. |
-| X17 | Attaching a team to a tree, moving it, or taking it out of a hierarchy, to gain visibility or to carry its work beyond limits set above it | Mitigated | A Manager of the moving team proposes, and a Manager of each of these must accept: the team it moves beneath, the team it moves away from, and every team above with a limit it would leave (T34). So a limit can't be escaped by moving, and no team gains or loses a team beneath it without its Managers. Targets are limited to teams the proposer can already see (P26); a hidden or other-tree team is refused like one that doesn't exist. Every proposal is re-checked against the hierarchy and the Managers as they are when it's applied (P27). Accepted: members of a team can always read its work, and so can copy it out by hand or by export; limits govern sharing and names, not what members do with what they can read. |
-| X18 | Ending a team (deleting its goals) while someone joins | **Fixed** | Ending re-checks, inside the deleting transaction, that the person leaving is still the only member. |
-| X19 | Administrators reading team content | Mitigated / Accepted | The Administrator views of unowned and archived items are gone; Administrators see no team names, members or goals. Still accepted (E3): a recovery code lets an Administrator take over an account, and with it that person's teams. It's logged and visible to the person. |
+
+### The one-time upgrade
+
+| # | Threat | Status | How |
+|---|---|---|---|
 | X20 | The upgrade exposing or losing data | Mitigated | Everything moves into its owner's Personal space (nothing becomes more visible); it runs in one transaction with deferred foreign keys, once. Run it on a copy of production before deploying, to count what it removes. |
-| X21 | An inherited policy being loosened beneath, or a parent's change silently changing what a team beneath allows | Accepted / Mitigated | Inheriting is a default: members of a team beneath can set a row of their own (equal footing, T13). Rules that must hold for a whole subtree are limits, which can't be loosened. When a change above alters what a team inherits, its members get an Update, and shares that are no longer allowed end. A team losing its parent keeps the values it had. Making every team inherit by default (P19) switched existing teams to inheriting; the server ends shares the new policies don't allow when it starts, and both teams hear why. |
-| X22 | A policy preview revealing other teams' shares | Accepted / Mitigated | The preview names shares only where the person is in one of the two teams, and teams only if their names are visible to them; shares between other teams beneath that a change would end are given as a count, so whoever changes a policy can see its reach. |
-| X24 | A member taking control of where a team sits: removing its Managers, then taking the empty role | **Fixed** | Only a Manager can remove a Manager (T36), and a member can take the role only when the team has no Manager at all, its own or above (T33). With Managers above, members ask and those Managers decide (P30). Accepted: Managers can add Managers and remove each other, so a team's Managers must trust one another; Managers above can remove a team's own Managers if they're members of it. Every such change is an Update for the team. |
-| X25 | A Manager offer, request or acceptance going stale: given by someone no longer a Manager, accepted by someone no longer a member, or two members taking an empty role at once | **Fixed** | Offers are granted only if the offerer still manages the team and the recipient is still a member; requests only if the asker is still a member and the team still has no Manager of its own; taking the role is one conditional insert that fails if any team in the chain has a Manager. Proposal acceptances count only while their giver still manages the team they accepted for (P27). Leaving cancels offers and requests to and from the person. |
-| X26 | A proposal revealing people or teams across trees | Mitigated | The teams that must accept see the moving team's name (the proposer chose to show it) and, unless they share a team with the proposer, only "A Manager of <team>". A destination they can't see is "a team you can’t see". Requests for the role show the asker's name to Managers above, by the asker's choice. |
-| X27 | A limit's guarantee bypassed by switching it off: any member of the limiting team can turn a limit off, after which a team beneath no longer needs that team's consent to leave | **Open (decision pending)** | Limits are part of the policy, which every member can change (T30 keeps policies with members). Switching a limit off is an Update for every team beneath, but nothing stops it. Closing this means limits are set and lifted only by Managers. |
-| X28 | Managers who stop responding: the team's place, and moves out of a part they guard, can't change | Accepted / Mitigated | Managers above act for every team beneath (T35), any Manager can add more, and a team at the top with an unresponsive sole Manager stays where it is until they act, hand over, leave or delete their account. Administrators can't intervene (T17), except through account recovery (E3). |
-| X29 | Managers above seeing names a team hides from its tree | Accepted (by design) | They act for it, so they see its name and place (T35), but not its members or work: membership still never flows (T7). |
-| X23 | Goals pushed into a team that didn't want them (noise, or content it would rather not hold) | Accepted / Mitigated | Shares take effect at once (T29): accepting them protected nothing, since any member could accept. The receiving team's policy decides which teams may share with it at all, limits above can close a subtree, every share is an Update for its members, and any of them can stop one. |
