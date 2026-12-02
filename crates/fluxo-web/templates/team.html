@@ -14,20 +14,6 @@
   </div>
   <a class="btn primary" href="/goals/new?team={{ id }}">+ New goal here</a></div>
 
-  {% if !pending_in.is_empty() %}
-  <section aria-labelledby="pend-h">
-    {% call ui::head("pend-h", "Offered to this team", "Accept to let everyone here read it") %}
-    <ul class="list card">
-      {% for s in pending_in %}
-      <li class="row wrap"><span class="desc"><span><b>{{ s.goal }}</b> <span class="faint small">· from {{ s.team }}</span></span>{% if !s.why.is_empty() %}<span class="line small muted">{{ s.why }}</span>{% endif %}</span>
-        <form method="post" action="/teams/shares/{{ s.id }}">{% call ui::csrf() %}
-          <button class="btn sm ghost" name="answer" value="decline">Decline</button>
-          <button class="btn sm primary" name="answer" value="accept">Accept</button></form></li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% endif %}
-
   <section id="members" aria-labelledby="members-h">
     {% call ui::head("members-h", "Members", "Anyone here can invite or remove members") %}
     <ul class="list card">
@@ -50,7 +36,7 @@
       <form class="cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="invite">
         <input name="note" class="input grow" maxlength="200" placeholder="Note for them (optional)" aria-label="Note for the person invited">
         <button class="btn">Make a link</button></form>
-      <p class="xs faint mt-8">They need a fluxo account to join.</p>
+      <p class="xs faint mt-8">Invitees need a fluxo account to join the team.</p>
     </div>
     {% if !invites.is_empty() %}
     <div class="card table-wrap">
@@ -68,7 +54,7 @@
   </section>
 
   <section id="shares" aria-labelledby="shares-h">
-    {% call ui::head("shares-h", "Shared goals", "Share a goal from its own page") %}
+    {% call ui::head("shares-h", "Shared goals", "Go to the goal page to share it") %}
     <div class="card">
       <h3 class="card-title">Shared with this team</h3>
       {% if shares_in.is_empty() %}<p class="row small muted">Nothing yet.</p>{% else %}
@@ -78,8 +64,8 @@
     <div class="card">
       <h3 class="card-title">Shared by this team</h3>
       {% if shares_out.is_empty() %}<p class="row small muted">Nothing yet.</p>{% else %}
-      <ul class="list">{% for s in shares_out %}<li class="row"><span class="grow"><a href="{{ s.href }}">{{ s.goal }}</a> <span class="faint small">· with {{ s.team }}{% if s.pending %}, waiting for them to accept{% endif %}</span></span>
-        <form method="post" action="/teams/shares/{{ s.id }}">{% call ui::csrf() %}<input type="hidden" name="answer" value="stop"><button class="btn sm ghost">{% if s.pending %}Withdraw{% else %}Stop{% endif %}</button></form></li>{% endfor %}</ul>{% endif %}
+      <ul class="list">{% for s in shares_out %}<li class="row"><span class="grow"><a href="{{ s.href }}">{{ s.goal }}</a> <span class="faint small">· with {{ s.team }}</span></span>
+        <form method="post" action="/teams/shares/{{ s.id }}">{% call ui::csrf() %}<input type="hidden" name="answer" value="stop"><button class="btn sm ghost">Stop</button></form></li>{% endfor %}</ul>{% endif %}
     </div>
   </section>
 
@@ -151,25 +137,18 @@
       </div>
       {% if !can_inherit %}<p class="xs faint mt-8">* None for {{ name }}, which has no team above it. Applies to teams that inherit it.</p>{% endif %}
 
-      <fieldset class="approve mt-16{% if accept_inherited %} inherited{% endif %}">
-        <legend class="small"><b>When another team shares a goal with {{ name }}</b></legend>
-        <label class="check small"><input type="checkbox" name="accept" value="1" data-row="accept" data-up="{{ up_accept }}"{% if accept %} checked{% endif %}><span>A member must approve it first. It waits on this page until someone accepts or declines it.</span></label>
-        <p class="xs faint under-check">Unticked, every member can read it as soon as it’s shared.</p>
-        <label class="check xs under-check muted"><input type="checkbox" name="inherit_accept" value="1" data-inherit-row="accept"{% if accept_inherited %} checked{% endif %}{% if !can_inherit %} disabled{% endif %}><span>Inherited</span></label>
-      </fieldset>
-
       <h3 class="small mt-20">Limits for {{ name }} and every team beneath it</h3>
       <label class="check small mt-8"><input type="checkbox" name="ceil_in" value="1"{% if ceil_share_in %} checked{% endif %}><span>Shares <b>into</b> this part of the hierarchy come only from inside it.</span></label>
       <label class="check small mt-8"><input type="checkbox" name="ceil_out" value="1"{% if ceil_share_out %} checked{% endif %}><span>Shares <b>out of</b> this part of the hierarchy go only to teams inside it.</span></label>
       <label class="check small mt-8"><input type="checkbox" name="ceil_names" value="1"{% if ceil_names %} checked{% endif %}><span><b>Names</b> in this part of the hierarchy are seen only from inside it.</span></label>
-      <p class="xs faint mt-8">Teams beneath can’t loosen these.</p>
+      <p class="xs faint mt-8">Teams within this hierarchy cannot override these limits.</p>
       {% if !ceilings_above.is_empty() %}
       <div class="callout info mt-12">{% for c in ceilings_above %}<p>{{ c }}</p>{% endfor %}<p>These apply here too.</p></div>
       {% endif %}
 
       <div class="preview mt-16" id="policy-preview" aria-live="polite" hidden></div>
       <div class="actions"><button class="btn no-js" formaction="/teams/{{ id }}/policy/preview">Preview changes</button><button class="btn primary">Save policy</button></div>
-      <p class="xs faint">Changes apply when you save, here and in teams that inherit them. Shares they no longer allow end.</p>
+      <p class="xs faint">Changes apply when you save them. Shares that are no longer allowed end immediately.</p>
     </form>
   </section>
 

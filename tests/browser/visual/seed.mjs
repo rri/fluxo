@@ -143,14 +143,12 @@ await ada.goto(`/goals/${S.uptime}`);
 await ada.getByLabel('Transfer to').selectOption({ label: 'kofi' });
 await ada.getByLabel('Note for them').fill('You know this system best.');
 await ada.getByRole('button', { name: 'Request' }).click();
-// shares: one waiting (Launch → Sales), one accepted (Uptime → Sales)
+// shares: Launch and Uptime → Sales (they take effect at once)
 for (const g of [S.launch, S.uptime]) {
   await ada.goto(`/goals/${g}`);
   await ada.getByLabel('Team to share with').selectOption({ label: 'Acme › Sales' });
   await ada.getByRole('button', { name: 'Share' }).click();
 }
-await lin.goto(`/teams/${S.sales}`);
-await lin.locator('li', { hasText: 'Improve uptime' }).getByRole('button', { name: 'Accept' }).click();
 // bob makes a goal in Platform, then is removed
 S.billing = await newGoal(bob, 'Migrate billing', 'The old system is end-of-life in March.', 'Acme › Platform');
 await kofi.goto(`/teams/${S.platform}`);

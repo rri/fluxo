@@ -15,7 +15,7 @@ cd tests/browser/visual
 ```
 
 - `seed.mjs` sets up the instance as **ada** (Administrator), signs up **kofi**, **lin** (with 2FA)
-  and **bob**, and builds teams (a hierarchy, a pending move, shares waiting and accepted, links),
+  and **bob**, and builds teams (a hierarchy, a pending move, shares, links),
   goals in every state (forecast, nebulous, no steps, achieved, every step done, archived, long
   text), tasks (started, done, unattached), risks, an invitation and a transfer waiting for kofi.
 - `capture.mjs` screenshots each scenario for each variant: desktop (1280), phone (390) and narrow

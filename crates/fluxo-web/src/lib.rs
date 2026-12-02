@@ -55,6 +55,10 @@ pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations"
 pub async fn migrate(db: &SqlitePool) -> std::result::Result<(), String> {
     MIGRATOR.run(db).await.map_err(|e| e.to_string())?;
     upgrade::run(db).await.map_err(|e| e.0)?;
+    // End any share the policies no longer allow (T12), such as after a migration changed policies.
+    let teams: std::collections::HashSet<i64> =
+        sqlx::query_scalar!(r#"SELECT id AS "id!" FROM teams"#).fetch_all(db).await.map_err(|e| e.to_string())?.into_iter().collect();
+    teams::reconcile_shares(db, &teams).await.map_err(|e| e.0)?;
     Ok(())
 }
 

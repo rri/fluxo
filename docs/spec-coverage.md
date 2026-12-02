@@ -103,18 +103,18 @@ and Firefox. Keep this table in step with the spec: a rule with no test here is 
 | TM5 | teams::t13_p10_leaving_and_removal_keep_work_in_the_team · teams::t16_… · admin::d1_t18_… (claiming) |
 | TM6 | teams::t14_the_last_member_leaving_ends_the_team · teams::t14_someone_joining_at_the_last_moment_stops_the_end · teams::t13_p10_… (name typed) |
 | TM7 | teams::t15_… (joined) · teams::t13_p10_… (removed) · teams::t14_… (parent ended, sharing ended) · teams::t6_p14_… (moved) · teams::t9_t12_… |
-| TM8 | teams::t3_t4_… (share) · teams::t6_p14_… (proposal) |
+| TM8 | teams::t6_p14_… (proposal) · teams::t3_t4_… (shares wait for no one) |
 | TM9 | teams::t27_personal_goals_move_into_a_team_whole |
 | TM10 | teams::p3_hidden_names_stay_out_of_view · teams.rs (core) hidden_names_collapse_out_of_the_outline |
 | TM11 | teams::t15_a_signed_out_invitee_comes_back_to_the_link · session::next_tests |
 | SH1 | teams::t3_t4_… · teams::t9_t12_… · core teams::default_policy_opens_the_whole_tree_and_nothing_else |
-| SH2 | teams::t3_t4_… (accept) · teams::t9_t12_… (no acceptance) |
+| SH2 | teams::t3_t4_… (shared at once, nothing to accept) · teams::t9_t12_… |
 | SH3 | teams::t3_t4_sharing_gives_read_and_watch_and_nothing_more · teams::t3_export_of_a_shared_goal_names_no_one_from_the_other_team · core access::shares_give_read_and_watch_beneath_and_never_more |
 | SH4 | teams::t3_t4_… (stop) |
 | HI1 | teams::t6_p14_hierarchy_changes_need_both_teams |
 | HI2 | teams::t9_t12_… · core teams::policies_name_relations · core teams::relations_from_each_side |
 | HI3 | core teams::ceilings_bind_the_whole_subtree · core teams::names_under_a_ceiling_stay_inside |
-| HI4 | teams::t9_t12_policies_decide_and_changes_end_shares |
+| HI4 | teams::t9_t12_policies_decide_and_changes_end_shares · teams::t12_shares_no_longer_allowed_end_at_startup |
 | IS1 | teams::t1_t20_nothing_crosses_between_spaces · core access::nothing_crosses_a_space_without_a_share · core access::one_pass_access_matches_the_rules (isolation check on random graphs) |
 | IS2 | teams::t21_one_teams_edits_never_recompute_anothers_forecast |
 | IS3 | teams::t2_links_and_needs_never_cross_spaces |

@@ -411,7 +411,7 @@ struct GoalPage<'a> {
     personal: bool,
     /// Members of the goal's team may share it (T4): its shares, and where else it could go.
     can_share: bool,
-    shares: Vec<(Id, String, bool)>,
+    shares: Vec<(Id, String)>,
     share_targets: Vec<Option_>,
     /// A top-level Personal goal can move into one of the owner's teams (T27).
     move_targets: Vec<Option_>,

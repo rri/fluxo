@@ -61,7 +61,7 @@ Signed in:
 | A goal | plaque (space, owner, coverage, private, achieved, steps; Edit and Add a step for those who may) · archived banner · "every step is done" prompt · forecast figures and distribution, or the nebulous band · the path (legend, graph or list, empty state with rough size) · Add a step (task or goal fields) · top risks · risks · people (roles, invitations, transfer) · sharing (owner's team only) · feeds · goal settings (owner: statement, coverage and privacy, achieved, move into a team, archive) · archived steps · history. A goal shared from another team is read-only: no editing, people hidden |
 | A task | title (a field when editable) · pills · criticality and P50 · definition · estimate and progress · connections (needs, unblocks, feeds goals) · risks · people · archive · history · "not part of a goal" banner. Read-only fields for watchers |
 | Teams | your hierarchies, indented, with teams you're not in greyed · empty state · New team |
-| A team | offered shares to accept · members · invitation links (new link shown once) · shared goals in and out · without an owner · hierarchy and proposed moves · policy (inherited column, approval, limits, live preview) · name · leave (typing the name when you're the last member) |
+| A team | members · invitation links (new link shown once) · shared goals in and out · without an owner · hierarchy and proposed moves · policy (inherited column, on by default; limits; live preview) · name · leave (typing the name when you're the last member) |
 | Policy preview (no JS) | what saving would change, then Save or Back |
 | Invitation, ownership transfer, join a team | who offers what, what it means, Decline / Accept; expired or unusable variants |
 | Settings | account · password · 2FA (on: replace, new codes, turn off; off: set up) · appearance · working calendar and days off · sessions · export · delete account. Administrators also: recovery codes (the new one shown once), Administrators, archive retention, who can sign up, invitation links |
@@ -115,7 +115,7 @@ callout, a section head) are one component.
 Reach for a layout primitive and existing components first. A new component goes in its layer with
 a line saying what it's for; values come from tokens, never literals; a phone variant goes in the
 same rule block under `@media (max-width: 640px)`. JavaScript hooks on classes `app.js` uses
-(`.graph`, `.node`, `.risk`, `.menu`, `.kind-fields`, `.approve`, `.topbar`, `.offline-bar`) or on
+(`.graph`, `.node`, `.risk`, `.menu`, `.kind-fields`, `.topbar`, `.offline-bar`) or on
 `data-` attributes.
 
 ### Checking nothing moved

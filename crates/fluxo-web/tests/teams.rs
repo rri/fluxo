@@ -307,7 +307,6 @@ async fn t14_the_last_member_leaving_ends_the_team() {
     task(&app, &ada, g, "Platform task").await;
     let kept = goal_in(&app, &kofi, "Acme goal", &top.to_string(), None).await;
     // Platform shares its goal with Acme, and Acme shares one with Platform.
-    sqlx::query("UPDATE teams SET share_in_accept = 0").execute(&app.db).await.unwrap();
     post(&app, &ada, &format!("/nodes/{g}/share"), &format!("to={top}")).await;
     post(&app, &kofi, &format!("/nodes/{kept}/share"), &format!("to={mid}")).await;
     assert_eq!(status(&app, &kofi, &format!("/goals/{g}")).await, StatusCode::OK);
@@ -372,17 +371,17 @@ async fn t3_t4_sharing_gives_read_and_watch_and_nothing_more() {
     let r = post(&app, &ada, &format!("/nodes/{secret}/share"), &format!("to={blue}")).await;
     assert_eq!(r.location.as_deref(), Some(format!("/goals/{secret}?error=share#sharing-h").as_str()));
 
-    // Any member who can read it shares it (T4); it waits for Blue to accept (T10, P4).
+    // Any member who can read it shares it (T4), and it's shared at once: Blue has nothing to
+    // accept (P4), only an Update saying so.
     let r = post(&app, &kofi, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
-    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?done=offered#sharing-h").as_str()));
-    assert_eq!(status(&app, &lin, &format!("/goals/{g}")).await, StatusCode::NOT_FOUND, "not before it's accepted");
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}?done=shared#sharing-h").as_str()));
     let f = body(&app, &lin, "/").await;
-    assert!(f.contains("wants to share with Blue:") && f.contains("<b>Shared plan</b>"));
+    assert!(f.contains("Red shared") && f.contains("Shared plan") && !f.contains("wants to share"));
     let page = body(&app, &lin, &format!("/teams/{blue}")).await;
-    assert!(page.contains("Offered to this team"));
+    assert!(page.contains("Shared plan") && !page.contains("Accept"));
     let sid: i64 = sqlx::query_scalar("SELECT id FROM shares").fetch_one(&app.db).await.unwrap();
     let r = post(&app, &lin, &format!("/teams/shares/{sid}"), "answer=accept").await;
-    assert_eq!(r.location.as_deref(), Some(format!("/goals/{g}").as_str()));
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "there's no accepting any more");
 
     // Blue reads it and what's beneath, except what's private in Red.
     let page = body(&app, &lin, &format!("/goals/{g}")).await;
@@ -450,7 +449,6 @@ async fn t9_t12_policies_decide_and_changes_end_shares() {
     let acme = team_with(&app, "Acme", None, &[ada_id]).await;
     let red = team_with(&app, "Red", Some(acme), &[ada_id]).await;
     let blue = team_with(&app, "Blue", Some(acme), &[lin_id, ada_id]).await;
-    sqlx::query("UPDATE teams SET share_in_accept = 0").execute(&app.db).await.unwrap();
     let g = goal_in(&app, &ada, "Plan", &red.to_string(), None).await;
     let r = post(&app, &ada, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
     assert_eq!(
@@ -860,7 +858,6 @@ async fn t3_export_of_a_shared_goal_names_no_one_from_the_other_team() {
     let acme = team_with(&app, "Acme", None, &[]).await;
     let red = team_with(&app, "Red", Some(acme), &[ada_id]).await;
     let blue = team_with(&app, "Blue", Some(acme), &[lin_id]).await;
-    sqlx::query("UPDATE teams SET share_in_accept = 0").execute(&app.db).await.unwrap();
     let g = goal_in(&app, &ada, "Plan", &red.to_string(), None).await;
     post(&app, &ada, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
     let doc: serde_json::Value = serde_json::from_str(&body(&app, &lin, "/settings/export").await).unwrap();
@@ -935,21 +932,21 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
     let (app, [ada, _, lin, _], [ada_id, _, lin_id, _]) = four().await;
     let r = post(&app, &ada, "/teams", "name=Acme&parent=").await;
     let acme: i64 = r.location.unwrap().trim_start_matches("/teams/").split('?').next().unwrap().parse().unwrap();
-    // A team made beneath another inherits its whole policy.
+    // Every team starts inheriting its whole policy (P19); at the top there's nothing to inherit yet.
     let r = post(&app, &ada, "/teams", &format!("name=Red&parent={acme}")).await;
     let red: i64 = r.location.unwrap().trim_start_matches("/teams/").split('?').next().unwrap().parse().unwrap();
     let inherit = |t: i64| {
         let db = app.db.clone();
         async move {
-            sqlx::query_as::<_, (i64, i64)>("SELECT inherit_rows, inherit_accept FROM teams WHERE id = ?")
+            sqlx::query_scalar::<_, i64>("SELECT inherit_rows FROM teams WHERE id = ?")
                 .bind(t)
                 .fetch_one(&db)
                 .await
                 .unwrap()
         }
     };
-    assert_eq!(inherit(red).await, (63, 1));
-    assert_eq!(inherit(acme).await, (0, 0), "nothing above Acme to inherit from");
+    assert_eq!(inherit(red).await, 63);
+    assert_eq!(inherit(acme).await, 63, "kept for when Acme moves beneath a team");
     let page = body(&app, &ada, &format!("/teams/{red}")).await;
     assert!(page.contains("<b>Inherit everything from Acme</b>"));
     assert!(page.contains(r#"name="inherit_all" value="1" data-inherit-all checked>"#));
@@ -957,11 +954,16 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
     let top = body(&app, &ada, &format!("/teams/{acme}")).await;
     assert!(top.contains(r#"name="inherit_all" value="1" data-inherit-all disabled>"#));
     assert!(top.contains("Acme has no team above it, so there’s nothing to inherit."));
-    assert_eq!(top.matches("data-inherit-row=").count(), 7, "six rows and Accept each share");
+    assert_eq!(top.matches("data-inherit-row=").count(), 6, "one per row");
+    assert!(
+        top.contains(r#"data-inherit-row="parent" aria-label="Parent team: inherited" disabled>"#),
+        "shown unticked and turned off: its own values apply"
+    );
+    assert!(!top.contains("must approve"), "no setting for accepting shares (P4)");
     assert_eq!(top.matches(r#"<sup class="note-mark""#).count(), 3, "parent, siblings, further above");
     assert!(top.contains("* None for Acme, which has no team above it. Applies to teams that inherit it."));
 
-    // Blue (lin's) sits beside Red and shares freely; Red accepts at once through Acme's policy.
+    // Blue (lin's) sits beside Red and shares freely, through the policy Red inherits from Acme.
     let blue = team_with(&app, "Blue", Some(acme), &[lin_id, ada_id]).await;
     let full = "in_parent=1&in_children=1&in_siblings=1&in_ancestors=1&in_descendants=1&in_rest=1\
 &out_parent=1&out_children=1&out_siblings=1&out_ancestors=1&out_descendants=1&out_rest=1\
@@ -969,7 +971,7 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
     post(&app, &ada, &format!("/teams/{acme}/policy"), full).await;
     let g = goal_in(&app, &lin, "Blue plan", &blue.to_string(), None).await;
     let r = post(&app, &lin, &format!("/nodes/{g}/share"), &format!("to={red}")).await;
-    assert!(r.location.unwrap().contains("done=shared"), "Red inherits 'don't ask' from Acme");
+    assert!(r.location.unwrap().contains("done=shared"), "shared at once");
 
     // Acme stops taking shares from siblings: Red inherits that, its share ends, and Red hears why.
     let no_siblings = full.replace("in_siblings=1&", "");
@@ -992,23 +994,28 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
         &app,
         &ada,
         &format!("/teams/{red}/policy"),
-        &format!("{rows}inherit_accept=1&in_siblings=1&out_siblings=1&name_siblings=1"),
+        &format!("{rows}in_siblings=1&out_siblings=1&name_siblings=1"),
     )
     .await;
-    assert_eq!(inherit(red).await, (63 - 4, 1));
+    assert_eq!(inherit(red).await, 63 - 4);
     let r = post(&app, &lin, &format!("/nodes/{g}/share"), &format!("to={red}")).await;
     assert!(r.location.unwrap().contains("done=shared"), "its own row lets Blue in again");
 
-    // A team with no parent ignores inheriting.
-    post(&app, &ada, &format!("/teams/{acme}/policy"), &format!("inherit_all=1&{full}")).await;
-    assert_eq!(inherit(acme).await, (0, 0));
+    // A team with no parent can't change what it inherits: its own values apply, and its stored
+    // choice waits for a team above.
+    post(&app, &ada, &format!("/teams/{acme}/policy"), &full.replace("&in_rest=1", "")).await;
+    assert_eq!(inherit(acme).await, 63);
+    let (acme_in,): (i64,) =
+        sqlx::query_as("SELECT share_in FROM teams WHERE id = ?").bind(acme).fetch_one(&app.db).await.unwrap();
+    assert_eq!(acme_in, 63 - 32, "its own row, saved");
+    post(&app, &ada, &format!("/teams/{acme}/policy"), full).await;
 
     // Leaving its parent, a team keeps the policy it had: inherited rows are fixed where they were.
     post(&app, &ada, &format!("/teams/{red}/policy"), "inherit_all=1").await;
     let (share_in_before,): (i64,) =
         sqlx::query_as("SELECT share_in FROM teams WHERE id = ?").bind(acme).fetch_one(&app.db).await.unwrap();
     let solo = team_with(&app, "Solo", Some(acme), &[ada_id]).await;
-    sqlx::query("UPDATE teams SET inherit_rows = 63, inherit_accept = 1, share_in = 0 WHERE id = ?")
+    sqlx::query("UPDATE teams SET inherit_rows = 63, share_in = 0 WHERE id = ?")
         .bind(solo)
         .execute(&app.db)
         .await
@@ -1020,7 +1027,7 @@ async fn hi5_policies_can_be_inherited_whole_or_row_by_row() {
         .fetch_one(&app.db)
         .await
         .unwrap();
-    assert_eq!((rows, share_in), (0, share_in_before), "Acme's rows, kept as its own");
+    assert_eq!((rows, share_in), (63, share_in_before), "Acme's rows, kept as its own; still inheriting by default");
 }
 
 /// Previewing a policy says what saving would do, and changes nothing (HI6).
@@ -1032,7 +1039,6 @@ async fn hi6_a_policy_preview_shows_the_effect_and_saves_nothing() {
     let blue = team_with(&app, "Blue", Some(acme), &[lin_id]).await;
     let other = team_with(&app, "Hidden", Some(acme), &[kofi_id]).await;
     let green = team_with(&app, "Green", Some(acme), &[kofi_id]).await;
-    sqlx::query("UPDATE teams SET share_in_accept = 0").execute(&app.db).await.unwrap();
     // Hidden shows its name to no one; lin shares a Blue goal with Red, kofi one of Hidden's with Green.
     sqlx::query("UPDATE teams SET name_visible = 0 WHERE id = ?").bind(other).execute(&app.db).await.unwrap();
     let g = goal_in(&app, &lin, "Blue plan", &blue.to_string(), None).await;
@@ -1072,7 +1078,7 @@ async fn hi6_a_policy_preview_shows_the_effect_and_saves_nothing() {
         "POST",
         &format!("/teams/{red}/policy/preview?fragment=1"),
         Some(&ada),
-        Some(&format!("csrf={t}&{}accept=1", all_rows("in_siblings"))),
+        Some(&format!("csrf={t}&{}", all_rows("in_siblings"))),
     )
     .await;
     assert!(
@@ -1081,7 +1087,6 @@ async fn hi6_a_policy_preview_shows_the_effect_and_saves_nothing() {
         r.body
     );
     assert!(r.body.contains("Sharing of <b>Blue plan</b> from Blue to Red ends."));
-    assert!(r.body.contains("Goals shared with it will wait for a member to approve them."));
     assert!(!r.body.contains("Hidden"), "teams ada can't see aren't named");
     assert_eq!(shares().await, 2, "nothing was saved");
 
@@ -1128,4 +1133,21 @@ async fn hi6_a_policy_preview_shows_the_effect_and_saves_nothing() {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     let r = send(&app, "POST", &format!("/teams/{red}/policy/preview"), Some(&ada), Some("csrf=wrong")).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
+}
+
+/// Shares the policies no longer allow end when the server starts, such as after a migration
+/// changed policies (T12, P19).
+#[tokio::test]
+async fn t12_shares_no_longer_allowed_end_at_startup() {
+    let (app, [ada, ..], [ada_id, _, lin_id, _]) = four().await;
+    let acme = team_with(&app, "Acme", None, &[ada_id]).await;
+    let red = team_with(&app, "Red", Some(acme), &[ada_id]).await;
+    let blue = team_with(&app, "Blue", Some(acme), &[lin_id]).await;
+    let g = goal_in(&app, &ada, "Plan", &red.to_string(), None).await;
+    post(&app, &ada, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
+    // Changed behind the app's back: Blue now takes shares from no one.
+    sqlx::query("UPDATE teams SET share_in = 0 WHERE id = ?").bind(blue).execute(&app.db).await.unwrap();
+    fluxo_web::migrate(&app.db).await.unwrap();
+    let shares: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shares").fetch_one(&app.db).await.unwrap();
+    assert_eq!(shares, 0);
 }

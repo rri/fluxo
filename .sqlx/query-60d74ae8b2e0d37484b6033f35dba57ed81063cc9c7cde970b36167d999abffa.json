@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT node_id, to_team FROM shares WHERE status = 'active' AND to_team IN (SELECT value FROM json_each(?))",
+  "query": "SELECT node_id, to_team FROM shares WHERE to_team IN (SELECT value FROM json_each(?))",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "b9187820fb99b5a3aedc6e41f9dd3450a8309a9f1e97ab443a2b1864ba064312"
+  "hash": "60d74ae8b2e0d37484b6033f35dba57ed81063cc9c7cde970b36167d999abffa"
 }

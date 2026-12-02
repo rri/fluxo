@@ -29,7 +29,7 @@ impl Scope {
         let mine = json_ids(&teams);
         let foreign: Vec<Id> = sqlx::query_scalar!(
             "SELECT DISTINCT from_team FROM shares
-             WHERE status = 'active' AND to_team IN (SELECT value FROM json_each(?))
+             WHERE to_team IN (SELECT value FROM json_each(?))
                AND from_team NOT IN (SELECT value FROM json_each(?)) ORDER BY from_team",
             mine,
             mine
@@ -202,7 +202,7 @@ impl World {
         let mine = scope.teams_json();
         let members = scope.teams.iter().map(|t| (*t, HashSet::from([user]))).collect();
         let shares = sqlx::query!(
-            "SELECT node_id, to_team FROM shares WHERE status = 'active' AND to_team IN (SELECT value FROM json_each(?))",
+            "SELECT node_id, to_team FROM shares WHERE to_team IN (SELECT value FROM json_each(?))",
             mine
         )
         .fetch_all(db)

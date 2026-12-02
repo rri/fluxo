@@ -652,7 +652,6 @@
   .note-mark { color: var(--text-3); margin-left: 2px; }
   /* Help that sits under a checkbox, lined up with its words. */
   .under-check { margin: 2px 0 0 28px; }
-  .check.under-check { margin-top: var(--s-2); }
 }
 
 /* ================================================================== utilities */

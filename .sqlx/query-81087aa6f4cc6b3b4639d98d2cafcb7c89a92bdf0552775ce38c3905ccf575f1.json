@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT from_team FROM shares\n             WHERE to_team IN (SELECT value FROM json_each(?))\n               AND from_team NOT IN (SELECT value FROM json_each(?)) ORDER BY from_team",
+  "describe": {
+    "columns": [
+      {
+        "name": "from_team",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "81087aa6f4cc6b3b4639d98d2cafcb7c89a92bdf0552775ce38c3905ccf575f1"
+}

@@ -31,7 +31,7 @@ people outside the team get at most Read or Watch, never more, whatever else is 
 Archived items are visible only to their owners.
 
 Team states: in no team; a team of one; teams with parents, children and siblings; hidden team
-names; pending invitation links; pending shares; pending hierarchy proposals; items without an
+names; pending invitation links; pending hierarchy proposals; items without an
 owner. Content states that change what pages show: no goals; goals without steps; steps without
 forecasts (nebulous or unsized); work shared with others; private work; archived work;
 unattached tasks; pending invitations and transfers; unread updates.
@@ -267,8 +267,8 @@ unattached tasks; pending invitations and transfers; unread updates.
   members, or members of a team it's shared with) can Watch; people with a direct role can Leave
   / Stop watching. Personal goals have no People to invite. A reader through a share sees none of
   the other team's people, only their own Watch.
-- **GP12** Sharing (team goals, members only): the teams it's shared with (pending ones marked,
-  with Withdraw or Stop sharing), and a list of teams it can be shared with (SH1). Private
+- **GP12** Sharing (team goals, members only): the teams it's shared with (each with Stop
+  sharing), and a list of teams it can be shared with (SH1). Private
   goals can't be shared ("Only your team can see it" when not shared).
 - **GP13** A top-level Personal goal's owner sees "Move into a team" with their teams (or a link to
   Teams when they have none); see TM9.
@@ -369,10 +369,10 @@ unattached tasks; pending invitations and transfers; unread updates.
   unique, ignoring case, among siblings, and among the person's own teams with no parent: a clash
   says "A team beside it already has that name."
 - **TM2** A team's page is for its members only; for anyone else it's the same 404 as a team that
-  doesn't exist. It shows: name and parent, "+ New goal here", shares waiting to be accepted,
-  Members, Invitation links, Shared goals (with and by this team), Without an owner, Hierarchy,
+  doesn't exist. It shows: name and parent, "+ New goal here", Members, Invitation links, Shared goals (with and by this team), Without an owner, Hierarchy,
   Policy, Name (rename, same uniqueness), and Leave.
-- **TM3** Invitation links: any member makes one (optional note ≤200). It's shown once, with Copy,
+- **TM3** Invitation links: any member makes one (optional note ≤200; "Invitees need a fluxo
+  account to join the team."). It's shown once, with Copy,
   on the next page only, and only its hash is stored. Each lists who made it, when, and its
   status (open until a date, used by, declined by, revoked, expired); open ones can be revoked.
 - **TM4** `/teams/join/<token>`, signed in, shows who invited them, the team, the note and what
@@ -391,10 +391,10 @@ unattached tasks; pending invitations and transfers; unread updates.
   to its parent (or become roots), renamed "Name (2)" etc. if a name clashes. If someone joins
   meanwhile, the team doesn't end and they simply leave.
 - **TM7** Updates (P7) on Focus for members: joined, left, removed, items left without an owner,
-  shares received, accepted, declined or ended, the team moved or renamed, its policy changed,
+  shares received or ended, the team moved or renamed, its policy changed,
   limits above it changed, its parent ended. Never their own actions.
-- **TM8** Focus "Waiting on you" lists shares offered to the person's teams and hierarchy proposals
-  they can approve, each with "Review" leading to the team page.
+- **TM8** Focus "Waiting on you" lists hierarchy proposals the person can approve, each with
+  "Review" leading to the team page. Shares wait for no one (SH2).
 - **TM9** Moving a goal into a team: only a top-level goal in the owner's Personal space, only into
   one of their teams, with everything homed beneath it. Refused while anything in it links to, or
   waits on, other Personal work ("Remove its links to your other Personal work first."). Team work never moves out.
@@ -412,8 +412,10 @@ unattached tasks; pending invitations and transfers; unread updates.
   policy allows sharing in from it, within every ceiling above both (§17). Never with a team in
   another tree, never a private goal, an archived one, or one already shared with that team.
   Anything else is refused ("That goal can’t be shared with that team.").
-- **SH2** If the receiving team accepts each share (the default), it waits until one of its members
-  accepts or declines it on the team page; otherwise it's shared at once.
+- **SH2** A share takes effect at once (T29): there's nothing to accept. The receiving team's
+  members hear of it ("<team> shared <goal> with <team>") and find it under "Shared with this
+  team". Sharing happens on the goal's page; the team page says so ("Go to the goal page to share
+  it").
 - **SH3** Members of a receiving team can read the goal and everything beneath it that isn't private
   in its team, with forecasts, and can Watch it (Updates follow). They can't change anything, hold
   a role beyond Watch, receive ownership, or share it onward. They see none of the other team's
@@ -431,32 +433,30 @@ unattached tasks; pending invitations and transfers; unread updates.
   new place cancels it.
 - **HI2** A policy lists, for each relation (parent, children, siblings, teams further above,
   teams further below, the rest of the tree), whether those teams may share with us, we may share
-  with them, and can see our name; and whether each incoming share must be accepted. A new team
-  allows everything within its tree and asks for acceptance (T10).
+  with them, and can see our name. A new team allows everything within its tree (T10).
 - **HI3** Limits (ceilings) on a team bind it and every team beneath it: shares in come only from,
   shares out go only to, and names are seen only from inside its subtree. Policies beneath can't
-  loosen them. Teams beneath hear when limits above them change, and the policy section names the
+  override them ("Teams within this hierarchy cannot override these limits."). Teams beneath hear when limits above them change, and the policy section names the
   teams above whose limits apply.
 - **HI5** A team with a team above can inherit its policy whole ("Inherit everything from
-  <parent>") or row by row (the Inherited column, and Inherited under the approval setting). A team
+  <parent>") or row by row (the Inherited column). A team
   at the top sees these options turned off, with "… has no team above it, so there’s nothing to
   inherit." Rows describe other teams relative to the team the policy applies to (it, or a team
   beneath that inherits it); rows that can't match a team at the top (parent, sibling, further
   above) carry a "*" explained under the table: they still apply to teams that inherit them.
   An inherited row takes the effective value of the same row above, all the way up, and follows
-  any change there; the page shows the values that apply. A team made beneath another starts with
-  everything inherited. Limits are never inherited (those above apply anyway). Inheriting is a
+  any change there; the page shows the values that apply. Inherited is the default: every team
+  starts with everything inherited (P19), and choosing otherwise means unticking Inherited and
+  setting the row. A team at the top uses its own values until it moves beneath a team. Limits are never inherited (those above apply anyway). Inheriting is a
   default, not a limit: members beneath can set a row of their own. Teams beneath hear when a
   change above alters what they inherit. A team that loses its parent keeps the values it had.
   With JavaScript, ticking Inherited sets what it affects to the values from above and locks them;
   "Inherit everything" ticks and locks every row; unticking keeps the values shown and makes them
   editable. Reloading shows what's saved, not unsaved ticks.
-- **HI6** "When another team shares a goal with <team>": ticked, a member must approve each shared
-  goal first (it waits on the team page); unticked, every member can read it as soon as it's
-  shared. Policy changes are saved only by "Save policy". Before saving, a preview ("If you save")
+- **HI6** Policy changes are saved only by "Save policy" ("Changes apply when you save them.
+  Shares that are no longer allowed end immediately."). Before saving, a preview ("If you save")
   lists, for each team the person can see, what it gains or loses (can share goals with it, can
-  receive its goals, can see its name), a change to approval, teams beneath that inherit the
-  change, and shares that would end (named where the person is in one of the two teams, otherwise
+  receive its goals, can see its name), teams beneath that inherit the change, and shares that would end (named where the person is in one of the two teams, otherwise
   counted). With JavaScript it updates as the form changes; without, "Preview changes" shows it on
   its own page with "Save policy" and "Back without saving".
 - **HI4** Any change to the hierarchy or a policy ends, at once, every share it no longer allows,

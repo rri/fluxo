@@ -60,8 +60,8 @@ pub async fn forest(db: &SqlitePool, seeds: &HashSet<Id>) -> Result<Forest> {
                         UNION SELECT t.parent_id FROM teams t JOIN up ON t.id = up.id WHERE t.parent_id IS NOT NULL),
              down(id) AS (SELECT t.id FROM teams t WHERE t.id IN (SELECT id FROM up) AND t.parent_id IS NULL
                           UNION SELECT t.id FROM teams t JOIN down ON t.parent_id = down.id)
-           SELECT id AS "id!", name, parent_id, share_in, share_in_accept, share_out, name_visible,
-                  ceil_share_in, ceil_share_out, ceil_names, inherit_rows, inherit_accept
+           SELECT id AS "id!", name, parent_id, share_in, share_out, name_visible,
+                  ceil_share_in, ceil_share_out, ceil_names, inherit_rows
            FROM teams WHERE id IN (SELECT id FROM down)"#,
         seeds
     )
@@ -73,14 +73,12 @@ pub async fn forest(db: &SqlitePool, seeds: &HashSet<Id>) -> Result<Forest> {
         parent: r.parent_id,
         policy: Policy {
             share_in: r.share_in,
-            share_in_accept: r.share_in_accept != 0,
             share_out: r.share_out,
             name_visible: r.name_visible,
             ceil_share_in: r.ceil_share_in != 0,
             ceil_share_out: r.ceil_share_out != 0,
             ceil_names: r.ceil_names != 0,
             inherit_rows: r.inherit_rows,
-            inherit_accept: r.inherit_accept != 0,
         },
     })))
 }
@@ -179,7 +177,7 @@ pub async fn updates_for(db: &SqlitePool, user: Id) -> Result<Vec<TeamEvent>> {
         r#"SELECT e.team_id, t.name, e.actor_id, e.about_user, e.kind, e.detail, e.at,
                   EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = e.team_id AND m.user_id = ?) AS "member!: bool"
            FROM team_events e JOIN teams t ON t.id = e.team_id
-           WHERE e.at >= ? AND e.kind != 'share_offered'
+           WHERE e.at >= ?
              AND ((e.team_id IN (SELECT team_id FROM team_members WHERE user_id = ?) AND e.actor_id IS NOT ?)
                   OR (e.about_user = ? AND e.kind = 'removed'))
            ORDER BY e.id DESC"#,
@@ -231,19 +229,8 @@ pub fn describe(e: &TeamEvent, names: &HashMap<Id, String>, me: Id, read: i64) -
             " no longer have an owner".into(),
             "Claim them on the team page.".into(),
         ),
-        "share_offered" => (
-            format!("{} offered to share", s("from")),
-            s("goal"),
-            String::new(),
-            format!(" with {team}"),
-            "Waiting for a member to accept it on the team page.".into(),
-        ),
         "share_active" => {
             (format!("{} shared", s("from")), s("goal"), goal_href, format!(" with {team}"), String::new())
-        }
-        "share_accepted" => (format!("{} accepted", s("to")), s("goal"), goal_href, " as shared".into(), String::new()),
-        "share_declined" => {
-            (format!("{} declined", s("to")), s("goal"), String::new(), " as shared".into(), String::new())
         }
         "share_ended" => (
             "Sharing ended for".into(),
@@ -295,27 +282,9 @@ pub fn describe(e: &TeamEvent, names: &HashMap<Id, String>, me: Id, read: i64) -
 
 // ---------------------------------------------------------------- waiting on you
 
-/// Shares offered to `user`'s teams, and hierarchy proposals they can approve.
+/// Hierarchy proposals `user` can approve.
 pub async fn waiting(db: &SqlitePool, user: Id) -> Result<Vec<Waiting>> {
     let mut out = Vec::new();
-    for r in sqlx::query!(
-        r#"SELECT s.id AS "id!", s.to_team, f.name AS from_name, t.name AS to_name, n.title
-           FROM shares s JOIN teams f ON f.id = s.from_team JOIN teams t ON t.id = s.to_team JOIN nodes n ON n.id = s.node_id
-           WHERE s.status = 'pending' AND s.to_team IN (SELECT team_id FROM team_members WHERE user_id = ?)
-           ORDER BY s.created_at DESC"#,
-        user
-    )
-    .fetch_all(db)
-    .await?
-    {
-        out.push(Waiting {
-            href: format!("/teams/{}#shares-h", r.to_team),
-            initials: initials(&r.from_name),
-            who: r.from_name,
-            text: format!("wants to share with {}:", r.to_name),
-            subject: r.title,
-        });
-    }
     for m in pending_moves_for(db, user).await? {
         out.push(Waiting {
             href: format!("/teams/{}#hierarchy-h", m.approve_in),
@@ -396,7 +365,7 @@ pub async fn reconcile_roles(db: &SqlitePool, teams: &[Id]) -> Result<()> {
             let mut shared: HashMap<Id, HashSet<Id>> = HashMap::new();
             for r in sqlx::query!(
                 "SELECT s.node_id, m.user_id FROM shares s JOIN team_members m ON m.team_id = s.to_team
-                 WHERE s.from_team = ? AND s.status = 'active'",
+                 WHERE s.from_team = ?",
                 team
             )
             .fetch_all(db)
@@ -778,7 +747,6 @@ fn done_text(key: Option<&str>) -> Option<&'static str> {
         "moved" => "Moved.",
         "policy" => "Saved.",
         "shared" => "Shared.",
-        "offered" => "Offered. It’s shared once they accept.",
         "claimed" => "It’s yours now.",
         "joined" => "You’re a member now.",
         "renamed" => "Renamed.",
@@ -882,18 +850,17 @@ pub async fn create(State(app): State<Shared>, jar: CookieJar, Form(f): Form<New
     }
     let (id, t) = (fresh_id(), now());
     let mut tx = app.db.begin().await?;
-    // A team made beneath another starts by inheriting its whole policy.
-    let (rows, accept) = if parent.is_some() { (fluxo_core::teams::WHOLE_TREE, 1) } else { (0, 0) };
+    // Every team starts by inheriting its whole policy (P19): from the team above, or, for a team
+    // at the top, from whichever team it later moves beneath.
+    let rows = fluxo_core::teams::WHOLE_TREE;
     sqlx::query!(
-        "INSERT INTO teams (id, name, parent_id, created_by, created_at, inherit_rows, inherit_accept)
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO teams (id, name, parent_id, created_by, created_at, inherit_rows) VALUES (?, ?, ?, ?, ?, ?)",
         id,
         name,
         parent,
         ctx.user_id,
         t,
-        rows,
-        accept
+        rows
     )
     .execute(&mut *tx)
     .await?;
@@ -928,9 +895,7 @@ pub struct ShareRow {
     pub id: Id,
     pub goal: String,
     pub href: String,
-    pub why: String,
     pub team: String,
-    pub pending: bool,
 }
 
 pub struct MoveRow {
@@ -984,13 +949,9 @@ struct TeamPage<'a> {
     moves: Vec<MoveRow>,
     move_targets: Vec<Option_>,
     has_parent: bool,
-    pending_in: Vec<ShareRow>,
     shares_in: Vec<ShareRow>,
     shares_out: Vec<ShareRow>,
     policy: Vec<PolicyRow>,
-    accept: bool,
-    accept_inherited: bool,
-    up_accept: &'static str,
     inherit_all: bool,
     inherit_from: String,
     /// Has a team above to inherit from.
@@ -1147,7 +1108,7 @@ pub async fn show(
         .collect::<Vec<_>>();
     let share_rows = |incoming: bool| async move {
         let rows = sqlx::query!(
-            r#"SELECT s.id AS "id!", s.status, s.from_team, s.to_team, n.id AS "node_id!", n.title, n.why
+            r#"SELECT s.id AS "id!", s.from_team, s.to_team, n.id AS "node_id!", n.title
                FROM shares s JOIN nodes n ON n.id = s.node_id
                WHERE (? AND s.to_team = ?) OR (NOT ? AND s.from_team = ?) ORDER BY n.title"#,
             incoming,
@@ -1164,15 +1125,12 @@ pub async fn show(
                 id: r.id,
                 href: format!("/goals/{}", r.node_id),
                 goal: r.title,
-                why: r.why,
                 team: name_of(db, other).await?.unwrap_or_default(),
-                pending: r.status == "pending",
             });
         }
         Result::<Vec<ShareRow>>::Ok(out)
     };
-    let incoming = share_rows(true).await?;
-    let (pending_in, shares_in): (Vec<ShareRow>, Vec<ShareRow>) = incoming.into_iter().partition(|s| s.pending);
+    let shares_in = share_rows(true).await?;
     let shares_out = share_rows(false).await?;
     let own = &team.policy;
     let p = f.effective(id).unwrap_or(own);
@@ -1272,14 +1230,10 @@ pub async fn show(
         moves,
         move_targets,
         has_parent: f.parent(id).is_some(),
-        pending_in,
         shares_in,
         shares_out,
         policy,
-        accept: p.share_in_accept,
-        accept_inherited: has_parent && own.inherit_accept,
-        up_accept: flag(up.share_in_accept),
-        inherit_all: has_parent && own.inherit_rows == fluxo_core::teams::WHOLE_TREE && own.inherit_accept,
+        inherit_all: has_parent && own.inherit_rows == fluxo_core::teams::WHOLE_TREE,
         inherit_from,
         can_inherit: has_parent,
         ceil_share_in: p.ceil_share_in,
@@ -1625,21 +1579,18 @@ pub async fn policy(
     let before = forest(db, &HashSet::from([id])).await?;
     let Some(old) = before.teams.get(&id).map(|t| t.policy.clone()) else { return Ok(not_found()) };
     let new = read_policy(&f, &old, before.parent(id).is_some());
-    let (accept, inherit_accept) = (new.share_in_accept as i64, new.inherit_accept as i64);
     let (cin, cout, cnames) = (new.ceil_share_in as i64, new.ceil_share_out as i64, new.ceil_names as i64);
     sqlx::query!(
-        "UPDATE teams SET share_in = ?, share_in_accept = ?, share_out = ?, name_visible = ?,
-                          ceil_share_in = ?, ceil_share_out = ?, ceil_names = ?, inherit_rows = ?, inherit_accept = ?
+        "UPDATE teams SET share_in = ?, share_out = ?, name_visible = ?,
+                          ceil_share_in = ?, ceil_share_out = ?, ceil_names = ?, inherit_rows = ?
          WHERE id = ?",
         new.share_in,
-        accept,
         new.share_out,
         new.name_visible,
         cin,
         cout,
         cnames,
         new.inherit_rows,
-        inherit_accept,
         id
     )
     .execute(db)
@@ -1661,8 +1612,9 @@ pub async fn policy(
 }
 
 /// The policy a submitted form asks for, as stored. Saving and previewing both use this, so a
-/// preview is exactly what saving would do. Inheriting needs a team above; inherited rows keep
-/// their stored values (unused while inherited) and the rest take the form's.
+/// preview is exactly what saving would do. Inherited rows keep their stored values (unused while
+/// inherited) and the rest take the form's. A team with no team above can't change what it
+/// inherits: it keeps its stored choice for when it moves beneath one.
 fn read_policy(f: &HashMap<String, String>, old: &Policy, has_parent: bool) -> Policy {
     let on = |k: &str| f.contains_key(k);
     let bits = |prefix: &str| {
@@ -1670,22 +1622,21 @@ fn read_policy(f: &HashMap<String, String>, old: &Policy, has_parent: bool) -> P
     };
     let all = has_parent && on("inherit_all");
     let inherit_rows = match (has_parent, all) {
-        (false, _) => 0,
+        (false, _) => old.inherit_rows,
         (true, true) => fluxo_core::teams::WHOLE_TREE,
         (true, false) => bits("inherit"),
     };
-    let inherit_accept = has_parent && (all || on("inherit_accept"));
-    let keep = |submitted: i64, stored: i64| (submitted & !inherit_rows) | (stored & inherit_rows);
+    // Only rows that actually come from above keep their stored values.
+    let from_above = if has_parent { inherit_rows } else { 0 };
+    let keep = |submitted: i64, stored: i64| (submitted & !from_above) | (stored & from_above);
     Policy {
         share_in: keep(bits("in"), old.share_in),
         share_out: keep(bits("out"), old.share_out),
         name_visible: keep(bits("name"), old.name_visible),
-        share_in_accept: if inherit_accept { old.share_in_accept } else { on("accept") },
         ceil_share_in: on("ceil_in"),
         ceil_share_out: on("ceil_out"),
         ceil_names: on("ceil_names"),
         inherit_rows,
-        inherit_accept,
     }
 }
 
@@ -1707,7 +1658,6 @@ pub struct Impact {
     pub ending: Vec<(String, String, String)>,
     /// Shares between other teams beneath that would end (named only to their members).
     pub ending_elsewhere: usize,
-    pub approval: Option<&'static str>,
 }
 
 impl Impact {
@@ -1716,7 +1666,6 @@ impl Impact {
             && self.inheriting.is_empty()
             && self.ending.is_empty()
             && self.ending_elsewhere == 0
-            && self.approval.is_none()
     }
 }
 
@@ -1779,12 +1728,6 @@ async fn impact(db: &SqlitePool, viewer: Id, team: Id, before: &Forest, new: Pol
             out.ending_elsewhere += 1;
         }
     }
-    let accept = |f: &Forest| f.effective(team).is_some_and(|p| p.share_in_accept);
-    out.approval = match (accept(before), accept(&after)) {
-        (true, false) => Some("Goals shared with it will be readable by every member at once, without approval."),
-        (false, true) => Some("Goals shared with it will wait for a member to approve them."),
-        _ => None,
-    };
     Ok(out)
 }
 
@@ -1851,17 +1794,15 @@ pub async fn preview(
 }
 
 /// A team losing its parent keeps the policy it had: inherited rows are fixed at their current
-/// values, so nothing about who it deals with changes by surprise.
+/// values, so nothing about who it deals with changes by surprise. Which rows it inherits stays as
+/// it was, for when it moves beneath another team.
 async fn keep_inherited<'c, E: sqlx::Executor<'c, Database = sqlx::Sqlite>>(db: E, f: &Forest, team: Id) -> Result<()> {
     let Some(p) = f.effective(team) else { return Ok(()) };
-    let accept = p.share_in_accept as i64;
     sqlx::query!(
-        "UPDATE teams SET share_in = ?, share_out = ?, name_visible = ?, share_in_accept = ?, inherit_rows = 0,
-                          inherit_accept = 0 WHERE id = ?",
+        "UPDATE teams SET share_in = ?, share_out = ?, name_visible = ? WHERE id = ?",
         p.share_in,
         p.share_out,
         p.name_visible,
-        accept,
         team
     )
     .execute(db)
@@ -1892,17 +1833,17 @@ pub async fn share_targets(db: &SqlitePool, user: Id, team: Id, node: Id) -> Res
     Ok(v)
 }
 
-/// Shares of `node`, for the goal page: (share, team name, pending).
-pub async fn shares_of(db: &SqlitePool, node: Id) -> Result<Vec<(Id, String, bool)>> {
+/// Shares of `node`, for the goal page: (share, team name).
+pub async fn shares_of(db: &SqlitePool, node: Id) -> Result<Vec<(Id, String)>> {
     Ok(sqlx::query!(
-        r#"SELECT s.id AS "id!", t.name, s.status FROM shares s JOIN teams t ON t.id = s.to_team
+        r#"SELECT s.id AS "id!", t.name FROM shares s JOIN teams t ON t.id = s.to_team
            WHERE s.node_id = ? ORDER BY t.name"#,
         node
     )
     .fetch_all(db)
     .await?
     .into_iter()
-    .map(|r| (r.id, r.name, r.status == "pending"))
+    .map(|r| (r.id, r.name))
     .collect())
 }
 
@@ -1931,33 +1872,28 @@ pub async fn share(
     if !ok {
         return Ok(Redirect::to(&format!("/goals/{node}?error=share#sharing-h")).into_response());
     }
-    // The receiving team's policy as it applies, inherited rows included.
-    let accept = forest(db, &HashSet::from([f.to])).await?.effective(f.to).is_none_or(|p| p.share_in_accept);
+    // It takes effect at once (P4): the receiving team's policy already said whether it may.
     let (sid, t) = (fresh_id(), now());
-    let status = if accept { "pending" } else { "active" };
     sqlx::query!(
-        "INSERT INTO shares (id, node_id, from_team, to_team, shared_by, created_at, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO shares (id, node_id, from_team, to_team, shared_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
         sid,
         node,
         team,
         f.to,
         ctx.user_id,
-        t,
-        status
+        t
     )
     .execute(db)
     .await?;
     let (from, to) = (name_of(db, team).await?.unwrap_or_default(), name_of(db, f.to).await?.unwrap_or_default());
     let detail = json!({ "goal": n.title, "goal_id": node, "from": from, "to": to });
-    team_event(db, f.to, None, None, if accept { "share_offered" } else { "share_active" }, detail).await?;
-    store::record(db, node, ctx.user_id, "shared", json!({ "team": to, "pending": accept })).await?;
+    team_event(db, f.to, None, None, "share_active", detail).await?;
+    store::record(db, node, ctx.user_id, "shared", json!({ "team": to })).await?;
     tracing::info!(node, from = team, to = f.to, by = ctx.user_id, "goal shared");
-    Ok(Redirect::to(&format!("/goals/{node}?done={}#sharing-h", if accept { "offered" } else { "shared" }))
-        .into_response())
+    Ok(Redirect::to(&format!("/goals/{node}?done=shared#sharing-h")).into_response())
 }
 
-/// Accept, decline or stop a share: members of the receiving team accept or decline a pending
-/// one; members of either team stop an active one.
+/// Stop a share: any member of either team can (P4).
 pub async fn answer_share(
     State(app): State<Shared>,
     jar: CookieJar,
@@ -1971,9 +1907,9 @@ pub async fn answer_share(
     if !ctx.csrf_ok(&f.csrf) {
         return Ok(forbidden());
     }
-    let (db, me, t) = (&app.db, ctx.user_id, now());
+    let (db, me) = (&app.db, ctx.user_id);
     let Some(s) = sqlx::query!(
-        r#"SELECT s.node_id, s.from_team, s.to_team, s.status, n.title FROM shares s JOIN nodes n ON n.id = s.node_id WHERE s.id = ?"#,
+        r#"SELECT s.node_id, s.from_team, s.to_team, n.title FROM shares s JOIN nodes n ON n.id = s.node_id WHERE s.id = ?"#,
         sid
     )
     .fetch_optional(db)
@@ -1985,42 +1921,21 @@ pub async fn answer_share(
     if !in_from && !in_to {
         return Ok(not_found());
     }
+    if f.answer != "stop" {
+        return Ok(forbidden());
+    }
     let (from, to) =
         (name_of(db, s.from_team).await?.unwrap_or_default(), name_of(db, s.to_team).await?.unwrap_or_default());
-    let detail = json!({ "goal": s.title, "goal_id": s.node_id, "from": from, "to": to });
-    let home = if in_to { s.to_team } else { s.from_team };
-    match (f.answer.as_str(), s.status.as_str()) {
-        ("accept", "pending") if in_to => {
-            sqlx::query!(
-                "UPDATE shares SET status = 'active', answered_by = ?, answered_at = ? WHERE id = ? AND status = 'pending'",
-                me,
-                t,
-                sid
-            )
-            .execute(db)
-            .await?;
-            team_event(db, s.from_team, None, None, "share_accepted", detail.clone()).await?;
-            team_event(db, s.to_team, Some(me), None, "share_active", detail).await?;
-            return Ok(Redirect::to(&format!("/goals/{}", s.node_id)).into_response());
-        }
-        ("decline", "pending") if in_to => {
-            sqlx::query!("DELETE FROM shares WHERE id = ?", sid).execute(db).await?;
-            team_event(db, s.from_team, None, None, "share_declined", detail).await?;
-        }
-        ("stop", _) => {
-            sqlx::query!("DELETE FROM shares WHERE id = ?", sid).execute(db).await?;
-            let detail = json!({ "goal": s.title, "goal_id": s.node_id, "from": from, "to": to, "why": "stopped" });
-            team_event(db, s.from_team, Some(me), None, "share_ended", detail.clone()).await?;
-            team_event(db, s.to_team, Some(me), None, "share_ended", detail).await?;
-            store::record(db, s.node_id, me, "unshared", json!({ "team": to })).await?;
-            reconcile_roles(db, &[s.from_team]).await?;
-            if in_from {
-                return Ok(Redirect::to(&format!("/goals/{}#sharing-h", s.node_id)).into_response());
-            }
-        }
-        _ => return Ok(forbidden()),
+    sqlx::query!("DELETE FROM shares WHERE id = ?", sid).execute(db).await?;
+    let detail = json!({ "goal": s.title, "goal_id": s.node_id, "from": from, "to": to, "why": "stopped" });
+    team_event(db, s.from_team, Some(me), None, "share_ended", detail.clone()).await?;
+    team_event(db, s.to_team, Some(me), None, "share_ended", detail).await?;
+    store::record(db, s.node_id, me, "unshared", json!({ "team": to })).await?;
+    reconcile_roles(db, &[s.from_team]).await?;
+    if in_from {
+        return Ok(Redirect::to(&format!("/goals/{}#sharing-h", s.node_id)).into_response());
     }
-    Ok(back(home, "", "shares-h"))
+    Ok(back(s.to_team, "", "shares-h"))
 }
 
 // ---------------------------------------------------------------- moving a Personal goal into a team

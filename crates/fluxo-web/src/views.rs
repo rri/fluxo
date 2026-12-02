@@ -128,7 +128,6 @@ pub fn done_text(key: Option<&str>) -> Option<&'static str> {
     Some(match key? {
         "invited" => "Invitation sent.",
         "transfer" => "Request sent. It’s yours until they accept.",
-        "offered" => "Offered. It’s shared once they accept.",
         "shared" => "Shared.",
         "claimed" => "It’s yours now.",
         _ => return None,

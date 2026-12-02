@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT s.id AS \"id!\", t.name, s.status FROM shares s JOIN teams t ON t.id = s.to_team\n           WHERE s.node_id = ? ORDER BY t.name",
+  "query": "SELECT s.id AS \"id!\", t.name FROM shares s JOIN teams t ON t.id = s.to_team\n           WHERE s.node_id = ? ORDER BY t.name",
   "describe": {
     "columns": [
       {
@@ -12,11 +12,6 @@
         "name": "name",
         "ordinal": 1,
         "type_info": "Text"
-      },
-      {
-        "name": "status",
-        "ordinal": 2,
-        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -24,9 +19,8 @@
     },
     "nullable": [
       true,
-      false,
       false
     ]
   },
-  "hash": "c1f303476a8ea48773c62b4081337390c2821a9247002d302b4c394111800ad4"
+  "hash": "36d3573039ffb33d8a7bc9a92ee0ab8389b5400202850d996adacdd6c1a1b6f1"
 }

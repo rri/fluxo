@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT s.node_id, m.user_id FROM shares s JOIN team_members m ON m.team_id = s.to_team\n                 WHERE s.from_team = ? AND s.status = 'active'",
+  "query": "SELECT s.node_id, m.user_id FROM shares s JOIN team_members m ON m.team_id = s.to_team\n                 WHERE s.from_team = ?",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "62ab3e004195b335a55da64bd9f8a46339435ef69f41e4343df64a7c6317d9ae"
+  "hash": "ba2492f41794c62a969b7e8c8062ae47a65916778d89f81c67fa17a6a19dd603"
 }

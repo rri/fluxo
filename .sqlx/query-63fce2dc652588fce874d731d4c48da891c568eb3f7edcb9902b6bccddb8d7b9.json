@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO shares (id, node_id, from_team, to_team, shared_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "63fce2dc652588fce874d731d4c48da891c568eb3f7edcb9902b6bccddb8d7b9"
+}

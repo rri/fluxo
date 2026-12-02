@@ -28,8 +28,8 @@ teams.
 | T6 | Joining or moving: a person who is a member of both teams proposes it, then **one other member of each team** must accept. |
 | T7 | Membership **never flows** up or down the hierarchy. The hierarchy only decides who can discover and share with whom. |
 | T8 | Team names are discoverable across the **whole tree** they belong to (unless a policy hides them), and never outside it. |
-| T9 | A team's **policy** sets: who may share with us; whether each incoming share must be accepted; whom our members may share out to; who can see our name. |
-| T10 | A new team starts **open to its tree**: name visible to the whole tree; anyone in the tree may share in, and each share waits for a member to accept it; members may share out to anyone in the tree. |
+| T9 | A team's **policy** sets: who may share with us; whom our members may share out to; who can see our name. |
+| T10 | A new team starts **open to its tree**: name visible to the whole tree; anyone in the tree may share in; members may share out to anyone in the tree. A team beneath another gets this by inheriting (T28). |
 | T11 | **Ancestors set ceilings** for their whole subtree. A team beneath can tighten its own policy but never loosen it past an ancestor's ceiling. Ceilings grant no access to content. |
 | T12 | When a move, leave or policy change means an existing share is no longer allowed, the share **ends at once**, and both teams get an Update. |
 | T13 | When a member leaves or is removed, their team items **stay in the team**. Each passes to the nearest remaining owner above it; if there's none, it becomes "without an owner" and any member can claim it. Their roles on that team's goals end at once. |
@@ -46,7 +46,8 @@ teams.
 | T24 | **Teams** joins the top bar (and the floating phone buttons). `/teams` lists your teams as trees, and `/teams/<id>` is the team page. The shortcut is `g t`. |
 | T25 | The Goals page stays **one list**, with a pill on each card naming its space: "Personal", the team's name, or "Shared from <team>". |
 | T26 | Team names are unique **among siblings** (and among one person's root teams), and are shown with their path where needed ("Acme › Platform › Infra"). |
-| T28 | (2026-12-01) A team's policy can be **inherited**, whole or row by row, from the team above. |
+| T28 | (2026-12-01) A team's policy can be **inherited**, whole or row by row, from the team above. **Inherited is the default** for every team: to choose otherwise, its members untick Inherited and set the row. |
+| T29 | (2026-12-01) **Shares take effect at once.** There's no step where the receiving team accepts a share: any of its members could accept, so the step protected nothing. The receiving team's policy decides who may share with it, and any member of either team can stop a share. |
 | T27 | Goals move **only from Personal into a team**; team work never leaves its team (it can be shared). The owner of a top-level goal moves it, with everything homed beneath it. |
 
 ## 3. Proposed details (for review; each marked P)
@@ -63,9 +64,10 @@ These fill gaps between the decisions. Each needs a yes, or a change.
 - **P3 Hidden names.** A team I may not see is left out of my view of the tree entirely. Its
   visible descendants show under the nearest ancestor I can see, so I don't even learn that a
   hidden team exists. I can't share with a team I can't see.
-- **P4 Accepting shares.** A pending incoming share shows on the receiving team's page and under
-  "Waiting on you" on Focus for every member. The first member to answer decides. It lists the
-  goal's title and why, and the team it came from.
+- **P4 Arriving shares** (changed 2026-12-01, T29). A share takes effect when it's made. The
+  receiving team's members get an Update ("<team> shared <goal> with <team>") and see it under
+  "Shared with this team" on the team page, where any of them can stop it. Shares that were
+  waiting to be accepted took effect, as their sharers asked.
 - **P5 What a share covers.** Any goal, not only top-level ones. Goals above a shared goal show to
   the receiving team as "a goal in <team>", without a link.
 - **P6 Leaving a hierarchy.** A member of the team proposes it, and one other member of that team
@@ -74,7 +76,7 @@ These fill gaps between the decisions. Each needs a yes, or a change.
   A parent can't push out a child team. Its options are to tighten its ceilings, or for its members
   to leave that team.
 - **P7 Team Updates.** Members get Updates on Focus when someone joins, leaves or is removed; when
-  a share arrives, is accepted, declined or ended; when the team joins, moves or leaves a
+  a share arrives or ends; when the team joins, moves or leaves a
   hierarchy; and when the policy or a ceiling above it changes. A person who is removed gets one
   last Update: "<who> removed you from <team>".
 - **P8 Watchers on shared goals.** Members of the receiving team can Watch a shared goal. Ending
@@ -103,12 +105,15 @@ Added while building:
   name gets " (2)", " (3)"… rather than blocking the end.
 - **P17 Returning to an invitation link.** Opened while signed out, the link leads to sign-in and
   back to the link afterwards (a 15-minute cookie holding only the token).
-- **P19 Inheriting starts on.** A team made beneath another inherits its whole policy; a team
-  with no parent has nothing to inherit. Existing teams keep their own policies.
+- **P19 Inheriting starts on, for every team** (changed 2026-12-01, T28). Every new team inherits
+  its whole policy. A team with no parent uses its own values (it shows the Inherited boxes turned
+  off, with the reason), and starts inheriting if it moves beneath a team. Existing teams switched
+  to inheriting everything; shares their new policies didn't allow ended (T12).
 - **P20 Inheriting is a default, not a limit.** Members beneath can set a row of their own. Rules
   that must hold everywhere beneath are limits (ceilings), which can't be loosened.
 - **P21 Losing a parent keeps the policy.** A team that leaves its parent, or whose parent ends at
-  the top, keeps the values it was inheriting, as its own, so nothing changes by surprise.
+  the top, keeps the values it was inheriting, as its own, so nothing changes by surprise. Which
+  rows it inherits stays as it was, for when it moves beneath another team.
 - **P22 Limits aren't inherited.** They already bind everything beneath, so inheriting them would
   change nothing.
 - **P18 What a shared reader sees of the other team.** No names at all: the owner is "someone in
@@ -116,18 +121,18 @@ Added while building:
 
 ## 4. How it's built
 
-### 4.1 Data model (migration `0011_teams.sql`)
+### 4.1 Data model (migrations `0011_teams.sql`, `0012_inherited_policies.sql`, `0013_shares_without_acceptance.sql`)
 
 ```
 teams          id, name, parent_id → teams, created_at,
-               share_in (relation bits), share_in_needs_accept, share_out (bits), name_visible (bits),
-               ceil_share_in, ceil_share_out, ceil_names          -- P1, P2
+               share_in (relation bits), share_out (bits), name_visible (bits),
+               ceil_share_in, ceil_share_out, ceil_names,         -- P1, P2
+               inherit_rows (relation bits taken from the team above) -- T28, P19
 team_members   team_id, user_id, joined_at, invited_by            -- PK (team_id, user_id)
 team_invites   id, team_id, token_hash, note, created_by, created_at, expires_at, used_by, used_at, revoked_at
 team_moves     id, team_id, new_parent_id (NULL = leave hierarchy), proposed_by, created_at,
                moving_ok_by, parent_ok_by, status                 -- T6, P6
-shares         id, node_id, from_team, to_team, shared_by, created_at,
-               status (pending|active), answered_by, answered_at
+shares         id, node_id, from_team, to_team, shared_by, created_at   -- T29
 team_events    id, team_id, actor_id, kind, detail, at            -- P7
 nodes          + team_id → teams, + space_user_id → users         -- exactly one is set (CHECK)
 ```
@@ -191,8 +196,7 @@ removed links and needs are counted so you see the impact first.
 - **Top bar:** Focus, Goals, **Teams** (T24).
 - **/teams:** each of your hierarchies as a tree (P3). "+ New team"; "Join a team" explains links.
 - **/teams/<id>:** name and path; Members (Remove, with confirmation; Leave); Invitation links
-  (create, list, revoke); Children (+ New team here); Shares: incoming pending (Accept/Decline),
-  incoming active, outgoing (Stop sharing); Hierarchy (propose a join or move; pending proposals to
+  (create, list, revoke); Children (+ New team here); Shares: incoming and outgoing (Stop); Hierarchy (propose a join or move; pending proposals to
   accept); Policy and ceilings; Items without an owner (Claim).
 - **/teams/join/<token>:** the review page for an invitation link: the team's name, who made
   the link, its note, and Decline / Accept.

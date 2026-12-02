@@ -156,8 +156,8 @@
   <section id="sharing" aria-labelledby="sharing-h">
     {% call ui::head("sharing-h", "Shared with other teams", "They can read and watch it, not change it") %}
     <ul class="list card">
-      {% for s in shares %}<li class="row"><span class="grow">{{ s.1 }}{% if s.2 %} <span class="pill outline">waiting for them to accept</span>{% endif %}</span>
-        <form method="post" action="/teams/shares/{{ s.0 }}">{% call ui::csrf() %}<input type="hidden" name="answer" value="stop"><button class="btn sm ghost">{% if s.2 %}Withdraw{% else %}Stop sharing{% endif %}</button></form></li>{% endfor %}
+      {% for s in shares %}<li class="row"><span class="grow">{{ s.1 }}</span>
+        <form method="post" action="/teams/shares/{{ s.0 }}">{% call ui::csrf() %}<input type="hidden" name="answer" value="stop"><button class="btn sm ghost">Stop sharing</button></form></li>{% endfor %}
       {% if shares.is_empty() %}<li class="row small muted">Only your team can see it.</li>{% endif %}
       {% if can_share %}
       <li>{% if share_targets.is_empty() %}<p class="row small muted">No teams to share with. Only teams in your team’s hierarchy whose policy allows it appear here.</p>{% else %}

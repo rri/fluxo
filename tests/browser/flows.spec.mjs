@@ -565,7 +565,7 @@ test('inheriting a policy locks what it affects; unticking keeps the values (HI5
   await expect(rowInherit).toBeChecked();
   await expect(rowInherit).toBeDisabled();
   await expect(value).toBeDisabled();
-  await expect(page.locator('[name="accept"]')).toBeDisabled();
+  await expect(page.locator('[name="accept"]')).toHaveCount(0); // shares aren't accepted (T29)
   // Unticking everything keeps the values, now editable.
   await all.uncheck();
   await expect(rowInherit).not.toBeChecked();
@@ -591,5 +591,7 @@ test('inheriting a policy locks what it affects; unticking keeps the values (HI5
   await page.locator('.team-tree a', { hasText: 'Core' }).click();
   await expect(page.locator('[data-inherit-all]')).toBeDisabled();
   await expect(page.locator('[name="inherit_siblings"]')).toBeDisabled();
+  await expect(page.locator('[name="inherit_siblings"]')).not.toBeChecked(); // its own values apply
+  await expect(page.locator('[name="in_siblings"]')).toBeEnabled();
   await expect(page.getByText('Core has no team above it, so there’s nothing to inherit.')).toBeVisible();
 });

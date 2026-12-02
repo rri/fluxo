@@ -146,7 +146,7 @@ pub async fn mark_read(db: &SqlitePool, user: Id, upto: i64) -> Result<()> {
     Ok(())
 }
 
-/// Invitations, ownership transfers, shares and team proposals waiting for `user` to answer.
+/// Invitations, ownership transfers and team proposals waiting for `user` to answer.
 pub async fn waiting_count(db: &SqlitePool, user: Id) -> Result<i64> {
     let cutoff = now() - crate::people::INVITE_DAYS * 86_400;
     let invites = sqlx::query_scalar!(

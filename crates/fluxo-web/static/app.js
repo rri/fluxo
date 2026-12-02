@@ -300,7 +300,7 @@
       if (box.checked) c.checked = c.getAttribute('data-up') === '1';
       c.disabled = box.checked;
     });
-    var holder = box.closest('tr') || box.closest('.approve');
+    var holder = box.closest('tr');
     if (holder) holder.classList.toggle('inherited', box.checked);
   }
   if (inheritAll && !inheritAll.disabled) {

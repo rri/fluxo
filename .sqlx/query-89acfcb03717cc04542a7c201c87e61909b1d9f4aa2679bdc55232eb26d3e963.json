@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE teams SET share_in = ?, share_out = ?, name_visible = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "89acfcb03717cc04542a7c201c87e61909b1d9f4aa2679bdc55232eb26d3e963"
+}

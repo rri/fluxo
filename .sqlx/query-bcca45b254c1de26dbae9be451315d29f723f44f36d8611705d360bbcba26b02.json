@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT e.team_id, t.name, e.actor_id, e.about_user, e.kind, e.detail, e.at,\n                  EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = e.team_id AND m.user_id = ?) AS \"member!: bool\"\n           FROM team_events e JOIN teams t ON t.id = e.team_id\n           WHERE e.at >= ? AND e.kind != 'share_offered'\n             AND ((e.team_id IN (SELECT team_id FROM team_members WHERE user_id = ?) AND e.actor_id IS NOT ?)\n                  OR (e.about_user = ? AND e.kind = 'removed'))\n           ORDER BY e.id DESC",
+  "query": "SELECT e.team_id, t.name, e.actor_id, e.about_user, e.kind, e.detail, e.at,\n                  EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = e.team_id AND m.user_id = ?) AS \"member!: bool\"\n           FROM team_events e JOIN teams t ON t.id = e.team_id\n           WHERE e.at >= ?\n             AND ((e.team_id IN (SELECT team_id FROM team_members WHERE user_id = ?) AND e.actor_id IS NOT ?)\n                  OR (e.about_user = ? AND e.kind = 'removed'))\n           ORDER BY e.id DESC",
   "describe": {
     "columns": [
       {
@@ -58,5 +58,5 @@
       null
     ]
   },
-  "hash": "7f14893d19f04da3a23aed8e3a9be344637063ad1f7578a86c570e5751291aca"
+  "hash": "bcca45b254c1de26dbae9be451315d29f723f44f36d8611705d360bbcba26b02"
 }
