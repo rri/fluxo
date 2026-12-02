@@ -362,7 +362,7 @@ audited with Lighthouse and axe. Choices made in this review, confirmed by the o
 Multi-tenant teams with strict isolation: ten principles, decisions T1–T34 and proposals P1–P29 in
 `docs/teams.md` (the proposals await the owner's review). Built on branch `teams`: sealed spaces
 (team or Personal), scoped loads, per-space forecasts behind a one-slot queue, random IDs with
-existing rows renumbered, organization-aware sharing policies with limits, Managers who alone
+existing rows renumbered, organization-aware sharing policies with limits, managers who alone
 change where teams sit, their own and those beneath (2026-12-02), invitation links, and a
 one-time upgrade that moves existing goals into Personal spaces. Rules: `docs/spec.md` §15–18.
 Threats: `docs/threat-model.md` §8.

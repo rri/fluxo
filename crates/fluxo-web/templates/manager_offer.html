@@ -3,8 +3,8 @@
 {% block title %}Manager of {{ team }}{% endblock %}
 {% block crumbs %}<a href="/">Focus</a> / Manager role{% endblock %}
 {% block offer %}
-<p><b>{{ from }}</b> wants to make you a Manager of</p>
+<p><b>{{ from }}</b> wants to make you a manager of</p>
 <h1 class="mt-12">{{ team }}</h1>
-<p class="small muted mt-8">You’ll be able to move {{ team }} and the teams beneath it, accept teams that want to join, set limits, and add Managers.</p>
-{% call ui::answer("/teams/manager/{}"|format(offer_id), "Become a Manager") %}
+<p class="small muted mt-8">You’ll be able to move {{ team }} and the teams beneath it, accept teams that want to join, set limits, and add managers.</p>
+{% call ui::answer("/teams/manager/{}"|format(offer_id), "Become a manager") %}
 {% endblock %}

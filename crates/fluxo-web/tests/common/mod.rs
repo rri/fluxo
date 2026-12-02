@@ -83,7 +83,7 @@ pub async fn add_user(app: &App, username: &str, admin: bool) -> i64 {
     id
 }
 
-/// A team with these members, made directly in the database. The first member is its Manager, as
+/// A team with these members, made directly in the database. The first member is its manager, as
 /// if they'd created it.
 pub async fn team_with(app: &App, name: &str, parent: Option<i64>, members: &[i64]) -> i64 {
     let id: i64 = sqlx::query_scalar("INSERT INTO teams (name, parent_id, created_at) VALUES (?, ?, ?) RETURNING id")

@@ -1,5 +1,5 @@
 //! Teams (docs/teams.md): creating them, members and invitation links, leaving and removal (and a
-//! team ending), the Manager role, organizations and their proposals, policies, sharing goals between teams, claiming
+//! team ending), the manager role, organizations and their proposals, policies, sharing goals between teams, claiming
 //! items without an owner, and moving Personal goals into a team.
 //!
 //! Every team page and action needs membership of that team. Teams you're not in are never shown
@@ -48,7 +48,7 @@ pub async fn is_member(db: &SqlitePool, team: Id, user: Id) -> Result<bool> {
         > 0)
 }
 
-/// Does `viewer` know `person` by name (principle 9)? Teammates do, and so do Managers of an
+/// Does `viewer` know `person` by name (principle 9)? Teammates do, and so do managers of an
 /// organization `person` is in.
 async fn knows(db: &SqlitePool, viewer: Id, person: Id) -> Result<bool> {
     if share_a_team(db, viewer, person).await? {
@@ -75,7 +75,7 @@ async fn share_a_team(db: &SqlitePool, a: Id, b: Id) -> Result<bool> {
         > 0)
 }
 
-/// Each team's own Managers, for every team in `f` (principle 3).
+/// Each team's own managers, for every team in `f` (principle 3).
 pub async fn own_managers(db: &SqlitePool, f: &Forest) -> Result<HashMap<Id, HashSet<Id>>> {
     let ids = json_ids(f.teams.keys());
     let mut out: HashMap<Id, HashSet<Id>> = HashMap::new();
@@ -91,7 +91,7 @@ pub async fn own_managers(db: &SqlitePool, f: &Forest) -> Result<HashMap<Id, Has
     Ok(out)
 }
 
-/// The teams `user` is a Manager of in their own right (always teams they're in).
+/// The teams `user` is a manager of in their own right (always teams they're in).
 pub async fn managed_by(db: &SqlitePool, user: Id) -> Result<HashSet<Id>> {
     Ok(sqlx::query_scalar!("SELECT team_id FROM team_managers WHERE user_id = ?", user)
         .fetch_all(db)
@@ -100,7 +100,7 @@ pub async fn managed_by(db: &SqlitePool, user: Id) -> Result<HashSet<Id>> {
         .collect())
 }
 
-/// Everyone who manages `team` now: its own Managers and those of every team above it (principle 4).
+/// Everyone who manages `team` now: its own managers and those of every team above it (principle 4).
 pub async fn managers_of(db: &SqlitePool, team: Id) -> Result<HashSet<Id>> {
     let f = forest(db, &HashSet::from([team])).await?;
     let own = own_managers(db, &f).await?;
@@ -317,28 +317,28 @@ pub fn describe(e: &TeamEvent, names: &HashMap<Id, String>, me: Id, read: i64) -
             String::new(),
         ),
         "renamed" => (format!("{actor} renamed {} to", s("from")), team, href, String::new(), String::new()),
-        "manager_claimed" => (format!("{actor} became a Manager of"), team, href, String::new(), String::new()),
+        "manager_claimed" => (format!("{actor} became a manager of"), team, href, String::new(), String::new()),
         "manager_added" => match e.actor {
             Some(_) => (
-                format!("{actor} made {} a Manager of", who(e.about).replace("You", "you")),
+                format!("{actor} made {} a manager of", who(e.about).replace("You", "you")),
                 team,
                 href,
                 String::new(),
                 String::new(),
             ),
-            None => (format!("{} became a Manager of", who(e.about)), team, href, String::new(), String::new()),
+            None => (format!("{} became a manager of", who(e.about)), team, href, String::new(), String::new()),
         },
         "manager_stepped_down" => {
-            (format!("{actor} stepped down as a Manager of"), team, href, String::new(), String::new())
+            (format!("{actor} stepped down as a manager of"), team, href, String::new(), String::new())
         }
         "no_manager" => (
             String::new(),
             team,
             href,
-            " has no Manager now".into(),
+            " has no manager now".into(),
             "Any member can become one on the team page.".into(),
         ),
-        "no_own_manager" => (String::new(), team, href, " has no Manager of its own now".into(), String::new()),
+        "no_own_manager" => (String::new(), team, href, " has no manager of its own now".into(), String::new()),
         "move_withdrawn" => (
             "A proposal to move".into(),
             team,
@@ -444,7 +444,7 @@ impl Viewer<'_> {
             _ => "a team you can’t see".into(),
         }
     }
-    /// "<who> proposes putting X beneath Y". The moving team is named: its Manager chose to
+    /// "<who> proposes putting X beneath Y". The moving team is named: its manager chose to
     /// show it to the teams that must accept.
     fn text(&self, p: &Pending, who: &str) -> String {
         let x = self.f.teams.get(&p.team).map(|t| t.name.clone()).unwrap_or_default();
@@ -474,7 +474,7 @@ impl Viewer<'_> {
 }
 
 /// The proposer as `me` may see them: by name if `me` knows them (principle 9), otherwise as a
-/// Manager of the moving team.
+/// manager of the moving team.
 async fn proposer_label(
     db: &SqlitePool,
     me: Id,
@@ -485,7 +485,7 @@ async fn proposer_label(
     Ok(if knows(db, me, p.proposer).await? {
         names.get(&p.proposer).cloned().unwrap_or_else(|| "Someone".into())
     } else {
-        format!("A Manager of {team_name}")
+        format!("A manager of {team_name}")
     })
 }
 
@@ -514,7 +514,7 @@ async fn pending_moves_for(db: &SqlitePool, user: Id) -> Result<Vec<PendingMove>
     Ok(out)
 }
 
-/// Offers of a team's Manager role waiting for `user`.
+/// Offers of a team's manager role waiting for `user`.
 async fn offers_for(db: &SqlitePool, user: Id) -> Result<Vec<Waiting>> {
     Ok(sqlx::query!(
         r#"SELECT o.id AS "id!", u.username, t.name FROM manager_offers o
@@ -529,7 +529,7 @@ async fn offers_for(db: &SqlitePool, user: Id) -> Result<Vec<Waiting>> {
         href: format!("/teams/manager/{}", r.id),
         initials: initials(&r.username),
         who: r.username,
-        text: "offers you the Manager role of".into(),
+        text: "offers you the manager role of".into(),
         subject: r.name,
     })
     .collect())
@@ -750,7 +750,7 @@ pub async fn leave(app: &AppState, team: Id, who: Id, actor: Id) -> Result<Left>
     )
     .execute(&mut *tx)
     .await?;
-    // Someone who goes stops being one of its Managers (T31), and their offers of the role lapse. Proposals they can no longer stand behind are withdrawn afterwards.
+    // Someone who goes stops being one of its managers (T31), and their offers of the role lapse. Proposals they can no longer stand behind are withdrawn afterwards.
     let was_manager = sqlx::query!("DELETE FROM team_managers WHERE team_id = ? AND user_id = ?", team, who)
         .execute(&mut *tx)
         .await?
@@ -940,9 +940,9 @@ fn error_text(key: Option<&str>) -> Option<&'static str> {
         "pending" => "A move for this team is already waiting.",
         "crossing" => "Remove its links to your other Personal work first.",
         "link" => "That invitation link can’t be used.",
-        "manager" => "Only Managers can move this team.",
-        "remove_manager" => "Only a Manager can remove a Manager.",
-        "has_manager" => "Someone else took the Manager role first.",
+        "manager" => "Only managers can move this team.",
+        "remove_manager" => "Only a manager can remove a manager.",
+        "has_manager" => "Someone else took the manager role first.",
         "stale" => "That move no longer applies, so it was withdrawn.",
         _ => return None,
     })
@@ -951,10 +951,10 @@ fn error_text(key: Option<&str>) -> Option<&'static str> {
 fn done_text(key: Option<&str>) -> Option<&'static str> {
     Some(match key? {
         "created" => "Team created. Make an invitation link to add people.",
-        "requested" => "Team created. It moves beneath the team you chose when a Manager there accepts.",
+        "requested" => "Team created. It moves beneath the team you chose when a manager there accepts.",
         "proposed" => "Proposed. You’ll get an update when it’s decided.",
-        "manager" => "You’re a Manager now.",
-        "stepped_down" => "You’re no longer a Manager here.",
+        "manager" => "You’re a manager now.",
+        "stepped_down" => "You’re no longer a manager here.",
         "stepped_down_above" => "Stepped down. You still manage this team through a team above it.",
         "accepted" => "Accepted. It goes ahead once the other teams accept.",
         "offered" => "Offered. They’ll find it on Focus.",
@@ -1061,7 +1061,7 @@ pub async fn create(State(app): State<Shared>, jar: CookieJar, Form(f): Form<New
         Err(e) => return render_index(&app, &ctx, error_text(Some(e)), f.name.clone(), parent).await,
     };
     // Beneath another team, the new team is placed at once only if its creator is one of that
-    // team's Managers. Otherwise it starts with no team above it and asks to join (T32, P24).
+    // team's managers. Otherwise it starts with no team above it and asks to join (T32, P24).
     let placed = match parent {
         Some(p) => managers_of(&app.db, p).await?.contains(&ctx.user_id),
         None => true,
@@ -1110,11 +1110,11 @@ pub struct MemberRow {
     pub username: String,
     pub initials: String,
     pub me: bool,
-    /// One of the team's own Managers (principle 3).
+    /// One of the team's own managers (principle 3).
     pub manager: bool,
     /// The team above through which they manage this one (principle 4), or empty.
     pub via: String,
-    /// Whether I may remove them: only a Manager removes a Manager (T31).
+    /// Whether I may remove them: only a manager removes a manager (T31).
     pub can_remove: bool,
     pub joined: String,
 }
@@ -1135,11 +1135,11 @@ pub struct ShareRow {
     pub team: String,
 }
 
-/// A team in the organization, as its Managers see it.
+/// A team in the organization, as its managers see it.
 pub struct OrgTeam {
     pub id: Id,
     pub path: String,
-    /// "ada (Manager), kofi, lin (offered the role)".
+    /// "ada (manager), kofi, lin (offered the role)".
     pub members: String,
     /// Members the role can be offered to, and those it's offered to.
     pub options: Vec<(Id, String)>,
@@ -1198,21 +1198,21 @@ struct TeamPage<'a> {
     children: Vec<(Id, String, bool)>,
     moves: Vec<MoveRow>,
     move_targets: Vec<Option_>,
-    /// The teams its Managers can move from here: this one and those beneath it (principle 4).
+    /// The teams its managers can move from here: this one and those beneath it (principle 4).
     moving_options: Vec<Option_>,
-    /// For its Managers: every team in its organization, with its members (principle 5).
+    /// For its managers: every team in its organization, with its members (principle 5).
     org_teams: Vec<OrgTeam>,
-    /// A Manager of this team, its own or from above (principles 3, 4).
+    /// A manager of this team, its own or from above (principles 3, 4).
     am_manager: bool,
     am_own_manager: bool,
     /// The team above through which I manage this one, if any: stepping down here leaves that.
     my_via: String,
     /// A proposal for this team is waiting, so another can't be made.
     own_pending: bool,
-    /// Its own Managers' names; and whether teams above have Managers who act for it.
+    /// Its own managers' names; and whether teams above have managers who act for it.
     own_names: Vec<String>,
     managed_above: bool,
-    /// Some member is a Manager of the team, so Remove is disabled beside them for non-Managers.
+    /// Some member is a manager of the team, so Remove is disabled beside them for non-managers.
     manager_listed: bool,
     /// Members the role is offered to, waiting for their answer.
     offers: Vec<(Id, String)>,
@@ -1285,7 +1285,7 @@ pub async fn show(
     let Some(team) = f.teams.get(&id) else { return Ok(not_found()) };
     let names = store::usernames(db).await?;
     let t = now();
-    // The Managers (principles 3, 4): its own, and those of every team above it.
+    // The managers (principles 3, 4): its own, and those of every team above it.
     let managed = managed_by(db, me).await?;
     let own = own_managers(db, &f).await?;
     let managers = f.managers(id, &own);
@@ -1315,13 +1315,13 @@ pub async fn show(
         me: r.id == me,
         manager: own_here.contains(&r.id),
         via: via(r.id),
-        // Only a Manager can remove a Manager (T31).
+        // Only a manager can remove a manager (T31).
         can_remove: !managers.contains(&r.id) || am_manager,
         username: r.username,
         joined: date(r.joined_at),
     })
     .collect::<Vec<_>>();
-    // The Manager role: offers waiting, who it could be offered to, and a request of mine.
+    // The manager role: offers waiting, who it could be offered to, and a request of mine.
     let offers: Vec<(Id, String)> = sqlx::query_scalar!(
         "SELECT to_user FROM manager_offers WHERE team_id = ? AND status = 'pending' ORDER BY created_at",
         id
@@ -1368,7 +1368,7 @@ pub async fn show(
     let children =
         f.children(id).iter().filter(|c| seen(**c)).map(|c| (*c, f.teams[c].name.clone(), mine.contains(c))).collect();
     let parent = f.parent(id).filter(|p| seen(*p)).map(|p| f.path_for(p, &mine, &managed)).unwrap_or_default();
-    // Proposals about this team, or (for its Managers) about any team beneath it.
+    // Proposals about this team, or (for its managers) about any team beneath it.
     let scope: HashSet<Id> = if am_manager { f.subtree(id) } else { HashSet::from([id]) };
     let pending: Vec<Pending> = pending_moves(db)
         .await?
@@ -1399,7 +1399,7 @@ pub async fn show(
     }
     // One proposal per team at a time: while its own waits, the form can't be used for it.
     let own_pending = moves.iter().any(|m| m.own);
-    // What its Managers can move: this team and every team beneath it (principle 4).
+    // What its managers can move: this team and every team beneath it (principle 4).
     let mut moving_options = Vec::new();
     if am_manager {
         moving_options.push(Option_ { value: id, label: team.name.clone(), selected: true });
@@ -1420,7 +1420,7 @@ pub async fn show(
         .map(|t| Option_ { value: *t, label: f.path_for(*t, &mine, &managed), selected: false })
         .collect::<Vec<_>>();
     move_targets.sort_by_key(|a| a.label.to_lowercase());
-    // Its Managers see every team in its organization and their members (principle 5).
+    // Its managers see every team in its organization and their members (principle 5).
     let mut org_teams = Vec::new();
     if am_manager {
         let below: Vec<Id> = f.subtree(id).into_iter().filter(|t| *t != id).collect();
@@ -1442,7 +1442,7 @@ pub async fn show(
             let mut offers = Vec::new();
             for (u, name) in people {
                 if mine_here.contains(&u) {
-                    listed.push(format!("{name} (Manager)"));
+                    listed.push(format!("{name} (manager)"));
                 } else if offered.contains(&(t, u)) {
                     listed.push(format!("{name} (offered the role)"));
                     offers.push((u, name));
@@ -1637,7 +1637,7 @@ pub struct TeamForm {
     node: Id,
     #[serde(default)]
     target: String,
-    /// The team to move, when a Manager moves a team beneath this one (principle 4); 0 for this team.
+    /// The team to move, when a manager moves a team beneath this one (principle 4); 0 for this team.
     #[serde(default)]
     moving: Id,
     #[serde(default)]
@@ -1720,7 +1720,7 @@ pub async fn act(
             if f.user == me {
                 return leave_self(&app, &ctx, id, &f.confirm).await;
             }
-            // Only a Manager can remove a Manager (T31).
+            // Only a manager can remove a manager (T31).
             let managers = managers_of(db, id).await?;
             if managers.contains(&f.user) && !managers.contains(&me) {
                 return Ok(back(id, "error=remove_manager", "members-h"));
@@ -1799,9 +1799,9 @@ pub enum Proposal {
 }
 
 /// Propose a new place for `team`: beneath `to`, or with no team above it (T33). The proposer must
-/// be one of its Managers (its own, or a team's above it, principle 4), and `to` a team whose name they
+/// be one of its managers (its own, or a team's above it, principle 4), and `to` a team whose name they
 /// can see (P26). Every team in [`Forest::consents`] must then accept through one of its
-/// Managers; the proposer accepts at once for every team they manage (P25).
+/// managers; the proposer accepts at once for every team they manage (P25).
 pub async fn propose(app: &AppState, me: Id, team: Id, to: Option<Id>) -> Result<Proposal> {
     let (db, t) = (&app.db, now());
     let mine = mine(db, me).await?;
@@ -1865,9 +1865,9 @@ async fn cancel_move(db: &SqlitePool, mid: Id) -> Result<()> {
 }
 
 /// Carry out a proposal once every team that must accept has, through someone who is still one
-/// of its Managers. Everything is checked again here against the organizations as they are now: a team
-/// that has moved meanwhile, or a proposer who is no longer a Manager, withdraws it; an acceptance
-/// from someone no longer a Manager is cleared; a team that must now accept too (a limit switched
+/// of its managers. Everything is checked again here against the organizations as they are now: a team
+/// that has moved meanwhile, or a proposer who is no longer a manager, withdraws it; an acceptance
+/// from someone no longer a manager is cleared; a team that must now accept too (a limit switched
 /// on since) is added. Returns whether it happened.
 async fn try_apply_move(app: &AppState, mid: Id) -> Result<bool> {
     let db = &app.db;
@@ -1965,7 +1965,7 @@ async fn try_apply_move(app: &AppState, mid: Id) -> Result<bool> {
     Ok(true)
 }
 
-/// Re-check every waiting proposal after Managers or organizations change: those whose proposer
+/// Re-check every waiting proposal after managers or organizations change: those whose proposer
 /// no longer manages the team are withdrawn (P27), and acceptances from people who no longer
 /// manage the team they accepted for are cleared.
 pub async fn tidy_moves(app: &AppState) -> Result<()> {
@@ -1985,7 +1985,7 @@ pub async fn tidy_moves(app: &AppState) -> Result<()> {
     Ok(())
 }
 
-/// After `who` stops being one of `team`'s own Managers: tell the team if it now has no Manager
+/// After `who` stops being one of `team`'s own managers: tell the team if it now has no manager
 /// of its own, or none at all, and re-check waiting proposals.
 async fn manager_gone(app: &AppState, team: Id, who: Id) -> Result<()> {
     let db = &app.db;
@@ -2000,7 +2000,7 @@ async fn manager_gone(app: &AppState, team: Id, who: Id) -> Result<()> {
     tidy_moves(app).await
 }
 
-/// The team page's "Propose a new place": for this team, or (for its Managers) a team beneath it.
+/// The team page's "Propose a new place": for this team, or (for its managers) a team beneath it.
 async fn propose_move(app: &AppState, ctx: &Ctx, page_team: Id, moving: Id, target: Option<Id>) -> Result<Response> {
     let moving = if moving == 0 { page_team } else { moving };
     if moving != page_team {
@@ -2037,7 +2037,7 @@ async fn back_to(db: &SqlitePool, me: Id, from: Id, query: &str) -> Result<Respo
 }
 
 /// Accept or decline a proposal (anyone who can accept for one of the teams still waiting), or
-/// withdraw it (a Manager of the moving team). Anyone else gets the same 404 as no proposal.
+/// withdraw it (a manager of the moving team). Anyone else gets the same 404 as no proposal.
 pub async fn answer_move(
     State(app): State<Shared>,
     jar: CookieJar,
@@ -2109,10 +2109,10 @@ pub async fn answer_move(
     back_to(db, me, f.from, "").await
 }
 
-// ---------------------------------------------------------------- the Manager role
+// ---------------------------------------------------------------- the manager role
 
-/// The Manager role on a team page (principles 3–5): offering it to a member of this team or,
-/// for its Managers, of any team in its organization; withdrawing an offer; stepping down; and
+/// The manager role on a team page (principles 3–5): offering it to a member of this team or,
+/// for its managers, of any team in its organization; withdrawing an offer; stepping down; and
 /// taking it when no one manages the team at all.
 async fn manager_action(
     app: &AppState,
@@ -2187,7 +2187,7 @@ async fn manager_action(
             }
             team_event(db, team, Some(me), None, "manager_stepped_down", json!({})).await?;
             manager_gone(app, team, me).await?;
-            // Still a Manager through a team above? Say so, rather than suggest otherwise.
+            // Still a manager through a team above? Say so, rather than suggest otherwise.
             let still = managers_of(db, team).await?.contains(&me);
             Ok(back_here(if still { "done=stepped_down_above" } else { "done=stepped_down" }))
         }
@@ -2231,7 +2231,7 @@ struct OfferPage<'a> {
     from: String,
 }
 
-/// The page where a member answers an offer of the Manager role.
+/// The page where a member answers an offer of the manager role.
 pub async fn offer_page(State(app): State<Shared>, jar: CookieJar, Path(oid): Path<Id>) -> Result<Response> {
     let ctx = match require_user(&app, &jar).await? {
         Ok(c) => c,
@@ -2262,7 +2262,7 @@ pub async fn offer_page(State(app): State<Shared>, jar: CookieJar, Path(oid): Pa
     })
 }
 
-/// Accept or decline the Manager role. It's granted only if the person offering it still manages
+/// Accept or decline the manager role. It's granted only if the person offering it still manages
 /// the team and the person accepting is still a member.
 pub async fn offer_answer(
     State(app): State<Shared>,
@@ -2372,7 +2372,7 @@ pub async fn policy(
 /// preview is exactly what saving would do. Inherited rows keep their stored values (unused while
 /// inherited) and the rest take the form's. A team with no team above can't change what it
 /// inherits: it keeps its stored choice for when it moves beneath one. Limits change only when
-/// `may_limit`: only Managers set an organization's limits (principle 3).
+/// `may_limit`: only managers set an organization's limits (principle 3).
 fn read_policy(f: &HashMap<String, String>, old: &Policy, has_parent: bool, may_limit: bool) -> Policy {
     let on = |k: &str| f.contains_key(k);
     let bits = |prefix: &str| {

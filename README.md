@@ -13,7 +13,7 @@ and on removing the risk and ambiguity along it.
 - **Focus** ranks what to do next by how much expected delay it removes.
 - **Teams** keep their work to themselves: every goal lives in one team, or in your Personal
   space, and is visible nowhere else unless a team shares it, read-only, with another team in
-  its organization. Each team's Managers decide where it sits in its organization.
+  its organization. Each team's managers decide where it sits in its organization.
 
 Read more:
 

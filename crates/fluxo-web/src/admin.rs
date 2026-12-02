@@ -114,7 +114,7 @@ struct DeletePage<'a> {
     username: &'a str,
     initials: String,
     focus_count: usize,
-    /// Teams you'd leave (your items there pass on; whether you're the Manager), and teams that
+    /// Teams you'd leave (your items there pass on; whether you're the manager), and teams that
     /// end with you.
     leaving: Vec<(String, bool)>,
     ending: Vec<String>,

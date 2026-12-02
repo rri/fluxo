@@ -315,16 +315,16 @@ impl Forest {
         self.name_visible(team, mine) || self.chain(team).iter().any(|a| managed.contains(a))
     }
 
-    /// Everyone who manages `team`: its own Managers and those of every team above it (principles 3, 4).
-    /// `own` maps a team to its own Managers.
+    /// Everyone who manages `team`: its own managers and those of every team above it (principles 3, 4).
+    /// `own` maps a team to its own managers.
     pub fn managers(&self, team: Id, own: &HashMap<Id, HashSet<Id>>) -> HashSet<Id> {
         self.chain(team).iter().filter_map(|t| own.get(t)).flatten().copied().collect()
     }
 
-    /// The teams whose Managers must accept moving `team` beneath `to` (`None`: no team above
+    /// The teams whose managers must accept moving `team` beneath `to` (`None`: no team above
     /// it), in this order: the team itself; the team it joins; and the largest organization it
     /// leaves, that is the highest team above it whose organization doesn't contain `to`. A
-    /// Manager of an organization manages everything in it, so one Manager of that team speaks
+    /// manager of an organization manages everything in it, so one manager of that team speaks
     /// for every organization the move takes the team out of (principles 3, 4 and 7). Each team
     /// appears once.
     pub fn consents(&self, team: Id, to: Option<Id>) -> Vec<Id> {
@@ -583,7 +583,7 @@ mod tests {
         let f = Forest::new(f.teams.into_values());
         let mine = HashSet::from([1]);
         assert!(!f.name_visible(4, &mine), "Infra hides its name");
-        assert!(f.seen(4, &mine, &HashSet::from([1])), "but Acme's Managers act for it");
+        assert!(f.seen(4, &mine, &HashSet::from([1])), "but Acme's managers act for it");
         assert!(f.seen(7, &mine, &HashSet::from([2])), "and so do Platform's, for SRE too");
         assert!(f.outline_for(&mine, &HashSet::from([1])).iter().any(|(t, _)| *t == 4));
         assert!(!f.visible_outline(&mine).iter().any(|(t, _)| *t == 4));

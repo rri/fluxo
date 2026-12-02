@@ -13,20 +13,20 @@ heads an **organization**: the team and every team beneath it.
    the team shares one with another team, which can then only read and Watch it.
 2. **A team gives no rank.** Every member has the same powers in it. Differences come only from
    goal roles (owner, Contributor, Watcher, Private), which work inside a team as they do anywhere.
-3. **Managers shape organizations.** A team may have Managers. Only they change where teams sit
+3. **Managers shape organizations.** A team may have managers. Only they change where teams sit
    and the limits of an organization. Policies stay with members.
-4. **Management flows down.** A Manager of a team is a Manager of every team in its organization.
+4. **Management flows down.** A manager of a team is a manager of every team in its organization.
 5. **Managers see what they manage**: the teams in their organization, and their members.
 6. **Membership never flows.** Being in a team, or managing it, gives no access to the work of the
    teams above or beneath it.
 7. **A change needs the consent of those it affects, and of no one else.** A goal: its owner. A
    share: both teams (the sharer acts; the receiving team agreed in advance through its policy). A
-   team's place: a Manager of the team, of the team it joins, and of the largest organization it
-   leaves. The Manager role: the person given it.
+   team's place: a manager of the team, of the team it joins, and of the largest organization it
+   leaves. The manager role: the person given it.
 8. **Open inside an organization, closed outside it.** New teams may share with, and see the names
    of, every team in their organization and none outside it. Work never moves between teams.
-9. **People are known to their teammates and to the Managers above them.** Everyone else sees a
-   role ("a Manager of Web", "someone in the team that shared it").
+9. **People are known to their teammates and to the managers above them.** Everyone else sees a
+   role ("a manager of Web", "someone in the team that shared it").
 10. **The Administrator runs the instance, not its organizations**, and sees nothing of them.
 
 ## 2. Decisions
@@ -42,7 +42,7 @@ heads an **organization**: the team and every team beneath it.
 | T8 | Team names are seen across the **whole organization** they belong to (unless a policy hides them), and never outside it. |
 | T9 | A team's **policy**, set by its members, says: who may share with us; whom our members may share out to; who can see our name. |
 | T10 | A new team starts **open to its organization** (principle 8). A team beneath another gets this by inheriting (T28). |
-| T11 | **Limits**: the Managers of a team can keep its whole organization's shares and names inside it (T34). Policies in it can't loosen a limit. Limits grant no access to content. |
+| T11 | **Limits**: the managers of a team can keep its whole organization's shares and names inside it (T34). Policies in it can't loosen a limit. Limits grant no access to content. |
 | T12 | When a move or a policy change means an existing share is no longer allowed, the share **ends at once**, and both teams get an Update. |
 | T13 | When a member leaves or is removed, their team items **stay in the team**. Each passes to the nearest remaining owner above it; if there's none, it becomes "without an owner" and any member can claim it. Their roles on that team's goals end at once. |
 | T14 | When the last member leaves, the team ends and **its goals are deleted at once** (after a typed confirmation). Its children **move up to its parent**, or become teams with none, and are re-checked against their new limits. |
@@ -61,11 +61,11 @@ heads an **organization**: the team and every team beneath it.
 | T27 | Goals move **only from Personal into a team**; team work never leaves its team (it can be shared). The owner of a top-level goal moves it, with everything homed beneath it. |
 | T28 | A team's policy can be **inherited**, whole or row by row, from the team above. **Inherited is the default**: to choose otherwise, members untick Inherited and set the row. |
 | T29 | **Shares take effect at once**: the receiving team agreed in advance through its policy (principle 7), and any member of either team can stop a share. |
-| T30 | **Managers** (principles 3–5). A team has any number of Managers of its own, all members of it; its creator is the first. A Manager of the team, its own or from above, offers the role to a member of it, who accepts or declines. Any Manager can step down. Managers act for every team in their organization from their own team's page, without joining them, and see those teams' names and members. |
-| T31 | Leaving a team, being removed or deleting the account ends someone's Managership there. **Only a Manager can remove a Manager.** A member takes the role only when **no one manages the team at all**, neither its own Managers nor those above. |
-| T32 | **Creating a team beneath another is a request**, like any move (T33): the creator manages the new team, which has no team above it until the other team's Manager accepts. |
-| T33 | **Moving a team** (into an organization, within one, or out of it) needs a Manager of: the team, the team it joins, and the largest organization it leaves (principle 7). One person accepts for every one of these they manage. |
-| T34 | **Only Managers set limits**; members set the rest of the policy (principle 3). |
+| T30 | **Managers** (principles 3–5). A team has any number of managers of its own, all members of it; its creator is the first. A manager of the team, its own or from above, offers the role to a member of it, who accepts or declines. Any manager can step down. Managers act for every team in their organization from their own team's page, without joining them, and see those teams' names and members. |
+| T31 | Leaving a team, being removed or deleting the account ends someone's managership there. **Only a manager can remove a manager.** A member takes the role only when **no one manages the team at all**, neither its own managers nor those above. |
+| T32 | **Creating a team beneath another is a request**, like any move (T33): the creator manages the new team, which has no team above it until the other team's manager accepts. |
+| T33 | **Moving a team** (into an organization, within one, or out of it) needs a manager of: the team, the team it joins, and the largest organization it leaves (principle 7). One person accepts for every one of these they manage. |
+| T34 | **Only managers set limits**; members set the rest of the policy (principle 3). |
 
 ## 3. Proposed details (for review; each marked P)
 
@@ -91,7 +91,7 @@ replaced by the principles.
 - **P6 Leaving an organization** is a move like any other (T33).
 - **P7 Team Updates.** Members get Updates on Focus when someone joins, leaves or is removed; when
   a share arrives or ends; when the team moves; when a team joins or leaves beneath it; when
-  Managers change; and when the policy or a limit above it changes. A person who is removed gets
+  managers change; and when the policy or a limit above it changes. A person who is removed gets
   one last Update: "<who> removed you from <team>".
 - **P8 Watchers on shared goals.** Members of the receiving team can Watch a shared goal. Ending
   the share, or leaving that team, ends their Watch.
@@ -116,27 +116,27 @@ replaced by the principles.
   uses its own values (it shows the Inherited boxes turned off, with the reason), and starts
   inheriting if it moves beneath one.
 - **P20 Inheriting is a default, not a limit.** Members can set a row of their own. What must hold
-  across an organization is a limit, which Managers set (T34).
+  across an organization is a limit, which managers set (T34).
 - **P21 Losing a parent keeps the policy.** A team that leaves its parent, or whose parent ends at
   the top, keeps the values it was inheriting, as its own, so nothing changes by surprise.
 - **P22 Limits aren't inherited.** They already bind the whole organization.
 - **P24 A new team beneath another, declined** (T32). It carries on with no team above it, its
-  creator still its Manager. Its name must be free both among its creator's teams with no team
+  creator still its manager. Its name must be free both among its creator's teams with no team
   above and beside the team it asked to join, so accepting can't clash.
 - **P25 One person, several approvals.** Whoever proposes or accepts does so for every team in T33
   they manage, so one person who manages all of them moves a team at once.
-- **P26 Where a Manager can propose.** Beneath any team whose name they can see. Hidden teams and
+- **P26 Where a manager can propose.** Beneath any team whose name they can see. Hidden teams and
   other organizations are refused like teams that don't exist. The moving team's name is shown to
   the teams that must accept (proposing chooses to show it); the proposer's name follows principle
   9; a team the viewer can't see is "a team you can’t see".
 - **P27 Proposals stay current.** A proposal stands while its proposer still manages the team, and
   each acceptance counts while its giver still manages the team they accepted for. Whenever
-  Managers or organizations change, waiting proposals are checked again: one whose team has moved,
+  managers or organizations change, waiting proposals are checked again: one whose team has moved,
   or whose proposer no longer manages it, is withdrawn with an Update. One proposal per team at a
   time. Only those who can accept are asked on Focus.
-- **P28 Managers and removal** (T31). A team's own Manager can remove a member who manages it from
-  above: both are its Managers. That ends only their membership; they still manage it from above.
-- **P29 Stepping down.** Any Manager can step down, even the last one; the team then follows T31.
+- **P28 managers and removal** (T31). A team's own manager can remove a member who manages it from
+  above: both are its managers. That ends only their membership; they still manage it from above.
+- **P29 Stepping down.** Any manager can step down, even the last one; the team then follows T31.
 
 ## 4. How it's built
 
@@ -145,14 +145,14 @@ replaced by the principles.
 ```
 teams          id, name, parent_id → teams, created_by, created_at,
                share_in, share_out, name_visible (relation bits; members, P1),
-               ceil_share_in, ceil_share_out, ceil_names (limits; Managers, P2, T34),
+               ceil_share_in, ceil_share_out, ceil_names (limits; managers, P2, T34),
                inherit_rows (relation bits taken from the team above, T28)
 team_members   team_id, user_id, joined_at, invited_by
-team_managers  team_id, user_id, since                         -- a team's own Managers (T30)
+team_managers  team_id, user_id, since                         -- a team's own managers (T30)
 manager_offers id, team_id, from_user, to_user, created_at, status, resolved_at
 team_invites   id, team_id, token_hash, note, created_by, created_at, expires_at, used_by, …
 team_moves     id, team_id, old_parent_id, new_parent_id (NULL = none), proposed_by, created_at, status
-team_move_oks  move_id, team_id, ok_by (NULL until one of its Managers accepts)    -- T33
+team_move_oks  move_id, team_id, ok_by (NULL until one of its managers accepts)    -- T33
 shares         id, node_id, from_team, to_team, shared_by, created_at             -- T29
 team_events    id, team_id, actor_id, about_user, kind, detail, at                -- P7
 nodes          + team_id → teams, + space_user_id → users       -- exactly one is set
@@ -210,18 +210,18 @@ Run it against a copy of production first, to count what it removes.
 ### 4.6 Pages
 
 - **Top bar:** Focus, Goals, **Teams** (T24).
-- **/teams:** your organizations, indented (P3; Managers also see teams they manage whose names
+- **/teams:** your organizations, indented (P3; managers also see teams they manage whose names
   are hidden). "+ New team".
-- **/teams/<id>:** name and path; **Members** (Remove, disabled beside a Manager for anyone who
-  isn't one; Leave; Managers marked "Manager", or "Manager via <team above>"; for Managers: offer the
-  role, withdraw offers, step down; for others: who the Managers are, or "Become a Manager" when no
+- **/teams/<id>:** name and path; **Members** (Remove, disabled beside a manager for anyone who
+  isn't one; Leave; managers marked "Manager", or "Manager via <team above>"; for managers: offer the
+  role, withdraw offers, step down; for others: who the managers are, or "Become a manager" when no
   one manages the team); **Invitation links**; **Shared goals** in and out (Stop); **Without an
-  owner** (Claim); **Organization** (where it sits and what's beneath it; for its Managers, every
-  team in its organization with its members and "Make Manager"; proposals to move teams, with
+  owner** (Claim); **Organization** (where it sits and what's beneath it; for its managers, every
+  team in its organization with its members and "Make manager"; proposals to move teams, with
   Accept, Decline and Withdraw; "Propose a new place" for this team or any team beneath it, disabled
   with the reason for anyone else); **Policy** (inherited rows; limits, disabled for anyone who
-  isn't a Manager; live preview); **Name**; **Leave**.
-- **/teams/manager/<id>:** an offer of a team's Manager role: what it means, Decline / Accept.
+  isn't a manager; live preview); **Name**; **Leave**.
+- **/teams/manager/<id>:** an offer of a team's manager role: what it means, Decline / Accept.
 - **/teams/join/<token>:** an invitation link: the team, who made the link, its note, Decline /
   Accept.
 - **Goal page:** space pill; "Move to a team" (Personal top-level goals, owner); sharing (team
@@ -229,7 +229,7 @@ Run it against a copy of production first, to count what it removes.
 - **Goals page:** space pills (T25).
 - **Settings → Administrator:** "Goals and tasks without an owner" is removed; "Archived goals and
   tasks" keeps only the retention setting (T17).
-- **Delete account:** lists the teams that will end, the Managerships that end, and Personal items
+- **Delete account:** lists the teams that will end, the managerships that end, and Personal items
   that will be deleted.
 
 ### 4.7 Side channels considered
@@ -244,7 +244,7 @@ Run it against a copy of production first, to count what it removes.
 | Usernames probed through invitations | Team invites are links (T15); roles pick from members (T16) |
 | Team names probed at creation | Uniqueness only among siblings (T26), within your own view |
 | Hidden team existence via the organization's shape | Hidden teams are left out (P3) |
-| People's names reaching other teams through proposals | Principle 9: "A Manager of <team>" unless the viewer knows them |
+| People's names reaching other teams through proposals | Principle 9: "A manager of <team>" unless the viewer knows them |
 | A destination in another organization reaching the teams that must accept | Shown as "a team you can’t see" (P26) |
 | Probing hidden or other teams as proposal targets | Refused like a team that doesn't exist (P26) |
 | Administrators reading team content | No team views for Administrators (T17) |

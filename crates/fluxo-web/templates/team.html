@@ -20,14 +20,14 @@
       {% for m in members %}
       <li class="row"><span class="avatar sm">{{ m.initials }}</span>
         <span class="grow">{{ m.username }}{% if m.me %} <span class="handle">· you</span>{% endif %}{% if m.manager %} <span class="pill accent">Manager</span>{% else if !m.via.is_empty() %} <span class="pill">Manager via {{ m.via }}</span>{% endif %} <span class="handle">· joined {{ m.joined }}</span></span>
-        {% if !m.me %}{% if m.can_remove %}<form class="inline-form" method="post" action="/teams/{{ id }}" data-confirm="Remove {{ m.username }} from {{ name }}? Their goals and tasks here stay with the team.">{% call ui::csrf() %}<input type="hidden" name="action" value="remove"><input type="hidden" name="user" value="{{ m.id }}"><button class="btn sm ghost">Remove</button></form>{% else %}<button class="btn sm ghost" disabled title="Only a Manager can remove a Manager" aria-describedby="rm-why">Remove</button>{% endif %}{% endif %}
+        {% if !m.me %}{% if m.can_remove %}<form class="inline-form" method="post" action="/teams/{{ id }}" data-confirm="Remove {{ m.username }} from {{ name }}? Their goals and tasks here stay with the team.">{% call ui::csrf() %}<input type="hidden" name="action" value="remove"><input type="hidden" name="user" value="{{ m.id }}"><button class="btn sm ghost">Remove</button></form>{% else %}<button class="btn sm ghost" disabled title="Only a manager can remove a manager" aria-describedby="rm-why">Remove</button>{% endif %}{% endif %}
       </li>
       {% endfor %}
     </ul>
     {% if am_manager %}
     <div class="card pad" id="manager">
       <form class="cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="offer_manager">
-        <label class="small grow" for="mg-user">Make another member a Manager</label>
+        <label class="small grow" for="mg-user">Make another member a manager</label>
         {% if !offer_options.is_empty() %}<select id="mg-user" name="user" class="input w-auto">{% for o in offer_options %}<option value="{{ o.0 }}">{{ o.1 }}</option>{% endfor %}</select>{% endif %}
         <button class="btn sm"{% if offer_options.is_empty() %} disabled aria-describedby="mg-none"{% endif %}>Offer</button></form>
       {% if offer_options.is_empty() %}<p class="xs faint mt-4" id="mg-none">There’s no one else to offer it to.</p>{% endif %}
@@ -36,8 +36,8 @@
         <span class="small grow">Offered to <b>{{ o.1 }}</b></span><button class="btn sm ghost">Withdraw</button></form>
       {% endfor %}
       {% if am_own_manager %}
-      <form class="cluster mt-8" method="post" action="/teams/{{ id }}" data-confirm="Step down as a Manager of {{ name }}?{% if !my_via.is_empty() %} You’ll still manage it through {{ my_via }}.{% else if own_names.len() <= 1 && !managed_above %} No one will manage it.{% endif %}">{% call ui::csrf() %}<input type="hidden" name="action" value="step_down">
-        <span class="grow"></span><button class="btn sm ghost">Step down as Manager</button></form>
+      <form class="cluster mt-8" method="post" action="/teams/{{ id }}" data-confirm="Step down as a manager of {{ name }}?{% if !my_via.is_empty() %} You’ll still manage it through {{ my_via }}.{% else if own_names.len() <= 1 && !managed_above %} No one will manage it.{% endif %}">{% call ui::csrf() %}<input type="hidden" name="action" value="step_down">
+        <span class="grow"></span><button class="btn sm ghost">Step down as manager</button></form>
       {% endif %}
     </div>
       {% else if own_names.is_empty() && managed_above %}
@@ -45,9 +45,9 @@
       {% else if own_names.is_empty() %}
     <form class="card pad cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="claim_manager">
       <span class="small grow">No one manages {{ name }}.</span>
-      <button class="btn sm">Become a Manager</button></form>
+      <button class="btn sm">Become a manager</button></form>
       {% endif %}
-    {% if !am_manager && manager_listed %}<p class="xs faint mt-8" id="rm-why">Only a Manager can remove a Manager.</p>{% endif %}
+    {% if !am_manager && manager_listed %}<p class="xs faint mt-8" id="rm-why">Only a manager can remove a manager.</p>{% endif %}
   </section>
 
   <section id="invites" aria-labelledby="invites-h">
@@ -133,7 +133,7 @@
           {% if !t.options.is_empty() %}<form class="cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="offer_manager"><input type="hidden" name="moving" value="{{ t.id }}">
             <label class="sr-only" for="og-{{ t.id }}">Member of {{ t.path }}</label>
             <select id="og-{{ t.id }}" name="user" class="input sm w-auto">{% for o in t.options %}<option value="{{ o.0 }}">{{ o.1 }}</option>{% endfor %}</select>
-            <button class="btn sm">Make Manager</button></form>{% endif %}</li>
+            <button class="btn sm">Make manager</button></form>{% endif %}</li>
       {% endfor %}
       </ul>
     </div>
@@ -150,7 +150,7 @@
           <option value="none">No team above it</option>
           {% for o in move_targets %}<option value="{{ o.value }}">Beneath {{ o.label }}</option>{% endfor %}
         </select>
-        <p class="help" id="mv-hint">{% if am_manager %}{% if own_pending %}A move for {{ name }} is already waiting. {% endif %}Managers of the teams involved must accept. Shares the new place doesn’t allow will end.{% else %}Only Managers can move {{ name }}.{% endif %}</p></div>
+        <p class="help" id="mv-hint">{% if am_manager %}{% if own_pending %}A move for {{ name }} is already waiting. {% endif %}Managers of the teams involved must accept. Shares the new place doesn’t allow will end.{% else %}Only managers can move {{ name }}.{% endif %}</p></div>
       {% call ui::save("Propose") %}
       </fieldset>
     </form>
@@ -187,7 +187,7 @@
       <label class="check small mt-8"><input type="checkbox" name="ceil_out" value="1"{% if ceil_share_out %} checked{% endif %}><span>Shares <b>out of</b> it go only to teams inside it.</span></label>
       <label class="check small mt-8"><input type="checkbox" name="ceil_names" value="1"{% if ceil_names %} checked{% endif %}><span><b>Names</b> in it are seen only from inside it.</span></label>
       </fieldset>
-      {% if !am_manager %}<p class="xs faint mt-8" id="lim-why">Only Managers can change limits.</p>{% endif %}
+      {% if !am_manager %}<p class="xs faint mt-8" id="lim-why">Only managers can change limits.</p>{% endif %}
       {% if !ceilings_above.is_empty() %}
       <div class="callout info mt-12">{% for c in ceilings_above %}<p>{{ c }}</p>{% endfor %}<p>These apply here too.</p></div>
       {% endif %}

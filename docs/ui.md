@@ -55,15 +55,15 @@ Signed in:
 
 | Page | Who sees what |
 |---|---|
-| Focus | Waiting on you (invitations, transfers, offers of a team's Manager role, and, for Managers, proposals they can accept and requests for the role from teams beneath) · Updates (unread dots, "Mark all read", why a finish moved) · Next up with Do / De-risk / Clarify tabs, each item ranked, with its pills, "Mark started" when it can start, and the expected time saved · empty states for each |
+| Focus | Waiting on you (invitations, transfers, offers of a team's manager role, and, for managers, proposals they can accept and requests for the role from teams beneath) · Updates (unread dots, "Mark all read", why a finish moved) · Next up with Do / De-risk / Clarify tabs, each item ranked, with its pills, "Mark started" when it can start, and the expected time saved · empty states for each |
 | Goals | goal cards, each four lines: kind · role · private · achieved and its space; title; why (or "isn't set yet"); forecast, coverage, critical now · empty state · tasks not attached · archived |
 | New goal | the plaque as a form: headline, why, feeds, where it lives |
 | A goal | plaque (space, owner, coverage, private, achieved, steps; Edit and Add a step for those who may) · archived banner · "every step is done" prompt · forecast figures and distribution, or the nebulous band · the path (legend, graph or list, empty state with rough size) · Add a step (task or goal fields) · top risks · risks · people (roles, invitations, transfer) · sharing (owner's team only) · feeds · "Claim it" beside "Owner: no one yet" for members of its team when it has no owner · goal settings (owner: statement, coverage and privacy, achieved, move into a team, archive) · archived steps · history. A goal shared from another team is read-only: no editing, people hidden |
 | A task | title (a field when editable) · pills ("Claim it" when it has no owner) · criticality and P50 · definition · estimate and progress · connections (needs, unblocks, feeds goals) · risks · people · archive · history · "not part of a goal" banner. Read-only fields for watchers |
-| Teams | your organizations, indented (Managers also see teams they manage whose names are hidden), with teams you're not in greyed · empty state · New team |
-| A team | members, Managers marked ("Manager", or "Manager via <team above>"; Remove disabled beside a Manager for anyone who isn't one) and the Manager card (a Manager: "Make another member a Manager", withdraw offers, "Step down as Manager"; others: who the Managers are; none at all: "Become a Manager") · invitation links (new link shown once) · shared goals in and out · without an owner · organization (for its Managers: "Teams you manage", with members and "Make Manager"; proposals, "Waiting for …", Accept/Decline for anyone who can accept for a team still waiting, Withdraw for the moving team's Managers; Managers pick the team to move, this one or any beneath it, and the new place; others see the form disabled with why) · policy (inherited column, on by default; limits, disabled for anyone who isn't a Manager; live preview) · name · leave (typing the name when you're the last member) |
+| Teams | your organizations, indented (managers also see teams they manage whose names are hidden), with teams you're not in greyed · empty state · New team |
+| A team | members, managers marked ("Manager", or "Manager via <team above>"; Remove disabled beside a manager for anyone who isn't one) and the manager card (a manager: "Make another member a manager", withdraw offers, "Step down as manager"; others: who the managers are; none at all: "Become a manager") · invitation links (new link shown once) · shared goals in and out · without an owner · organization (for its managers: "Teams you manage", with members and "Make manager"; proposals, "Waiting for …", Accept/Decline for anyone who can accept for a team still waiting, Withdraw for the moving team's managers; managers pick the team to move, this one or any beneath it, and the new place; others see the form disabled with why) · policy (inherited column, on by default; limits, disabled for anyone who isn't a manager; live preview) · name · leave (typing the name when you're the last member) |
 | Policy preview (no JS) | what saving would change, then Save or Back |
-| Invitation, ownership transfer, Manager role, join a team | who offers what, what it means, Decline / Accept; expired or unusable variants |
+| Invitation, ownership transfer, manager role, join a team | who offers what, what it means, Decline / Accept; expired or unusable variants |
 | Settings | account · password · 2FA (on: replace, new codes, turn off; off: set up) · appearance · working calendar and days off · sessions · export · delete account. Administrators also: recovery codes (the new one shown once), Administrators, archive retention, who can sign up, invitation links |
 | Delete account | what happens to each team and the Personal space, then confirm; blocked for the only Administrator |
 
@@ -104,7 +104,7 @@ callout, a section head) are one component.
 ### Markup: shared templates
 
 - `base.html` → `app.html` (signed in) or `auth.html` (signed out); `decision.html` for pages that
-  ask you to accept or decline (invitation, transfer, the Manager role, joining a team).
+  ask you to accept or decline (invitation, transfer, the manager role, joining a team).
 - `_ui.html` macros, imported as `ui`: `csrf()`, `error(e)`, `done(d)`, `head(id, title, hint)`,
   `desc(name, help)`, `empty(title, text)`, `save(label)`, `answer(action, accept)`.
 - Partials: `_node_top.html` (crumbs, error, archived banner on goals and tasks), `_risks.html`,

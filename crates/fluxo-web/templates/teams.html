@@ -35,7 +35,7 @@
           <option value="">No team: start a new organization</option>
           {% for o in parents %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
         </select>
-        <p class="help" id="nt-parent-hint">Unless you manage that team, a Manager there must accept the new team first.</p></div>
+        <p class="help" id="nt-parent-hint">Unless you manage that team, a manager there must accept the new team first.</p></div>
       <div class="actions"><button class="btn primary">Create team</button></div>
     </form>
   </section>
