@@ -1,23 +1,21 @@
 {% extends "app.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Teams{% endblock %}
 {% block main %}
 <main>
-  <div class="page-head"><div class="grow">
+  <div class="page-head"><div>
     <h1>Teams</h1>
     <p class="sub">Work on goals with others. Only a team’s members see its goals.</p>
   </div></div>
 
   <section aria-labelledby="mine-h">
-    <div class="section-head"><h2 id="mine-h">Your teams</h2></div>
+    {% call ui::head("mine-h", "Your teams") %}
     {% if outline.is_empty() %}
-    <div class="card card-pad empty">
-      <p><b>You’re not in a team yet.</b></p>
-      <p class="small muted">Create one below, or ask a team member for an invitation link.</p>
-    </div>
+    {% call ui::empty("You’re not in a team yet.", "Create one below, or ask a team member for an invitation link.") %}
     {% else %}
     <ul class="list card team-tree">
       {% for t in outline %}
-      <li class="row team-row depth-{% if t.depth > 6 %}6{% else %}{{ t.depth }}{% endif %}">
+      <li class="row depth-{% if t.depth > 6 %}6{% else %}{{ t.depth }}{% endif %}">
         {% if t.member %}<a class="grow" href="/teams/{{ t.id }}"><b>{{ t.name }}</b></a><span class="faint small">{{ t.members }} member{% if t.members != 1 %}s{% endif %}</span>
         {% else %}<span class="grow muted">{{ t.name }}</span><span class="faint small">not a member</span>{% endif %}
       </li>
@@ -27,10 +25,10 @@
   </section>
 
   <section aria-labelledby="new-h">
-    <div class="section-head"><h2 id="new-h">New team</h2></div>
-    <form class="card card-pad" method="post" action="/teams">
-      {% if let Some(e) = error %}<p class="form-error" role="alert">{{ e }}</p>{% endif %}
-      <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% call ui::head("new-h", "New team") %}
+    <form class="card pad" method="post" action="/teams">
+      {% call ui::error(error) %}
+      {% call ui::csrf() %}
       <div class="field"><label for="nt-name">Name</label><input id="nt-name" name="name" class="input" value="{{ name }}" maxlength="60" required{% if error.is_some() %} autofocus{% endif %}></div>
       <div class="field"><label for="nt-parent">Beneath</label>
         <select id="nt-parent" name="parent" class="input" aria-describedby="nt-parent-hint">
@@ -38,7 +36,7 @@
           {% for o in parents %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
         </select>
         <p class="help" id="nt-parent-hint">Members of the team above won’t see its goals.</p></div>
-      <div class="form-actions"><button class="btn primary">Create team</button></div>
+      <div class="actions"><button class="btn primary">Create team</button></div>
     </form>
   </section>
 </main>

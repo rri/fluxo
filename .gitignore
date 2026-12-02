@@ -2,3 +2,4 @@
 /tests/browser/node_modules
 /tests/browser/test-results
 /tests/browser/playwright-report
+/tests/browser/visual/out

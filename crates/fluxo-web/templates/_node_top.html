@@ -1,0 +1,9 @@
+{#- The top of a goal's or task's page: where it sits, what went wrong, and whether it's archived. -#}
+{% import "_ui.html" as ui %}
+<nav class="crumbs">{% for c in crumbs %}{% if !loop.first %} / {% endif %}{% if c.href.is_empty() %}{{ c.title }}{% else %}<a href="{{ c.href }}">{{ c.title }}</a>{% endif %}{% endfor %}</nav>
+{% call ui::error(error) %}
+{% if archived %}
+<div class="callout row above"><span class="grow">Archived. It will be deleted on {{ purge_on }} unless you restore it.</span>
+  <form method="post" action="/nodes/{{ node_id }}/restore">{% call ui::csrf() %}<button class="btn sm">Restore</button></form>
+</div>
+{% endif %}

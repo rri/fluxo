@@ -1,17 +1,16 @@
 {% extends "app.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Focus{% endblock %}
 {% block main %}
 <main>
-  <div class="page-head"><div>
-    <h1>Focus</h1>
-  </div></div>
+  <div class="page-head"><h1>Focus</h1></div>
 
   {% if !waiting.is_empty() %}
   <section aria-labelledby="inv-h">
-    <div class="section-head"><h2 id="inv-h">Waiting on you</h2><span class="hint">{{ waiting.len() }}</span></div>
-    <div class="card">
+    {% call ui::head("inv-h", "Waiting on you", waiting.len().to_string()) %}
+    <div class="card list">
       {% for w in waiting %}
-      <div class="invite-strip">
+      <div class="row">
         <span class="avatar sm">{{ w.initials }}</span>
         <p class="small grow"><b>{{ w.who }}</b> {{ w.text }} <b>{{ w.subject }}</b></p>
         <a class="btn sm" href="{{ w.href }}">Review</a>
@@ -24,10 +23,10 @@
   <section id="updates" aria-labelledby="upd-h">
     <div class="section-head"><h2 id="upd-h">Updates</h2><span class="hint">{% if unread > 0 %}{{ unread }} unread{% else %}All read{% endif %} · last 90 days</span>
       {% if unread > 0 %}{% if let Some(first) = updates.first() %}
-      <form class="right" method="post" action="/updates/read"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="upto" value="{{ first.at }}"><button class="btn sm ghost">Mark all read</button></form>
+      <form method="post" action="/updates/read">{% call ui::csrf() %}<input type="hidden" name="upto" value="{{ first.at }}"><button class="btn sm ghost">Mark all read</button></form>
       {% endif %}{% endif %}</div>
     {% if updates.is_empty() %}
-    <div class="card card-pad small muted">Nothing new. Watch a goal to follow its changes here.</div>
+    <div class="card pad small muted">Nothing new. Watch a goal to follow its changes here.</div>
     {% else %}
     <ul class="list card">
       {% for u in updates %}
@@ -41,7 +40,7 @@
   </section>
 
   <section id="next" aria-labelledby="next-h">
-    <div class="section-head"><h2 id="next-h">Next up</h2><span class="hint">Biggest time savers first</span></div>
+    {% call ui::head("next-h", "Next up", "Biggest time savers first") %}
     <nav class="tabs" aria-label="Show">
       <a class="tab" href="/?show=all#next-h"{% if show == "all" %} aria-current="page"{% endif %}>All<span class="n">{{ counts[0] }}</span></a>
       <a class="tab" href="/?show=do#next-h"{% if show == "do" %} aria-current="page"{% endif %}>Do<span class="n">{{ counts[1] }}</span></a>
@@ -49,7 +48,7 @@
       <a class="tab" href="/?show=clarify#next-h"{% if show == "clarify" %} aria-current="page"{% endif %}>Clarify<span class="n">{{ counts[3] }}</span></a>
     </nav>
     {% if items.is_empty() %}
-    <div class="card card-pad small muted">{% if show == "all" %}Nothing to do yet. Add tasks or risks to one of your goals.{% else %}Nothing here right now.{% endif %}</div>
+    <div class="card pad small muted">{% if show == "all" %}Nothing to do yet. Add tasks or risks to one of your goals.{% else %}Nothing here right now.{% endif %}</div>
     {% else %}
     <ol class="list card">
       {% for i in items %}
@@ -58,15 +57,15 @@
         <div>
           <a class="title" href="{{ i.href }}">{{ i.title }}</a>
           <p class="why">{{ i.why }}</p>
-          <div class="meta">
+          <div class="cluster">
             {% if i.kind.key() == "do" %}<span class="pill accent"><span class="dot"></span>Do</span>{% else if i.kind.key() == "derisk" %}<span class="pill amber"><span class="dot"></span>De-risk</span>{% else %}<span class="pill outline">Clarify</span>{% endif %}
             {% for p in i.pills %}<span class="pill num">{{ p }}</span>{% endfor %}
-            {% if let Some(b) = i.blocked_by %}<span class="pill">blocked by {% if b.1.is_empty() %}{{ b.0 }}{% else %}<a href="{{ b.1 }}">{{ b.0 }}</a>{% endif %}</span>{% endif %}
-            {% for g in i.goals %}<span class="pill">{{ g }}</span>{% endfor %}
+            {% if let Some(b) = i.blocked_by %}<span class="pill long">blocked by {% if b.1.is_empty() %}{{ b.0 }}{% else %}<a href="{{ b.1 }}">{{ b.0 }}</a>{% endif %}</span>{% endif %}
+            {% for g in i.goals %}<span class="pill long">{{ g }}</span>{% endfor %}
           </div>
-          <div class="focus-actions">
-            {% if let Some(t) = i.startable %}<form method="post" action="/tasks/{{ t }}/start"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm">Mark started</button></form>{% endif %}
-            <form method="post" action="/focus/snooze"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="item" value="{{ i.key }}"><button class="btn sm ghost">Snooze until tomorrow</button></form>
+          <div class="cluster">
+            {% if let Some(t) = i.startable %}<form method="post" action="/tasks/{{ t }}/start">{% call ui::csrf() %}<button class="btn sm">Mark started</button></form>{% endif %}
+            <form method="post" action="/focus/snooze">{% call ui::csrf() %}<input type="hidden" name="item" value="{{ i.key }}"><button class="btn sm ghost">Snooze until tomorrow</button></form>
           </div>
         </div>
         <div class="gain">{% if let Some(g) = i.gain %}<div class="v">{% if *g < 0.05 %}&lt;0.1d{% else %}{% if !i.exact %}~{% endif %}−{{ "{:.1}"|format(g) }}d{% endif %}</div><div class="l">expected</div>{% else %}<div class="v faint">?</div><div class="l">not sized</div>{% endif %}</div>

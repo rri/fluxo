@@ -1,8 +1,9 @@
 {% extends "app.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Settings{% endblock %}
 
 {% macro note(section) %}
-{% if notice_for == section %}<p class="notice{% if is_error %} error{% endif %}" role="status">{% for s in notice %}{% if s.1 %}<b>{{ s.0 }}</b>{% else %}{{ s.0 }}{% endif %}{% endfor %}</p>{% endif %}
+{% if notice_for == section %}<p class="callout above {% if is_error %}error{% else %}ok{% endif %}" role="status">{% for s in notice %}{% if s.1 %}<b>{{ s.0 }}</b>{% else %}{{ s.0 }}{% endif %}{% endfor %}</p>{% endif %}
 {% endmacro %}
 
 {% block main %}
@@ -10,31 +11,31 @@
   <div class="page-head"><div><h1>Settings</h1><p class="sub">Signed in as <b>{{ username }}</b></p></div></div>
 
   <section aria-labelledby="acc-h">
-    <div class="section-head"><h2 id="acc-h">Account</h2></div>
+    {% call ui::head("acc-h", "Account") %}
     {% call note("account") %}
-    <form class="card card-pad" method="post" action="/settings/profile">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
+    <form class="card pad" method="post" action="/settings/profile">
+      {% call ui::csrf() %}
       <dl class="kv">
         <dt>Role</dt><dd>{% if is_admin %}<span class="pill accent">Administrator</span>{% else %}Member{% endif %}</dd>
-        <dt>Username</dt><dd class="inline"><span class="mono">{{ username }}</span><span class="xs faint">Can’t be changed.</span></dd>
-        <dt><label for="dn">Display name</label></dt><dd><input id="dn" name="display_name" class="input w-280" value="{{ display_name }}" maxlength="64"></dd>
+        <dt>Username</dt><dd class="cluster"><span class="mono">{{ username }}</span><span class="xs faint">Can’t be changed.</span></dd>
+        <dt><label for="dn">Display name</label></dt><dd><input id="dn" name="display_name" class="input w-lg" value="{{ display_name }}" maxlength="64"></dd>
       </dl>
-      <div class="form-actions"><button class="btn">Save</button></div>
+      {% call ui::save() %}
     </form>
   </section>
 
   <section aria-labelledby="pw-h">
-    <div class="section-head"><h2 id="pw-h">Password</h2></div>
+    {% call ui::head("pw-h", "Password") %}
     {% call note("password") %}
-    <form class="card card-pad" method="post" action="/settings/password">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
+    <form class="card pad" method="post" action="/settings/password">
+      {% call ui::csrf() %}
       <input type="text" name="username" value="{{ username }}" autocomplete="username" hidden>
       <dl class="kv">
-        <dt><label for="cp">Current password</label></dt><dd><input id="cp" name="current" type="password" class="input w-280" autocomplete="current-password" required></dd>
-        <dt><label for="np">New password</label></dt><dd><input id="np" name="new" type="password" class="input w-280" autocomplete="new-password" minlength="12" required data-strength="#np-bar"><div class="strength w-280" hidden><i id="np-bar"></i></div></dd>
-        <dt><label for="np2">Confirm new password</label></dt><dd><input id="np2" name="confirm" type="password" class="input w-280" autocomplete="new-password" required></dd>
+        <dt><label for="cp">Current password</label></dt><dd><input id="cp" name="current" type="password" class="input w-lg" autocomplete="current-password" required></dd>
+        <dt><label for="np">New password</label></dt><dd><input id="np" name="new" type="password" class="input w-lg" autocomplete="new-password" minlength="12" required data-strength="#np-bar"><div class="strength" hidden><i id="np-bar"></i></div></dd>
+        <dt><label for="np2">Confirm new password</label></dt><dd><input id="np2" name="confirm" type="password" class="input w-lg" autocomplete="new-password" required></dd>
       </dl>
-      <div class="form-actions"><span class="xs faint grow desc">Signs you out on your other devices.</span><button class="btn">Change password</button></div>
+      <div class="actions"><span class="xs faint desc">Signs you out on your other devices.</span><button class="btn">Change password</button></div>
     </form>
   </section>
 
@@ -42,35 +43,35 @@
     <div class="section-head"><h2 id="tfa-h">Two-factor authentication</h2>{% if totp_enabled %}<span class="pill green"><span class="dot"></span>On</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
     {% call note("tfa") %}
     {% if totp_enabled %}
-    <div class="card">
-      <div class="row"><span class="grow"><b class="small">Authenticator app</b><br><span class="xs muted">Added {{ totp_since }}</span></span><a class="btn sm" href="/settings/2fa/setup">Replace</a></div>
-      <form class="row row-top" method="post" action="/settings/2fa/codes">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <span class="grow desc"><b class="small">Recovery codes</b><br><span class="xs muted">{{ codes_left }} of 8 left. New codes replace these.</span></span>
-        <input name="password" type="password" class="input input-sm w-160" placeholder="Your password" aria-label="Your password, to generate new codes" autocomplete="current-password" required>
+    <div class="card list">
+      <div class="row">{% call ui::desc("Authenticator app", "Added {}"|format(totp_since)) %}<a class="btn sm" href="/settings/2fa/setup">Replace</a></div>
+      <form class="row wrap" method="post" action="/settings/2fa/codes">
+        {% call ui::csrf() %}
+        {% call ui::desc("Recovery codes", "{} of 8 left. New codes replace these."|format(codes_left)) %}
+        <input name="password" type="password" class="input sm w-md" placeholder="Your password" aria-label="Your password, to generate new codes" autocomplete="current-password" required>
         <button class="btn sm">Generate new codes</button>
       </form>
-      <form class="row row-top" method="post" action="/settings/2fa/off">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <span class="grow desc"><b class="small">Turn off 2FA</b><br><span class="xs muted">Requires your password and a current code.</span></span>
-        <input name="password" type="password" class="input input-sm w-160" placeholder="Your password" aria-label="Your password, to turn off 2FA" autocomplete="current-password" required>
-        <input name="code" class="input input-sm w-90 mono" placeholder="Code" aria-label="Current authenticator code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+      <form class="row wrap" method="post" action="/settings/2fa/off">
+        {% call ui::csrf() %}
+        {% call ui::desc("Turn off 2FA", "Requires your password and a current code.") %}
+        <input name="password" type="password" class="input sm w-md" placeholder="Your password" aria-label="Your password, to turn off 2FA" autocomplete="current-password" required>
+        <input name="code" class="input sm w-sm mono" placeholder="Code" aria-label="Current authenticator code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
         <button class="btn sm danger">Turn off</button>
       </form>
     </div>
     {% else %}
-    <div class="card row wrap"><span class="grow desc small muted">Add a code from an authenticator app to every sign-in. <b>Recommended.</b></span><a class="btn sm primary" href="/settings/2fa/setup">Set up 2FA</a></div>
+    <div class="card row wrap"><span class="desc small muted">Add a code from an authenticator app to every sign-in. <b>Recommended.</b></span><a class="btn sm primary" href="/settings/2fa/setup">Set up 2FA</a></div>
     {% endif %}
   </section>
 
   <section aria-labelledby="app-h">
-    <div class="section-head"><h2 id="app-h">Appearance</h2><span class="hint">Applies to all your devices</span></div>
+    {% call ui::head("app-h", "Appearance", "Applies to all your devices") %}
     {% call note("appearance") %}
-    <form class="card card-pad" method="post" action="/settings/theme">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
+    <form class="card pad" method="post" action="/settings/theme">
+      {% call ui::csrf() %}
       <dl class="kv">
         <dt>Theme</dt>
-        <dd class="inline"><span class="seg" role="radiogroup" aria-label="Theme">
+        <dd class="cluster"><span class="seg" role="radiogroup" aria-label="Theme">
           <input type="radio" name="theme" id="t-s" value="system"{% if theme == "system" %} checked{% endif %}><label for="t-s">System</label>
           <input type="radio" name="theme" id="t-l" value="light"{% if theme == "light" %} checked{% endif %}><label for="t-l">Light</label>
           <input type="radio" name="theme" id="t-d" value="dark"{% if theme == "dark" %} checked{% endif %}><label for="t-d">Dark</label>
@@ -80,71 +81,71 @@
   </section>
 
   <section aria-labelledby="cal-h">
-    <div class="section-head"><h2 id="cal-h">Working calendar</h2><span class="hint">Dates the goals you own</span></div>
+    {% call ui::head("cal-h", "Working calendar", "Dates the goals you own") %}
     {% call note("calendar") %}
-    <div class="card card-pad">
+    <div class="card pad">
       <form method="post" action="/settings/calendar">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
+        {% call ui::csrf() %}
         <dl class="kv">
           <dt>Working days</dt>
-          <dd class="inline small">{% for d in days %}<label><input type="checkbox" name="d{{ d.index }}" value="1"{% if d.on %} checked{% endif %}> {{ d.label }}</label>{% endfor %}</dd>
+          <dd class="cluster small">{% for d in days %}<label><input type="checkbox" name="d{{ d.index }}" value="1"{% if d.on %} checked{% endif %}> {{ d.label }}</label>{% endfor %}</dd>
           <dt><label for="tz">Time zone</label></dt>
-          <dd><input id="tz" name="time_zone" class="input w-280" value="{{ time_zone }}" list="tz-list" required>
+          <dd><input id="tz" name="time_zone" class="input w-lg" value="{{ time_zone }}" list="tz-list" required>
             <datalist id="tz-list"><option value="UTC"><option value="Europe/London"><option value="Europe/Lisbon"><option value="Europe/Berlin"><option value="America/New_York"><option value="America/Chicago"><option value="America/Los_Angeles"><option value="Asia/Kolkata"><option value="Asia/Singapore"><option value="Asia/Tokyo"><option value="Australia/Sydney"></datalist></dd>
         </dl>
-        <div class="form-actions"><button class="btn">Save</button></div>
+        {% call ui::save() %}
       </form>
-      <div class="menu-sep sep-16"></div>
+      <hr class="rule">
       <h3 class="label" id="off-h">Days off</h3>
       {% call note("days-off") %}
       {% if !days_off.is_empty() %}
       <ul class="chips" aria-labelledby="off-h">
         {% for r in days_off %}
-        <li class="chip">{{ r.label }}<form method="post" action="/settings/calendar/days-off"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="from" value="{{ r.from }}"><input type="hidden" name="to" value="{{ r.to }}"><button class="x" aria-label="Remove {{ r.label }}">×</button></form></li>
+        <li class="chip">{{ r.label }}<form method="post" action="/settings/calendar/days-off">{% call ui::csrf() %}<input type="hidden" name="action" value="remove"><input type="hidden" name="from" value="{{ r.from }}"><input type="hidden" name="to" value="{{ r.to }}"><button class="x" aria-label="Remove {{ r.label }}">×</button></form></li>
         {% endfor %}
       </ul>
       {% endif %}
-      <form class="inline" method="post" action="/settings/calendar/days-off">
-        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
-        <span class="inline"><label class="small w-label" for="off-from">From</label><input id="off-from" name="from" type="date" class="input input-sm date" required{% if notice_for == "days-off" %} autofocus{% endif %}></span>
-        <span class="inline"><label class="small w-label" for="off-to">To</label><input id="off-to" name="to" type="date" class="input input-sm date"></span>
+      <form class="cluster" method="post" action="/settings/calendar/days-off">
+        {% call ui::csrf() %}<input type="hidden" name="action" value="add">
+        <span class="cluster"><label class="small w-label" for="off-from">From</label><input id="off-from" name="from" type="date" class="input sm date" required{% if notice_for == "days-off" %} autofocus{% endif %}></span>
+        <span class="cluster"><label class="small w-label" for="off-to">To</label><input id="off-to" name="to" type="date" class="input sm date"></span>
         <button class="btn sm">Add</button>
       </form>
     </div>
   </section>
 
   <section aria-labelledby="ses-h">
-    <div class="section-head"><h2 id="ses-h">Sessions</h2></div>
+    {% call ui::head("ses-h", "Sessions") %}
     {% call note("sessions") %}
     <ul class="list card">
       {% for s in sessions %}
-      <li class="row"><span class="grow"><b class="small">{{ s.device }}</b>{% if s.current %} <span class="pill green">This device</span>{% endif %}<br><span class="xs muted">{{ s.seen }}</span></span>
-        {% if !s.current %}<form method="post" action="/settings/sessions/end"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ s.reference }}"><button class="btn sm ghost">Sign out</button></form>{% endif %}</li>
+      <li class="row"><span class="desc"><span><b class="small">{{ s.device }}</b>{% if s.current %} <span class="pill green">This device</span>{% endif %}</span><span class="line xs muted">{{ s.seen }}</span></span>
+        {% if !s.current %}<form method="post" action="/settings/sessions/end">{% call ui::csrf() %}<input type="hidden" name="session" value="{{ s.reference }}"><button class="btn sm ghost">Sign out</button></form>{% endif %}</li>
       {% endfor %}
       {% if sessions.len() > 1 %}
-      <li class="row"><span class="grow"></span><form method="post" action="/settings/sessions/end-others"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm">Sign out all other sessions</button></form></li>
+      <li class="row"><span class="grow"></span><form method="post" action="/settings/sessions/end-others">{% call ui::csrf() %}<button class="btn sm">Sign out all other sessions</button></form></li>
       {% endif %}
     </ul>
   </section>
 
   {% if let Some(admin) = admin %}
   <section id="admin" aria-labelledby="adm-h">
-    <div class="section-head"><h2 id="adm-h">Administrator</h2></div>
+    {% call ui::head("adm-h", "Administrator") %}
 
-    <div class="admin-block">
+    <div class="subsection">
       <div class="section-head"><h3 id="rec-h">Help someone who’s locked out</h3></div>
       {% call note("recovery") %}
-      <div class="card card-pad">
-        <form class="inline" method="post" action="/settings/admin/recovery">
-          <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="card pad">
+        <form class="cluster" method="post" action="/settings/admin/recovery">
+          {% call ui::csrf() %}
           <label class="sr-only" for="rec-user">Username</label>
-          <input id="rec-user" name="username" class="input grow min-200" placeholder="Username" value="{{ admin.lookup }}" autocapitalize="none" spellcheck="false" required>
+          <input id="rec-user" name="username" class="input grow" placeholder="Username" value="{{ admin.lookup }}" autocapitalize="none" spellcheck="false" required>
           <button class="btn primary">Generate a recovery code</button>
         </form>
         <p class="xs faint mt-12"><b>Verify the identity of the person you’re talking to and make sure they’re the user.</b> Recovery codes can only be used once, within 24 hours. Users must set a new password immediately after using one, and their 2FA is turned off until they set it up again.</p>
         {% if let Some(i) = admin.issued %}
         <div class="issued mt-16" id="issued">
-          <div class="inline">
+          <div class="cluster">
             <div class="grow"><label class="xs muted" for="issued-code">Recovery code for <b>{{ i.username }}</b></label><input id="issued-code" class="code-field" value="{{ i.code }}" readonly autofocus></div>
             <button class="btn sm js-only" type="button" data-copy="#issued-code">Copy</button>
           </div>
@@ -153,13 +154,13 @@
         {% endif %}
       </div>
       {% if !admin.codes.is_empty() %}
-      <div class="card table-wrap mt-12">
+      <div class="card table-wrap">
         <table class="data stack">
           <thead><tr><th>User</th><th>Created by</th><th>Created</th><th>Status</th><th></th></tr></thead>
           <tbody>
           {% for c in admin.codes %}
             <tr><td><b>{{ c.username }}</b></td><td class="small" data-label="Created by">{{ c.issued_by }}</td><td class="small" data-label="Created">{{ c.created }}</td><td class="small" data-label="Status">{{ c.status }}</td>
-              <td>{% if c.active %}<form method="post" action="/settings/admin/recovery/revoke"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="code" value="{{ c.id }}"><button class="btn sm ghost">Cancel</button></form>{% endif %}</td></tr>
+              <td>{% if c.active %}<form method="post" action="/settings/admin/recovery/revoke">{% call ui::csrf() %}<input type="hidden" name="code" value="{{ c.id }}"><button class="btn sm ghost">Cancel</button></form>{% endif %}</td></tr>
           {% endfor %}
           </tbody>
         </table>
@@ -167,7 +168,7 @@
       {% endif %}
     </div>
 
-    <div class="admin-block">
+    <div class="subsection">
       <div class="section-head"><h3 id="roles-h">Administrators</h3></div>
       {% call note("roles") %}
       <div class="card table-wrap">
@@ -178,7 +179,7 @@
             <tr><td>{{ p.username }}{% if p.me %} <span class="xs faint">(you)</span>{% endif %}</td>
               <td data-label="Role">{% if p.is_admin %}<span class="pill accent">Administrator</span>{% else %}Member{% endif %}</td>
               <td class="small" data-label="2FA">{% if p.tfa %}On{% else %}Off{% endif %}</td><td class="small" data-label="Last active">{{ p.active }}</td>
-              <td><form method="post" action="/settings/admin/role"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="user" value="{{ p.id }}">
+              <td><form method="post" action="/settings/admin/role">{% call ui::csrf() %}<input type="hidden" name="user" value="{{ p.id }}">
                 {% if p.is_admin %}{% if admin.admins > 1 %}<input type="hidden" name="admin" value="0"><button class="btn sm ghost">Remove Administrator</button>{% endif %}
                 {% else %}<input type="hidden" name="admin" value="1"><button class="btn sm">Make Administrator</button>{% endif %}</form></td></tr>
           {% endfor %}
@@ -187,51 +188,51 @@
       </div>
     </div>
 
-    <div class="admin-block">
+    <div class="subsection">
       <div class="section-head"><h3 id="archived-h">Archived goals and tasks</h3></div>
       {% call note("archived") %}
       <form class="card row wrap" method="post" action="/settings/admin/retention" data-autosave>
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <label class="grow desc small" for="ret">Delete archived items permanently after</label>
-        <select id="ret" name="days" class="input input-sm w-auto">{% for d in retention_choices %}<option value="{{ d }}"{% if *d == admin.retention %} selected{% endif %}>{{ d }} days</option>{% endfor %}</select>
+        {% call ui::csrf() %}
+        <label class="desc small" for="ret">Delete archived items permanently after</label>
+        <select id="ret" name="days" class="input sm w-auto">{% for d in retention_choices %}<option value="{{ d }}"{% if *d == admin.retention %} selected{% endif %}>{{ d }} days</option>{% endfor %}</select>
         <button class="btn sm no-js">Save</button>
       </form>
     </div>
 
-    <div class="admin-block">
+    <div class="subsection">
       <div class="section-head"><h3 id="signup-h">Who can sign up</h3></div>
       {% call note("signup") %}
-      <form class="card card-pad" method="post" action="/settings/admin/signup">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
+      <form class="card pad" method="post" action="/settings/admin/signup">
+        {% call ui::csrf() %}
         <div class="choices">
           <label class="choice"><input type="radio" name="mode" value="invite"{% if admin.signup_mode == "invite" %} checked{% endif %}> <b>Invitation only</b><span class="xs muted">People join with a link from an Administrator.</span></label>
           <label class="choice"><input type="radio" name="mode" value="open"{% if admin.signup_mode == "open" %} checked{% endif %}> <b>Open</b><span class="xs muted">Anyone who reaches this site can create an account.</span></label>
           <label class="choice"><input type="radio" name="mode" value="closed"{% if admin.signup_mode == "closed" %} checked{% endif %}> <b>Closed</b><span class="xs muted">No new accounts. Existing invitation links stop working too.</span></label>
         </div>
-        <div class="form-actions"><button class="btn">Save</button></div>
+        {% call ui::save() %}
       </form>
     </div>
 
-    <div class="admin-block">
+    <div class="subsection">
       <div class="section-head"><h3 id="inv-h">Invitations</h3><span class="hint">Single-use links, valid for 7 days</span></div>
       {% call note("invites") %}
       <form class="card row wrap" method="post" action="/settings/admin/invites">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input name="note" class="input grow min-200" maxlength="100" placeholder="Who is it for? (optional)" aria-label="Who the invitation is for (optional)">
+        {% call ui::csrf() %}
+        <input name="note" class="input grow" maxlength="100" placeholder="Who is it for? (optional)" aria-label="Who the invitation is for (optional)">
         <button class="btn primary">Create invitation link</button>
       </form>
       {% if !admin.invites.is_empty() %}
-      <div class="card table-wrap mt-12">
+      <div class="card table-wrap">
         <table class="data stack">
           <thead><tr><th>Note</th><th>Created</th><th>Status</th><th></th></tr></thead>
           <tbody>
           {% for i in admin.invites %}
             <tr{% if i.link.is_some() %} class="fresh"{% endif %}><td>{% if i.note.is_empty() %}<span class="faint">No note</span>{% else %}{{ i.note }}{% endif %}</td><td class="small" data-label="Created">{{ i.created }}</td><td class="small" data-label="Status">{{ i.status }}</td>
-              <td>{% if i.active %}<form method="post" action="/settings/admin/invites/revoke"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="invite" value="{{ i.id }}"><button class="btn sm ghost">Revoke</button></form>{% endif %}</td></tr>
+              <td>{% if i.active %}<form method="post" action="/settings/admin/invites/revoke">{% call ui::csrf() %}<input type="hidden" name="invite" value="{{ i.id }}"><button class="btn sm ghost">Revoke</button></form>{% endif %}</td></tr>
             {% if let Some(link) = i.link %}
             <tr class="fresh" id="new-invite"><td colspan="4">
               <label class="xs muted" for="new-link">Invitation link. Copy it now: it won’t be shown again.</label>
-              <div class="inline mt-4"><input id="new-link" class="input mono grow" value="{{ link }}" readonly autofocus><button class="btn sm js-only" type="button" data-copy="#new-link">Copy</button></div>
+              <div class="cluster mt-4"><input id="new-link" class="input mono grow" value="{{ link }}" readonly autofocus><button class="btn sm js-only" type="button" data-copy="#new-link">Copy</button></div>
             </td></tr>
             {% endif %}
           {% endfor %}
@@ -244,17 +245,17 @@
   {% endif %}
 
   <section aria-labelledby="exp-h">
-    <div class="section-head"><h2 id="exp-h">Export</h2></div>
-    <div class="card card-pad inline">
-      <p class="small muted grow desc">Everything you can see, as a JSON file.</p>
+    {% call ui::head("exp-h", "Export") %}
+    <div class="card pad cluster">
+      <p class="small muted desc">Everything you can see, as a JSON file.</p>
       <a class="btn" href="/settings/export">Download export</a>
     </div>
   </section>
 
   <section aria-labelledby="del-h">
-    <div class="section-head"><h2 id="del-h">Delete account</h2></div>
-    <div class="card card-pad danger-zone inline">
-      <p class="small muted grow desc">Your teams keep their goals. Your Personal space is deleted.</p>
+    {% call ui::head("del-h", "Delete account") %}
+    <div class="card pad danger cluster">
+      <p class="small muted desc">Your teams keep their goals. Your Personal space is deleted.</p>
       <a class="btn danger" href="/settings/delete">Delete account…</a>
     </div>
   </section>

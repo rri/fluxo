@@ -1,0 +1,26 @@
+{#- Shared pieces of markup. Import with {% import "_ui.html" as ui %}.
+    Macros see the calling template's fields, so csrf() needs no argument. -#}
+
+{#- The anti-forgery field every form that saves carries. -#}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+
+{#- A form's error, above it. -#}
+{% macro error(e) %}{% if let Some(e) = e %}<p class="callout error above" role="alert">{{ e }}</p>{% endif %}{% endmacro %}
+
+{#- What just happened, above what it's about. -#}
+{% macro done(d) %}{% if let Some(d) = d %}<p class="callout ok above" role="status">{{ d }}</p>{% endif %}{% endmacro %}
+
+{#- A section's heading, with an optional hint beside it. -#}
+{% macro head(id, title, hint = "") %}<div class="section-head"><h2 id="{{ id }}">{{ title }}</h2>{% if !hint.is_empty() %}<span class="hint">{{ hint }}</span>{% endif %}</div>{% endmacro %}
+
+{#- A name over a line of help, beside controls in a row. -#}
+{% macro desc(name, help) %}<span class="desc"><b class="small">{{ name }}</b><span class="line xs muted">{{ help }}</span></span>{% endmacro %}
+
+{#- A card saying there's nothing here yet. -#}
+{% macro empty(title, text) %}<div class="card pad empty"><p><b>{{ title }}</b></p><p class="small muted">{{ text }}</p></div>{% endmacro %}
+
+{#- Ends a form: its buttons, at the bottom right. -#}
+{% macro save(label = "Save") %}<div class="actions"><button class="btn">{{ label }}</button></div>{% endmacro %}
+
+{#- Decline or accept something offered to you (an invitation, a transfer, a team). -#}
+{% macro answer(action, accept) %}<form class="actions" method="post" action="{{ action }}">{% call csrf() %}<button class="btn ghost" name="answer" value="decline">Decline</button><button class="btn primary" name="answer" value="accept">{{ accept }}</button></form>{% endmacro %}

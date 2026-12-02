@@ -274,7 +274,7 @@ test('break a goal down and track a task', async ({ page }, info) => {
     await expect(page.locator('.risk .lk')).toHaveText('10%');
   } else {
     await slider.fill('10');
-    await page.locator('.risk-form').getByRole('button', { name: 'Save' }).click();
+    await page.locator('.risk form[data-autosave]').getByRole('button', { name: 'Save' }).click();
     await expect(page.locator('.risk .lk')).toHaveText('10%');
   }
   await page.reload();
@@ -287,7 +287,7 @@ test('a goal shows its forecast', async ({ page }, info) => {
   await page.getByRole('link', { name: /Launch the beta/ }).click();
   await expect(page.getByRole('heading', { name: 'Forecast' })).toBeVisible();
   // New goals start with low coverage, so the finish can't be dated yet.
-  await expect(page.locator('.forecast .v').first()).toHaveText('nebulous');
+  await expect(page.locator('.figures .v').first()).toHaveText('nebulous');
   await page.locator('label[for="gc-f"]').click(); // Goal settings: coverage full
   await page.locator('#edit-h').locator('xpath=../..').locator('form[action$="/shape"]').getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('P50 finish')).toBeVisible();

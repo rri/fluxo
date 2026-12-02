@@ -496,7 +496,7 @@ async fn p3_hidden_names_stay_out_of_view() {
     let page = body(&app, &kofi, "/teams").await;
     assert!(!page.contains("Skunkworks"), "hidden from Sales, a sibling");
     assert!(page.contains("Inner") && page.contains("Sales") && page.contains("Acme"), "Inner's own name isn't hidden");
-    assert!(page.contains("team-row depth-1\">\n        <span class=\"grow muted\">Inner"), "it hangs from Acme");
+    assert!(page.contains("row depth-1\">\n        <span class=\"grow muted\">Inner"), "it hangs from Acme");
     let _ = ada;
 }
 

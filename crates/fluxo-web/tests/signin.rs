@@ -17,7 +17,7 @@ async fn password_then_code_then_focus() {
     let r = send(&app, "GET", "/login", None, None).await;
     assert_eq!(r.status, StatusCode::OK);
     assert!(r.csp, "strict CSP on pages");
-    assert!(r.body.contains(r#"<form class="card card-pad" method="post" action="/login">"#), "plain HTML form");
+    assert!(r.body.contains(r#"<form class="card pad" method="post" action="/login">"#), "plain HTML form");
     assert!(!r.body.contains("Create an account"), "sign-up link hidden while sign-up is invitation-only");
     let anon = r.cookie.expect("anonymous session cookie");
     let token = csrf(&r.body);

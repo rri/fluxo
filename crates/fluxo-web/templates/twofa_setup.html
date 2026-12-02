@@ -1,12 +1,13 @@
 {% extends "auth.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Set up 2FA{% endblock %}
 {% block card %}
 {% if first %}<div class="steps" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></div>{% endif %}
 <h1>{% if replacing %}Replace your authenticator{% else %}Protect your account{% endif %}</h1>
 <p class="lede">{% if replacing %}Your current authenticator keeps working until this one is confirmed.{% else %}Scan this with an authenticator app. <b>Recommended.</b>{% endif %}</p>
-<form class="card card-pad" method="post" action="/settings/2fa/setup" data-autosubmit>
-  {% if let Some(error) = error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-  <input type="hidden" name="csrf" value="{{ csrf }}">
+<form class="card pad" method="post" action="/settings/2fa/setup" data-autosubmit>
+  {% call ui::error(error) %}
+  {% call ui::csrf() %}
   <input type="hidden" name="first" value="{% if first %}1{% endif %}">
   <img class="qr" src="data:image/png;base64,{{ qr_png_base64 }}" alt="QR code to add fluxo to your authenticator app">
   <details class="key-details"><summary class="small muted">Can’t scan? Enter this key</summary>

@@ -1,11 +1,12 @@
 {% extends "auth.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Two-factor{% endblock %}
 {% block card %}
 <h1>Enter your code</h1>
 <p class="lede">Open your authenticator app and enter the 6-digit code for fluxo.</p>
-<form class="card card-pad" method="post" action="/login/2fa" data-autosubmit>
-  {% if let Some(error) = error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-  <input type="hidden" name="csrf" value="{{ csrf }}">
+<form class="card pad" method="post" action="/login/2fa" data-autosubmit>
+  {% call ui::error(error) %}
+  {% call ui::csrf() %}
   <div class="field"><label class="sr-only" for="code">6-digit code</label>
     <input id="code" name="code" class="input otp-single" data-otp inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></div>
   <button class="btn primary block mt-20">Verify</button>

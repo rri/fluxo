@@ -1,44 +1,39 @@
 {% extends "app.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}{{ title }}{% endblock %}
 {% block main %}
 <main>
-  <nav class="crumbs">{% for c in crumbs %}{% if !loop.first %} / {% endif %}{% if c.href.is_empty() %}{{ c.title }}{% else %}<a href="{{ c.href }}">{{ c.title }}</a>{% endif %}{% endfor %}</nav>
-  {% if let Some(e) = error %}<p class="form-error" role="alert">{{ e }}</p>{% endif %}
-  {% if archived %}
-  <div class="callout mb-12 inline"><span class="grow">Archived. It will be deleted on {{ purge_on }} unless you restore it.</span>
-    <form method="post" action="/nodes/{{ node_id }}/restore"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm">Restore</button></form>
-  </div>
-  {% endif %}
+  {% include "_node_top.html" %}
 
   {% if unattached && !archived %}
-  <div class="callout notice-unattached mb-12" id="unattached" role="note">
+  <div class="callout above" id="unattached" role="note">
     <p><b>This task isn’t part of a goal</b>, so it isn’t forecast. Attach it to the goal it serves, or archive it.</p>
-    <div class="inline mt-8">
+    <div class="cluster mt-8">
       {% if can_edit && !parent_options.is_empty() %}
-      <form class="inline grow" method="post" action="/nodes/{{ node_id }}/parents"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
-        <select name="goal" class="input input-sm grow" aria-label="Goal to attach this task to">{% for o in parent_options %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>
+      <form class="cluster grow" method="post" action="/nodes/{{ node_id }}/parents">{% call ui::csrf() %}<input type="hidden" name="action" value="add">
+        <select name="goal" class="input sm grow" aria-label="Goal to attach this task to">{% for o in parent_options %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>
         <button class="btn sm primary">Attach</button></form>
       {% else if can_edit %}
       <a class="btn sm primary" href="/goals/new">Create the goal it serves</a>
       {% endif %}
-      {% if is_owner %}<form method="post" action="/nodes/{{ node_id }}/archive"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm">Archive task</button></form>{% endif %}
+      {% if is_owner %}<form method="post" action="/nodes/{{ node_id }}/archive">{% call ui::csrf() %}<button class="btn sm">Archive task</button></form>{% endif %}
     </div>
   </div>
   {% endif %}
 
   <form id="top" method="post" action="/tasks/{{ node_id }}">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <div class="page-head"><div class="grow">
-      {% if can_edit %}<label class="sr-only" for="title">Title</label><input id="title" name="title" class="input title-input" value="{{ title }}" maxlength="200" required>
+    {% call ui::csrf() %}
+    <div class="page-head"><div>
+      {% if can_edit %}<label class="sr-only" for="title">Title</label><input id="title" name="title" class="input title" value="{{ title }}" maxlength="200" required>
       {% else %}<h1>{{ title }}</h1><input type="hidden" name="title" value="{{ title }}">{% endif %}
-      <div class="inline mt-8"><span class="pill">Task</span><span class="pill">Owner: {{ owner }}</span>
+      <div class="cluster mt-8"><span class="pill">Task</span><span class="pill">Owner: {{ owner }}</span>
         {% if status == "done" %}<span class="pill green">Done</span>{% else if status == "doing" %}<span class="pill accent">In progress</span>{% endif %}</div>
     </div></div>
 
     {% if !critical_in.is_empty() || !done_p50.is_empty() %}
     <section aria-labelledby="tfc-h">
       <h2 id="tfc-h" class="sr-only">Forecast</h2>
-      <div class="forecast">
+      <div class="figures">
         {% for c in critical_in %}<div><div class="k">Criticality</div><div class="v accent-text">{{ c.2 }}</div><div class="d">of runs on the path of <a href="{{ c.1 }}">{{ c.0 }}</a></div></div>{% endfor %}
         {% if !done_p50.is_empty() %}<div><div class="k">P50 done</div><div class="v">{{ done_p50 }}</div><div class="d">P85 {{ done_p85 }}</div></div>{% endif %}
       </div>
@@ -46,19 +41,19 @@
     {% endif %}
 
     <section aria-labelledby="def-h">
-      <div class="section-head"><h2 id="def-h">Definition</h2></div>
-      <div class="card card-pad">
+      {% call ui::head("def-h", "Definition") %}
+      <div class="card pad">
         <div class="field"><label for="what">What</label><textarea id="what" name="what" class="input" maxlength="5000"{% if !can_edit %} readonly{% endif %}>{{ what }}</textarea></div>
         <div class="field"><label for="why">Why</label><textarea id="why" name="why" class="input" maxlength="5000"{% if !can_edit %} readonly{% endif %}>{{ why }}</textarea></div>
       </div>
     </section>
 
     <section aria-labelledby="est-h">
-      <div class="section-head"><h2 id="est-h">Estimate &amp; progress</h2></div>
-      <div class="card card-pad">
+      {% call ui::head("est-h", "Estimate & progress") %}
+      <div class="card pad">
         <dl class="kv">
           <dt><label for="est">Likely duration</label></dt>
-          <dd class="inline"><input id="est" name="estimate" class="input num" value="{{ estimate }}" inputmode="decimal"{% if !can_edit %} readonly{% endif %} required> <span class="muted small">working days</span></dd>
+          <dd class="cluster"><input id="est" name="estimate" class="input num" value="{{ estimate }}" inputmode="decimal"{% if !can_edit %} readonly{% endif %} required> <span class="muted small">working days</span></dd>
           <dt>Clarity</dt>
           <dd>
             <span class="seg" role="radiogroup" aria-label="Clarity">
@@ -75,41 +70,41 @@
             <input type="radio" name="status" id="s-d" value="done"{% if status == "done" %} checked{% endif %}{% if !can_edit %} disabled{% endif %}><label for="s-d">Done</label>
           </span></dd>
           <dt><label for="rem">Remaining</label></dt>
-          <dd class="inline"><input id="rem" name="remaining" class="input num" value="{{ remaining }}" inputmode="decimal"{% if !can_edit %} readonly{% endif %}> <span class="muted small">working days left{% if !started.is_empty() %} · started {{ started }}{% endif %}</span></dd>
+          <dd class="cluster"><input id="rem" name="remaining" class="input num" value="{{ remaining }}" inputmode="decimal"{% if !can_edit %} readonly{% endif %}> <span class="muted small">working days left{% if !started.is_empty() %} · started {{ started }}{% endif %}</span></dd>
         </dl>
-        {% if can_edit %}<div class="form-actions"><button class="btn primary">Save</button></div>{% endif %}
+        {% if can_edit %}<div class="actions"><button class="btn primary">Save</button></div>{% endif %}
       </div>
     </section>
   </form>
 
   <section id="links-h" aria-labelledby="conn-h">
-    <div class="section-head"><h2 id="conn-h">Connections</h2></div>
-    <div class="card">
-      <div class="row conn"><span class="label conn-label">Needs</span>
-        <span class="inline grow">
-          {% for n in needs %}<span class="pill">{% if n.href.is_empty() %}{{ n.title }}{% else %}<a href="{{ n.href }}">{{ n.title }}</a>{% endif %}
-            {% if can_edit %}<form class="inline-form" method="post" action="/nodes/{{ node_id }}/needs"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="other" value="{{ n.id }}"><button class="x" aria-label="Remove: needs {{ n.title }}">×</button></form>{% endif %}</span>{% endfor %}
+    {% call ui::head("conn-h", "Connections") %}
+    <div class="card list">
+      <div class="row conn"><span class="label">Needs</span>
+        <span class="cluster grow">
+          {% for n in needs %}<span class="pill long">{% if n.href.is_empty() %}{{ n.title }}{% else %}<a href="{{ n.href }}">{{ n.title }}</a>{% endif %}
+            {% if can_edit %}<form class="inline-form" method="post" action="/nodes/{{ node_id }}/needs">{% call ui::csrf() %}<input type="hidden" name="action" value="remove"><input type="hidden" name="other" value="{{ n.id }}"><button class="x" aria-label="Remove: needs {{ n.title }}">×</button></form>{% endif %}</span>{% endfor %}
           {% if needs.is_empty() %}<span class="small muted">Nothing</span>{% endif %}
         </span></div>
       {% if can_edit && (!need_nearby.is_empty() || !need_elsewhere.is_empty()) %}
-      <form class="row row-top" method="post" action="/nodes/{{ node_id }}/needs"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
+      <form class="row" method="post" action="/nodes/{{ node_id }}/needs">{% call ui::csrf() %}<input type="hidden" name="action" value="add">
         <select name="other" class="input grow" aria-label="Add something this task needs">
           {% if !need_nearby.is_empty() %}<optgroup label="Under the same goal">{% for o in need_nearby %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</optgroup>{% endif %}
           {% if !need_elsewhere.is_empty() %}<optgroup label="Elsewhere">{% for o in need_elsewhere %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</optgroup>{% endif %}
         </select><button class="btn sm">Add</button></form>
       {% endif %}
-      <div class="row row-top conn"><span class="label conn-label">Unblocks</span>
-        <span class="inline grow small">{% for n in unblocks %}{% if !loop.first %} · {% endif %}{% if n.href.is_empty() %}{{ n.title }}{% else %}<a href="{{ n.href }}">{{ n.title }}</a>{% endif %}{% endfor %}{% if unblocks.is_empty() %}<span class="muted">Nothing waits on it</span>{% endif %}</span></div>
-      <div class="row row-top conn"><span class="label conn-label">Feeds goals</span>
-        <span class="inline grow">
+      <div class="row conn"><span class="label">Unblocks</span>
+        <span class="cluster grow small">{% for n in unblocks %}{% if !loop.first %} · {% endif %}{% if n.href.is_empty() %}{{ n.title }}{% else %}<a href="{{ n.href }}">{{ n.title }}</a>{% endif %}{% endfor %}{% if unblocks.is_empty() %}<span class="muted">Nothing waits on it</span>{% endif %}</span></div>
+      <div class="row conn"><span class="label">Feeds goals</span>
+        <span class="cluster grow">
           {% if feeds.is_empty() %}<span class="small amber-text">No goal yet</span>{% endif %}
-          {% for p in feeds %}<span class="pill{% if p.home %} accent{% endif %}">{% if p.href.is_empty() %}{{ p.title }}{% else %}<a href="{{ p.href }}">{{ p.title }}</a>{% endif %}{% if p.home %} · home{% endif %}
-            {% if can_edit && (feeds.len() > 1 || is_owner) %}<form class="inline-form" method="post" action="/nodes/{{ node_id }}/parents"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="goal" value="{{ p.id }}"><button class="x" aria-label="Stop feeding {{ p.title }}">×</button></form>{% endif %}</span>
-            {% if can_edit && !p.home %}<form class="inline-form" method="post" action="/nodes/{{ node_id }}/parents"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="home"><input type="hidden" name="goal" value="{{ p.id }}"><button class="btn sm ghost">Make home</button></form>{% endif %}
+          {% for p in feeds %}<span class="pill long{% if p.home %} accent{% endif %}">{% if p.href.is_empty() %}{{ p.title }}{% else %}<a href="{{ p.href }}">{{ p.title }}</a>{% endif %}{% if p.home %} · home{% endif %}
+            {% if can_edit && (feeds.len() > 1 || is_owner) %}<form class="inline-form" method="post" action="/nodes/{{ node_id }}/parents">{% call ui::csrf() %}<input type="hidden" name="action" value="remove"><input type="hidden" name="goal" value="{{ p.id }}"><button class="x" aria-label="Stop feeding {{ p.title }}">×</button></form>{% endif %}</span>
+            {% if can_edit && !p.home %}<form class="inline-form" method="post" action="/nodes/{{ node_id }}/parents">{% call ui::csrf() %}<input type="hidden" name="action" value="home"><input type="hidden" name="goal" value="{{ p.id }}"><button class="btn sm ghost">Make home</button></form>{% endif %}
           {% endfor %}
         </span></div>
       {% if can_edit && !parent_options.is_empty() %}
-      <form class="row row-top" method="post" action="/nodes/{{ node_id }}/parents"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
+      <form class="row" method="post" action="/nodes/{{ node_id }}/parents">{% call ui::csrf() %}<input type="hidden" name="action" value="add">
         <select name="goal" class="input grow" aria-label="Another goal this task feeds">{% for o in parent_options %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>
         <button class="btn sm">Add</button></form>
       {% endif %}
@@ -122,9 +117,9 @@
 
   {% if is_owner && !archived %}
   <section aria-labelledby="own-h">
-    <div class="section-head"><h2 id="own-h">Archive</h2></div>
-    <form class="card card-pad danger-zone inline" method="post" action="/nodes/{{ node_id }}/archive"><input type="hidden" name="csrf" value="{{ csrf }}">
-      <span class="grow desc xs muted">Deleted {{ retention }} days after archiving. You can restore it until then.</span><button class="btn sm danger">Archive task</button></form>
+    {% call ui::head("own-h", "Archive") %}
+    <form class="card pad danger cluster" method="post" action="/nodes/{{ node_id }}/archive">{% call ui::csrf() %}
+      <span class="desc xs muted">Deleted {{ retention }} days after archiving. You can restore it until then.</span><button class="btn sm danger">Archive task</button></form>
   </section>
   {% endif %}
   {% include "_history.html" %}

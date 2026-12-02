@@ -210,6 +210,8 @@ A plain-language walk-through of how the engine works today is in `docs/forecast
 - **Templates mirror the mock pages one to one.** The mocks become the reference: `styles.css`,
   `theme.js` and `app.js` carry over, and their markup is split into askama templates (a shared base
   with the top bar, plus one template per page).
+  *Since rewritten (2026-12-01) bottom-up: a layered stylesheet built on tokens, shared macros and
+  layouts for the markup. `docs/ui.md` records every page and state and how the layers fit.*
 - **`app.js` is split into native ES modules** (graph, risks, otp, focus, theme, forms). There is no
   build step, no framework and no bundler. Modules load only on pages that need them.
 - **Inline edits** (risk likelihood slider, status, estimate) save through `fetch` to small JSON

@@ -1,40 +1,41 @@
 {% extends "app.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Delete account{% endblock %}
 {% block main %}
 <main class="narrow">
   <nav class="crumbs"><a href="/settings">Settings</a> / Delete account</nav>
   <div class="page-head"><div><h1>Delete your account</h1><p class="sub">Your teams keep their work. Your Personal space is deleted.</p></div></div>
-  {% if let Some(e) = error %}<p class="form-error" role="alert">{{ e }}</p>{% endif %}
+  {% call ui::error(error) %}
 
   {% if last_admin %}
-  <div class="callout mb-12">You’re the only Administrator, so you can’t delete your account yet. <a href="/settings#roles-h">Make someone else an Administrator</a> first.</div>
+  <div class="callout above">You’re the only Administrator, so you can’t delete your account yet. <a href="/settings#roles-h">Make someone else an Administrator</a> first.</div>
   {% else %}
   <form method="post" action="/settings/delete">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% call ui::csrf() %}
     <section aria-labelledby="what-h">
-      <div class="section-head"><h2 id="what-h">What happens</h2></div>
+      {% call ui::head("what-h", "What happens") %}
       <ul class="list card">
         {% if leaving.is_empty() && ending.is_empty() %}
-        <li class="row small muted">You’re not in any team.</li>
+        <li class="row small muted"><span>You’re not in any team.</span></li>
         {% endif %}
         {% for t in leaving %}
-        <li class="row small">You leave <b>{{ t }}</b>. Your goals and tasks stay with the team.</li>
+        <li class="row small"><span>You leave <b>{{ t }}</b>. Your goals and tasks stay with the team.</span></li>
         {% endfor %}
         {% for t in ending %}
-        <li class="row small"><b>{{ t }}</b> is deleted with its goals and tasks: you’re its only member.</li>
+        <li class="row small"><span><b>{{ t }}</b> is deleted with its goals and tasks: you’re its only member.</span></li>
         {% endfor %}
-        <li class="row small">{% if personal == 0 %}Your Personal space is empty.{% else %}Your Personal space is <b>deleted</b>, with {{ personal }} goal{% if personal != 1 %}s and tasks{% else %} or task{% endif %}.{% endif %}</li>
+        <li class="row small"><span>{% if personal == 0 %}Your Personal space is empty.{% else %}Your Personal space is <b>deleted</b>, with {{ personal }} goal{% if personal != 1 %}s and tasks{% else %} or task{% endif %}.{% endif %}</span></li>
       </ul>
       <p class="xs faint mt-8">Your username stays in history and can’t be reused.</p>
     </section>
 
 
     <section aria-labelledby="cf-h">
-      <div class="section-head"><h2 id="cf-h">Confirm</h2></div>
-      <div class="card card-pad danger-zone">
-        <div class="field"><label for="cf-u">Type your username, <span class="mono">{{ username }}</span>, to confirm</label><input id="cf-u" name="confirm" class="input w-280" autocomplete="off" autocapitalize="none" required></div>
-        <div class="field"><label for="cf-p">Password</label><input id="cf-p" name="password" type="password" class="input w-280" autocomplete="current-password" required></div>
-        <div class="form-actions"><a class="btn ghost" href="/settings">Cancel</a><button class="btn danger">Delete account</button></div>
+      {% call ui::head("cf-h", "Confirm") %}
+      <div class="card pad danger">
+        <div class="field"><label for="cf-u">Type your username, <span class="mono">{{ username }}</span>, to confirm</label><input id="cf-u" name="confirm" class="input w-lg" autocomplete="off" autocapitalize="none" required></div>
+        <div class="field"><label for="cf-p">Password</label><input id="cf-p" name="password" type="password" class="input w-lg" autocomplete="current-password" required></div>
+        <div class="actions"><a class="btn ghost" href="/settings">Cancel</a><button class="btn danger">Delete account</button></div>
       </div>
     </section>
   </form>

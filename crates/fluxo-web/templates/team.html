@@ -1,12 +1,13 @@
 {% extends "app.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}{{ name }}{% endblock %}
 {% block main %}
 <main>
   <nav class="crumbs"><a href="/teams">Teams</a> / {{ name }}</nav>
-  {% if let Some(e) = error %}<p class="form-error" role="alert">{{ e }}</p>{% endif %}
-  {% if let Some(d) = done %}<p class="notice" role="status">{{ d }}</p>{% endif %}
+  {% call ui::error(error) %}
+  {% call ui::done(done) %}
 
-  <div class="page-head" id="top"><div class="grow">
+  <div class="page-head" id="top"><div>
     <span class="eyebrow">Team</span>
     <h1>{{ name }}</h1>
     <p class="sub">{% if !parent.is_empty() %}Beneath {{ parent }} · {% endif %}{{ members.len() }} member{% if members.len() != 1 %}s{% endif %}</p>
@@ -15,11 +16,11 @@
 
   {% if !pending_in.is_empty() %}
   <section aria-labelledby="pend-h">
-    <div class="section-head"><h2 id="pend-h">Offered to this team</h2><span class="hint">Accept to let everyone here read it</span></div>
+    {% call ui::head("pend-h", "Offered to this team", "Accept to let everyone here read it") %}
     <ul class="list card">
       {% for s in pending_in %}
-      <li class="row wrap"><span class="grow"><b>{{ s.goal }}</b> <span class="faint small">· from {{ s.team }}</span>{% if !s.why.is_empty() %}<br><span class="small muted">{{ s.why }}</span>{% endif %}</span>
-        <form method="post" action="/teams/shares/{{ s.id }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <li class="row wrap"><span class="desc"><span><b>{{ s.goal }}</b> <span class="faint small">· from {{ s.team }}</span></span>{% if !s.why.is_empty() %}<span class="line small muted">{{ s.why }}</span>{% endif %}</span>
+        <form method="post" action="/teams/shares/{{ s.id }}">{% call ui::csrf() %}
           <button class="btn sm ghost" name="answer" value="decline">Decline</button>
           <button class="btn sm primary" name="answer" value="accept">Accept</button></form></li>
       {% endfor %}
@@ -28,37 +29,37 @@
   {% endif %}
 
   <section id="members" aria-labelledby="members-h">
-    <div class="section-head"><h2 id="members-h">Members</h2><span class="hint">Anyone here can invite or remove members</span></div>
+    {% call ui::head("members-h", "Members", "Anyone here can invite or remove members") %}
     <ul class="list card">
       {% for m in members %}
-      <li class="person"><span class="avatar sm">{{ m.initials }}</span>
-        <span class="who">{{ m.username }}{% if m.me %} <span class="handle">· you</span>{% endif %} <span class="handle">· joined {{ m.joined }}</span></span>
-        {% if !m.me %}<form class="inline-form" method="post" action="/teams/{{ id }}" data-confirm="Remove {{ m.username }} from {{ name }}? Their goals and tasks here stay with the team."><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="user" value="{{ m.id }}"><button class="btn sm ghost">Remove</button></form>{% endif %}
+      <li class="row"><span class="avatar sm">{{ m.initials }}</span>
+        <span class="grow">{{ m.username }}{% if m.me %} <span class="handle">· you</span>{% endif %} <span class="handle">· joined {{ m.joined }}</span></span>
+        {% if !m.me %}<form class="inline-form" method="post" action="/teams/{{ id }}" data-confirm="Remove {{ m.username }} from {{ name }}? Their goals and tasks here stay with the team.">{% call ui::csrf() %}<input type="hidden" name="action" value="remove"><input type="hidden" name="user" value="{{ m.id }}"><button class="btn sm ghost">Remove</button></form>{% endif %}
       </li>
       {% endfor %}
     </ul>
   </section>
 
   <section id="invites" aria-labelledby="invites-h">
-    <div class="section-head"><h2 id="invites-h">Invitation links</h2><span class="hint">Each works once, for 14 days</span></div>
-    <div class="card card-pad">
+    {% call ui::head("invites-h", "Invitation links", "Each works once, for 14 days") %}
+    <div class="card pad">
       {% if let Some(l) = new_link %}
-      <div class="callout info mb-12"><label class="small" for="new-link"><b>Send this link to the person you’re inviting.</b> Copy it now: it won’t be shown again.</label>
-        <div class="inline mt-4"><input id="new-link" class="input mono grow" value="{{ l.1 }}" readonly autofocus><button class="btn sm js-only" type="button" data-copy="#new-link">Copy</button></div></div>
+      <div class="callout info above"><label for="new-link"><b>Send this link to the person you’re inviting.</b> Copy it now: it won’t be shown again.</label>
+        <div class="cluster mt-4"><input id="new-link" class="input mono grow" value="{{ l.1 }}" readonly autofocus><button class="btn sm js-only" type="button" data-copy="#new-link">Copy</button></div></div>
       {% endif %}
-      <form class="row wrap" method="post" action="/teams/{{ id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="invite">
-        <input name="note" class="input grow min-200" maxlength="200" placeholder="Note for them (optional)" aria-label="Note for the person invited">
+      <form class="cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="invite">
+        <input name="note" class="input grow" maxlength="200" placeholder="Note for them (optional)" aria-label="Note for the person invited">
         <button class="btn">Make a link</button></form>
       <p class="xs faint mt-8">They need a fluxo account to join.</p>
     </div>
     {% if !invites.is_empty() %}
-    <div class="card table-wrap mt-12">
+    <div class="card table-wrap">
       <table class="data stack">
         <thead><tr><th>Note</th><th>Made by</th><th>Made</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
         {% for i in invites %}
           <tr><td>{% if i.note.is_empty() %}<span class="faint">No note</span>{% else %}{{ i.note }}{% endif %}</td><td class="small" data-label="Made by">{{ i.by }}</td><td class="small" data-label="Made">{{ i.created }}</td><td class="small" data-label="Status">{{ i.status }}</td>
-            <td>{% if i.active %}<form method="post" action="/teams/{{ id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="revoke"><input type="hidden" name="invite" value="{{ i.id }}"><button class="btn sm ghost">Revoke</button></form>{% endif %}</td></tr>
+            <td>{% if i.active %}<form method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="revoke"><input type="hidden" name="invite" value="{{ i.id }}"><button class="btn sm ghost">Revoke</button></form>{% endif %}</td></tr>
         {% endfor %}
         </tbody>
       </table>
@@ -67,70 +68,70 @@
   </section>
 
   <section id="shares" aria-labelledby="shares-h">
-    <div class="section-head"><h2 id="shares-h">Shared goals</h2><span class="hint">Share a goal from its own page</span></div>
+    {% call ui::head("shares-h", "Shared goals", "Share a goal from its own page") %}
     <div class="card">
-      <h3 class="card-title small">Shared with this team</h3>
+      <h3 class="card-title">Shared with this team</h3>
       {% if shares_in.is_empty() %}<p class="row small muted">Nothing yet.</p>{% else %}
       <ul class="list">{% for s in shares_in %}<li class="row"><span class="grow"><a href="{{ s.href }}">{{ s.goal }}</a> <span class="faint small">· from {{ s.team }}</span></span>
-        <form method="post" action="/teams/shares/{{ s.id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="answer" value="stop"><button class="btn sm ghost">Stop</button></form></li>{% endfor %}</ul>{% endif %}
+        <form method="post" action="/teams/shares/{{ s.id }}">{% call ui::csrf() %}<input type="hidden" name="answer" value="stop"><button class="btn sm ghost">Stop</button></form></li>{% endfor %}</ul>{% endif %}
     </div>
-    <div class="card mt-12">
-      <h3 class="card-title small">Shared by this team</h3>
+    <div class="card">
+      <h3 class="card-title">Shared by this team</h3>
       {% if shares_out.is_empty() %}<p class="row small muted">Nothing yet.</p>{% else %}
       <ul class="list">{% for s in shares_out %}<li class="row"><span class="grow"><a href="{{ s.href }}">{{ s.goal }}</a> <span class="faint small">· with {{ s.team }}{% if s.pending %}, waiting for them to accept{% endif %}</span></span>
-        <form method="post" action="/teams/shares/{{ s.id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="answer" value="stop"><button class="btn sm ghost">{% if s.pending %}Withdraw{% else %}Stop{% endif %}</button></form></li>{% endfor %}</ul>{% endif %}
+        <form method="post" action="/teams/shares/{{ s.id }}">{% call ui::csrf() %}<input type="hidden" name="answer" value="stop"><button class="btn sm ghost">{% if s.pending %}Withdraw{% else %}Stop{% endif %}</button></form></li>{% endfor %}</ul>{% endif %}
     </div>
   </section>
 
   {% if !unowned.is_empty() %}
   <section id="unowned" aria-labelledby="unowned-h">
-    <div class="section-head"><h2 id="unowned-h">Without an owner</h2><span class="hint">Claim one to take it over</span></div>
+    {% call ui::head("unowned-h", "Without an owner", "Claim one to take it over") %}
     <ul class="list card">
       {% for u in unowned %}
       <li class="row wrap"><span class="grow">{% if u.href.is_empty() %}{{ u.title }}{% else %}<a href="{{ u.href }}">{{ u.title }}</a>{% endif %} <span class="faint small">· {{ u.kind }} · was {{ u.was }}{% if !u.since.is_empty() %}, since {{ u.since }}{% endif %}</span></span>
-        <form method="post" action="/teams/{{ id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="claim"><input type="hidden" name="node" value="{{ u.id }}"><button class="btn sm">Claim</button></form></li>
+        <form method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="claim"><input type="hidden" name="node" value="{{ u.id }}"><button class="btn sm">Claim</button></form></li>
       {% endfor %}
     </ul>
   </section>
   {% endif %}
 
   <section id="hierarchy" aria-labelledby="hierarchy-h">
-    <div class="section-head"><h2 id="hierarchy-h">Hierarchy</h2><span class="hint">Teams in the same hierarchy can share goals</span></div>
-    <div class="card card-pad">
+    {% call ui::head("hierarchy-h", "Hierarchy", "Teams in the same hierarchy can share goals") %}
+    <div class="card pad">
       <p class="small">{% if parent.is_empty() %}<b>{{ name }}</b> has no team above it.{% else %}<b>{{ name }}</b> sits beneath <b>{{ parent }}</b>.{% endif %}
         {% if children.is_empty() %}No teams sit beneath it.{% else %}Beneath it:
         {% for c in children %}{% if !loop.first %}, {% endif %}{% if c.2 %}<a href="/teams/{{ c.0 }}">{{ c.1 }}</a>{% else %}{{ c.1 }}{% endif %}{% endfor %}.{% endif %}</p>
       <p class="small mt-8"><a href="/teams?parent={{ id }}#new-h">+ New team beneath {{ name }}</a></p>
     </div>
     {% if !moves.is_empty() %}
-    <ul class="list card mt-12">
+    <ul class="list card">
       {% for m in moves %}
-      <li class="row wrap"><span class="grow small">{{ m.text }}<br><span class="xs faint">{{ m.status }}</span></span>
-        <form method="post" action="/teams/moves/{{ m.id }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <li class="row wrap"><span class="desc small">{{ m.text }}<span class="line xs faint">{{ m.status }}</span></span>
+        <form method="post" action="/teams/moves/{{ m.id }}">{% call ui::csrf() %}
           {% if m.can_approve %}<button class="btn sm ghost" name="answer" value="decline">Decline</button><button class="btn sm primary" name="answer" value="approve">Approve</button>{% endif %}
           {% if m.can_cancel %}<button class="btn sm ghost" name="answer" value="cancel">Withdraw</button>{% endif %}</form></li>
       {% endfor %}
     </ul>
     {% endif %}
     {% if !move_targets.is_empty() || has_parent %}
-    <form class="card card-pad mt-12" method="post" action="/teams/{{ id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="propose">
+    <form class="card pad" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="propose">
       <div class="field"><label for="mv-target">Propose a new place for {{ name }}</label>
         <select id="mv-target" name="target" class="input" aria-describedby="mv-hint">
           {% if has_parent %}<option value="none">No team above it (leave its parent)</option>{% endif %}
           {% for o in move_targets %}<option value="{{ o.value }}">Beneath {{ o.label }}</option>{% endfor %}
         </select>
         <p class="help" id="mv-hint">Another member of each team must approve. Shares the new place doesn’t allow will end.</p></div>
-      <div class="form-actions"><button class="btn">Propose</button></div>
+      {% call ui::save("Propose") %}
     </form>
     {% endif %}
   </section>
 
   <section id="policy" aria-labelledby="policy-h">
-    <div class="section-head"><h2 id="policy-h">Policy</h2><span class="hint">Who {{ name }} shares with, and who sees its name</span></div>
-    <form class="card card-pad" method="post" action="/teams/{{ id }}/policy" data-policy-form autocomplete="off">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% call ui::head("policy-h", "Policy", "Who {} shares with, and who sees its name"|format(name)) %}
+    <form class="card pad" method="post" action="/teams/{{ id }}/policy" data-policy-form autocomplete="off">
+      {% call ui::csrf() %}
       <label class="check small"><input type="checkbox" name="inherit_all" value="1" data-inherit-all{% if inherit_all %} checked{% endif %}{% if !can_inherit %} disabled{% endif %}><span><b>Inherit everything from {{ inherit_from }}</b>, including later changes there.</span></label>
-      {% if !can_inherit %}<p class="xs faint inherit-off">{{ name }} has no team above it, so there’s nothing to inherit.</p>{% endif %}
+      {% if !can_inherit %}<p class="xs faint under-check">{{ name }} has no team above it, so there’s nothing to inherit.</p>{% endif %}
       <p class="small muted mt-12">Rows are about other teams, by where they sit relative to the team the policy applies to: {{ name }}, and any team beneath that inherits it.</p>
       <div class="table-wrap mt-8">
         <table class="data policy stack">
@@ -153,8 +154,8 @@
       <fieldset class="approve mt-16{% if accept_inherited %} inherited{% endif %}">
         <legend class="small"><b>When another team shares a goal with {{ name }}</b></legend>
         <label class="check small"><input type="checkbox" name="accept" value="1" data-row="accept" data-up="{{ up_accept }}"{% if accept %} checked{% endif %}><span>A member must approve it first. It waits on this page until someone accepts or declines it.</span></label>
-        <p class="xs faint approve-off">Unticked, every member can read it as soon as it’s shared.</p>
-        <label class="check xs inherit-row"><input type="checkbox" name="inherit_accept" value="1" data-inherit-row="accept"{% if accept_inherited %} checked{% endif %}{% if !can_inherit %} disabled{% endif %}><span>Inherited</span></label>
+        <p class="xs faint under-check">Unticked, every member can read it as soon as it’s shared.</p>
+        <label class="check xs under-check muted"><input type="checkbox" name="inherit_accept" value="1" data-inherit-row="accept"{% if accept_inherited %} checked{% endif %}{% if !can_inherit %} disabled{% endif %}><span>Inherited</span></label>
       </fieldset>
 
       <h3 class="small mt-20">Limits for {{ name }} and every team beneath it</h3>
@@ -163,33 +164,33 @@
       <label class="check small mt-8"><input type="checkbox" name="ceil_names" value="1"{% if ceil_names %} checked{% endif %}><span><b>Names</b> in this part of the hierarchy are seen only from inside it.</span></label>
       <p class="xs faint mt-8">Teams beneath can’t loosen these.</p>
       {% if !ceilings_above.is_empty() %}
-      <div class="callout info mt-12 small">{% for c in ceilings_above %}<p>{{ c }}</p>{% endfor %}<p>These apply here too.</p></div>
+      <div class="callout info mt-12">{% for c in ceilings_above %}<p>{{ c }}</p>{% endfor %}<p>These apply here too.</p></div>
       {% endif %}
 
       <div class="preview mt-16" id="policy-preview" aria-live="polite" hidden></div>
-      <div class="form-actions"><button class="btn no-js" formaction="/teams/{{ id }}/policy/preview">Preview changes</button><button class="btn primary">Save policy</button></div>
+      <div class="actions"><button class="btn no-js" formaction="/teams/{{ id }}/policy/preview">Preview changes</button><button class="btn primary">Save policy</button></div>
       <p class="xs faint">Changes apply when you save, here and in teams that inherit them. Shares they no longer allow end.</p>
     </form>
   </section>
 
   <section id="settings" aria-labelledby="settings-h">
-    <div class="section-head"><h2 id="settings-h">Name</h2></div>
-    <form class="card card-pad row wrap" method="post" action="/teams/{{ id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="rename">
-      <label class="sr-only" for="tm-name">Team name</label><input id="tm-name" name="name" class="input grow min-200" value="{{ name }}" maxlength="60" required>
+    {% call ui::head("settings-h", "Name") %}
+    <form class="card pad cluster" method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="rename">
+      <label class="sr-only" for="tm-name">Team name</label><input id="tm-name" name="name" class="input grow" value="{{ name }}" maxlength="60" required>
       <button class="btn">Rename</button></form>
   </section>
 
   <section id="leave" aria-labelledby="leave-h">
-    <div class="section-head"><h2 id="leave-h">Leave</h2></div>
-    <div class="card card-pad danger-zone">
+    {% call ui::head("leave-h", "Leave") %}
+    <div class="card pad danger">
       {% if sole %}
-      <form method="post" action="/teams/{{ id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="leave">
+      <form method="post" action="/teams/{{ id }}">{% call ui::csrf() %}<input type="hidden" name="action" value="leave">
         <p class="small">You’re the only member. Leaving <b>deletes the team and all its goals and tasks</b>.</p>
-        <div class="field mt-12"><label for="lv-c">Type <span class="mono">{{ name }}</span> to confirm</label><input id="lv-c" name="confirm" class="input w-280" autocomplete="off" required></div>
-        <div class="form-actions"><button class="btn danger">Leave and end the team</button></div></form>
+        <div class="field mt-12"><label for="lv-c">Type <span class="mono">{{ name }}</span> to confirm</label><input id="lv-c" name="confirm" class="input w-lg" autocomplete="off" required></div>
+        <div class="actions"><button class="btn danger">Leave and end the team</button></div></form>
       {% else %}
-      <form class="inline" method="post" action="/teams/{{ id }}" data-confirm="Leave {{ name }}? Your goals and tasks here stay with the team."><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="leave">
-        <span class="grow desc"><b class="small">Leave {{ name }}</b><br><span class="xs muted">Your goals and tasks stay with the team.</span></span>
+      <form class="cluster" method="post" action="/teams/{{ id }}" data-confirm="Leave {{ name }}? Your goals and tasks here stay with the team.">{% call ui::csrf() %}<input type="hidden" name="action" value="leave">
+        {% call ui::desc("Leave {}"|format(name), "Your goals and tasks stay with the team.") %}
         <button class="btn sm danger">Leave team</button></form>
       {% endif %}
     </div>

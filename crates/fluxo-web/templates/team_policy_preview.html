@@ -1,12 +1,13 @@
 {% extends "app.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Policy preview · {{ name }}{% endblock %}
 {% block main %}
 <main class="narrow">
   <nav class="crumbs"><a href="/teams">Teams</a> / <a href="/teams/{{ id }}">{{ name }}</a> / Policy preview</nav>
   <div class="page-head"><div><h1>Preview: {{ name }}’s policy</h1><p class="sub">Nothing has changed yet.</p></div></div>
   <div class="preview">{% include "_policy_impact.html" %}</div>
-  <form class="form-actions" method="post" action="/teams/{{ id }}/policy">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
+  <form class="actions" method="post" action="/teams/{{ id }}/policy">
+    {% call ui::csrf() %}
     {% for f in fields %}<input type="hidden" name="{{ f.0 }}" value="{{ f.1 }}">{% endfor %}
     <a class="btn ghost" href="/teams/{{ id }}#policy-h">Back without saving</a>
     <button class="btn primary">Save policy</button>

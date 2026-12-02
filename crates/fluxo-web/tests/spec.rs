@@ -730,7 +730,7 @@ async fn g5_server_errors_say_nothing_more() {
 #[tokio::test]
 async fn g18_every_page_ends_with_the_source_footer() {
     const FOOTER: &str = "<footer class=\"site-footer\"><a href=\"https://github.com/rri/fluxo\" rel=\"noopener\">github.com/rri/fluxo</a>\
-                          <span class=\"dot\" aria-hidden=\"true\">·</span><span>Source code licensed under AGPL-3.0</span></footer>";
+                          <span class=\"sep\" aria-hidden=\"true\"></span><span>Source code licensed under AGPL-3.0</span></footer>";
     let (app, _) = with_ada(false).await;
     let ada = sign_in(&app, "ada", None).await;
     let g = goal(&app, &ada, "Launch", None).await;
@@ -1126,7 +1126,7 @@ async fn gp7_only_archive_sits_in_the_red_box() {
     let ada = sign_in(&app, "ada", None).await;
     let g = goal(&app, &ada, "Launch", None).await;
     let page = send(&app, "GET", &format!("/goals/{g}"), Some(&ada), None).await.body;
-    let red = page.find("danger-zone").expect("Archive has its red box");
+    let red = page.find("card pad danger").expect("Archive has its red box");
     assert!(page.find("Mark achieved").unwrap() < red, "Mark achieved comes before, outside the red box");
     let rest = &page[red..];
     let box_end = rest.find("</div>").unwrap();

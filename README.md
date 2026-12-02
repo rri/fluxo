@@ -19,6 +19,7 @@ Read more:
 
 - How each page and state should behave, with the rule IDs the tests cite: [`docs/spec.md`](docs/spec.md)
   (and which tests cover each rule: [`docs/spec-coverage.md`](docs/spec-coverage.md))
+- Every page and its states, and how the markup and styles are layered: [`docs/ui.md`](docs/ui.md)
 - How forecasts and Focus gains are calculated: [`docs/forecasting.md`](docs/forecasting.md)
 - Decisions made while building it: [`docs/implementation-plan.md`](docs/implementation-plan.md)
 - What it defends against, and the risks it accepts: [`docs/threat-model.md`](docs/threat-model.md)

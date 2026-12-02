@@ -1,21 +1,15 @@
 {% extends "app.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}{{ title }}{% endblock %}
 {% block main %}
 <main>
-  <nav class="crumbs">{% for c in crumbs %}{% if !loop.first %} / {% endif %}{% if c.href.is_empty() %}{{ c.title }}{% else %}<a href="{{ c.href }}">{{ c.title }}</a>{% endif %}{% endfor %}</nav>
-
-  {% if let Some(e) = error %}<p class="form-error" role="alert">{{ e }}</p>{% endif %}
-  {% if archived %}
-  <div class="callout mb-12 inline"><span class="grow">Archived. It will be deleted on {{ purge_on }} unless you restore it.</span>
-    <form method="post" action="/nodes/{{ id }}/restore"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm">Restore</button></form>
-  </div>
-  {% endif %}
+  {% include "_node_top.html" %}
 
   <div class="plaque" id="top">
     <span class="eyebrow">{% include "mark.html" %}Goal</span>
     <h1>{{ title }}</h1>
     {% if !why.is_empty() %}<p class="why">{{ why }}</p>{% else if is_owner && !archived %}<p class="why missing"><a href="#g-why">Say why this goal matters</a></p>{% endif %}
-    <div class="meta">
+    <div class="cluster pills">
       <span class="pill space-pill">{{ space }}</span>
       <span class="pill">Owner: {{ owner }}</span>
       <span class="pill{% if coverage == "full" %} green{% else %} amber{% endif %}">Coverage {{ coverage }}</span>
@@ -23,29 +17,29 @@
       {% if let Some(a) = achieved %}<span class="pill accent">Achieved {{ a }}</span>{% endif %}
       <span class="pill">{{ steps.len() }} step{% if steps.len() != 1 %}s{% endif %}</span>
     </div>
-    {% if !archived %}<div class="actions">{% if is_owner %}<a class="btn" href="#edit">Edit goal</a>{% endif %}{% if can_edit %}<a class="btn primary" href="#add">+ Add a step</a>{% endif %}</div>{% endif %}
+    {% if !archived %}<div class="cluster buttons">{% if is_owner %}<a class="btn" href="#edit">Edit goal</a>{% endif %}{% if can_edit %}<a class="btn primary" href="#add">+ Add a step</a>{% endif %}</div>{% endif %}
     <p class="stamp">{{ stamp }}</p>
   </div>
 
   {% if suggest_achieved %}
-  <form class="callout info mb-12 inline" method="post" action="/goals/{{ id }}/achieved">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="achieved" value="1">
+  <form class="callout info row above" method="post" action="/goals/{{ id }}/achieved">
+    {% call ui::csrf() %}<input type="hidden" name="achieved" value="1">
     <span class="grow">Every step is done. Is the goal itself achieved?</span><button class="btn sm primary">Mark achieved</button>
   </form>
   {% endif %}
 
   {% if let Some(b) = band %}
   <section aria-labelledby="fc-h">
-    <div class="section-head"><h2 id="fc-h">Forecast</h2><span class="hint">{{ b.runs }} · updated {{ b.updated }}</span></div>
+    {% call ui::head("fc-h", "Forecast", "{} · updated {}"|format(b.runs, b.updated)) %}
     {% if b.nebulous %}
-    <div class="forecast forecast-3">
+    <div class="figures three">
       <div><div class="k">Finish</div><div class="v">nebulous</div><div class="d">coverage is low</div></div>
       <div><div class="k">Known work, P50</div><div class="v">{{ b.p50 }}</div><div class="d">before what isn’t broken down yet</div></div>
       <div><div class="k">Risk exposure</div><div class="v amber-text">{{ b.exposure }}</div><div class="d">expected added time</div></div>
     </div>
     <p class="small muted mt-8">No dates until its steps cover the whole goal. Add the missing steps, then set coverage to Full.</p>
     {% else %}
-    <div class="forecast">
+    <div class="figures">
       <div><div class="k">P50 finish</div><div class="v">{{ b.p50 }}</div><div class="d">half of runs finish by</div></div>
       <div><div class="k">P85 finish</div><div class="v">{{ b.p85 }}</div><div class="d">85% of runs finish by</div></div>
       <div><div class="k">Spread</div><div class="v">{{ b.spread }}</div><div class="d">P50 → P85, working days</div></div>
@@ -53,23 +47,23 @@
     </div>
     <div class="dist">{{ b.chart|safe }}</div>
     {% if !unsized_goals.is_empty() %}
-    <p class="callout mt-12 small">{{ unsized_goals.len() }} goal{% if unsized_goals.len() != 1 %}s{% endif %} beneath it {% if unsized_goals.len() != 1 %}aren’t{% else %}isn’t{% endif %} sized or broken down, so these dates leave {% if unsized_goals.len() != 1 %}them{% else %}it{% endif %} out:
+    <p class="callout mt-12">{{ unsized_goals.len() }} goal{% if unsized_goals.len() != 1 %}s{% endif %} beneath it {% if unsized_goals.len() != 1 %}aren’t{% else %}isn’t{% endif %} sized or broken down, so these dates leave {% if unsized_goals.len() != 1 %}them{% else %}it{% endif %} out:
       {% for u in unsized_goals %}{% if !loop.first %}, {% endif %}{% if u.href.is_empty() %}{{ u.title }}{% else %}<a href="{{ u.href }}">{{ u.title }}</a>{% endif %}{% endfor %}.</p>
     {% endif %}
-    <p class="xs faint dist-axis"><span>Next working day</span><span>Dates use {{ b.calendar_owner }} working calendar</span></p>
+    <p class="axis"><span>Next working day</span><span>Dates use {{ b.calendar_owner }} working calendar</span></p>
     {% endif %}
   </section>
   {% endif %}
 
   <section id="path" aria-labelledby="path-h">
-    <div class="section-head"><h2 id="path-h">The path</h2></div>
+    {% call ui::head("path-h", "The path") %}
     {% if steps.is_empty() %}
-    <div class="card card-pad empty"><p><b>No steps yet.</b></p><p class="small muted">Add the goals and tasks it takes{% if size_min.is_empty() %}, or give it a rough size so forecasts can include it{% else %}. Until then, forecasts use its rough size{% endif %}.</p>
+    <div class="card pad empty"><p><b>No steps yet.</b></p><p class="small muted">Add the goals and tasks it takes{% if size_min.is_empty() %}, or give it a rough size so forecasts can include it{% else %}. Until then, forecasts use its rough size{% endif %}.</p>
       {% if can_edit %}
-      <form class="inline center-row mt-12" method="post" action="/goals/{{ id }}/size">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
+      <form class="cluster centered mt-12" method="post" action="/goals/{{ id }}/size">
+        {% call ui::csrf() %}
         <span class="small">Rough size: about</span>
-        <input name="min" class="input num w-56" value="{{ size_min }}" inputmode="decimal" aria-label="At least, working days">–<input name="max" class="input num w-56" value="{{ size_max }}" inputmode="decimal" aria-label="At most, working days"><span class="small">working days</span>
+        <input name="min" class="input num w-xs" value="{{ size_min }}" inputmode="decimal" aria-label="At least, working days">–<input name="max" class="input num w-xs" value="{{ size_max }}" inputmode="decimal" aria-label="At most, working days"><span class="small">working days</span>
         <button class="btn sm">{% if size_min.is_empty() %}Set size{% else %}Update{% endif %}</button>
       </form>
       {% endif %}
@@ -81,7 +75,7 @@
       {% if !gap.is_empty() %}<span><i class="lg-box"></i>Unknown work</span>{% endif %}
       <span>Left bar = criticality %</span>
     </div>
-    <div class="card pad-20"><div class="graph-scroll"><div class="graph">
+    <div class="card graph-card"><div class="graph-scroll"><div class="graph">
       <ol class="path-list">
         <li data-id="goal" data-deps="{{ anchor_deps }}{% if !gap.is_empty() %} gap{% endif %}" data-path="1" data-wide="1">
           <a class="node anchor" href="#top"><span class="n-kind">Goal</span><span class="n-title">{{ title }}</span><span class="n-meta"><span>coverage {{ coverage }}</span></span></a>
@@ -105,15 +99,15 @@
         {% endif %}
       </ol>
     </div></div>
-    <div class="axis-note"><span>↑ finishes last</span><span class="hover-only">Hover a step to trace it</span><span>↓ starts first</span></div></div>
+    <div class="axis mt-12"><span>↑ finishes last</span><span class="hover-only">Hover a step to trace it</span><span>↓ starts first</span></div></div>
     {% endif %}
   </section>
 
   {% if can_edit %}
   <section id="add" aria-labelledby="add-h">
-    <div class="section-head"><h2 id="add-h">Add a step</h2></div>
-    <form class="card card-pad" method="post" action="/goals/{{ id }}/steps">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% call ui::head("add-h", "Add a step") %}
+    <form class="card pad" method="post" action="/goals/{{ id }}/steps">
+      {% call ui::csrf() %}
       <div class="field"><label for="st-t">Title</label><input id="st-t" name="title" class="input" maxlength="200" required></div>
       <div class="field"><span class="label">It’s a</span>
         <span class="seg" role="radiogroup" aria-label="Kind of step">
@@ -121,7 +115,7 @@
           <input type="radio" name="kind" id="k-goal" value="goal" data-kind-toggle><label for="k-goal">Goal</label>
         </span></div>
       <fieldset class="kind-fields" data-kind="task"><legend class="label">For a task</legend>
-        <div class="inline"><label for="st-e" class="small">Likely duration</label><input id="st-e" name="estimate" class="input num" inputmode="decimal" placeholder="3"><span class="small muted">working days</span>
+        <div class="cluster"><label for="st-e" class="small">Likely duration</label><input id="st-e" name="estimate" class="input num" inputmode="decimal" placeholder="3"><span class="small muted">working days</span>
           <span class="seg" role="radiogroup" aria-label="Clarity">
             <input type="radio" name="clarity" id="c-l" value="low"><label for="c-l">Low clarity</label>
             <input type="radio" name="clarity" id="c-m" value="medium" checked><label for="c-m">Medium</label>
@@ -130,9 +124,9 @@
       </fieldset>
       <fieldset class="kind-fields" data-kind="goal"><legend class="label">For a goal</legend>
         <div class="field"><label for="st-w">Why it matters</label><textarea id="st-w" name="why" class="input" maxlength="2000" data-goal-required placeholder="The outcome this unlocks, in a sentence or two."></textarea></div>
-        <div class="inline mb-12"><span class="small">Rough size (optional): about</span>
-          <input name="size_min" class="input num w-56" inputmode="decimal" aria-label="Rough size, at least, working days">–<input name="size_max" class="input num w-56" inputmode="decimal" aria-label="Rough size, at most, working days"><span class="small muted">working days</span></div>
-        <span class="seg" role="radiogroup" aria-label="Coverage">
+        <div class="cluster"><span class="small">Rough size (optional): about</span>
+          <input name="size_min" class="input num w-xs" inputmode="decimal" aria-label="Rough size, at least, working days">–<input name="size_max" class="input num w-xs" inputmode="decimal" aria-label="Rough size, at most, working days"><span class="small muted">working days</span></div>
+        <span class="seg mt-12" role="radiogroup" aria-label="Coverage">
           <input type="radio" name="coverage" id="cv-l" value="low" checked><label for="cv-l">Low coverage</label>
           <input type="radio" name="coverage" id="cv-p" value="partial"><label for="cv-p">Partial</label>
           <input type="radio" name="coverage" id="cv-f" value="full"><label for="cv-f">Full</label>
@@ -142,14 +136,14 @@
       <div class="field"><label for="st-n">It needs (optional)</label>
         <select id="st-n" name="needs" class="input"><option value="">Nothing yet</option>{% for o in sibling_options %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select></div>
       {% endif %}
-      <div class="form-actions"><button class="btn primary">Add step</button></div>
+      <div class="actions"><button class="btn primary">Add step</button></div>
     </form>
   </section>
   {% endif %}
 
   {% if !path_risks.is_empty() %}
   <section aria-labelledby="pr-h">
-    <div class="section-head"><h2 id="pr-h">Top risks on the path</h2><span class="hint">by expected delay</span></div>
+    {% call ui::head("pr-h", "Top risks on the path", "by expected delay") %}
     <ul class="list card">{% for r in path_risks %}<li class="row"><span class="grow">{{ r.title }} <span class="faint small">· <a href="{{ r.node_href }}#risks">{{ r.node_title }}</a></span></span><span class="pill amber num">{{ r.likelihood }}% · {{ r.impact }}</span></li>{% endfor %}</ul>
   </section>
   {% endif %}
@@ -160,15 +154,15 @@
 
   {% if !personal && (can_share || !shares.is_empty()) %}
   <section id="sharing" aria-labelledby="sharing-h">
-    <div class="section-head"><h2 id="sharing-h">Shared with other teams</h2><span class="hint">They can read and watch it, not change it</span></div>
+    {% call ui::head("sharing-h", "Shared with other teams", "They can read and watch it, not change it") %}
     <ul class="list card">
       {% for s in shares %}<li class="row"><span class="grow">{{ s.1 }}{% if s.2 %} <span class="pill outline">waiting for them to accept</span>{% endif %}</span>
-        <form method="post" action="/teams/shares/{{ s.0 }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="answer" value="stop"><button class="btn sm ghost">{% if s.2 %}Withdraw{% else %}Stop sharing{% endif %}</button></form></li>{% endfor %}
+        <form method="post" action="/teams/shares/{{ s.0 }}">{% call ui::csrf() %}<input type="hidden" name="answer" value="stop"><button class="btn sm ghost">{% if s.2 %}Withdraw{% else %}Stop sharing{% endif %}</button></form></li>{% endfor %}
       {% if shares.is_empty() %}<li class="row small muted">Only your team can see it.</li>{% endif %}
       {% if can_share %}
-      <li>{% if share_targets.is_empty() %}<p class="small muted">No teams to share with. Only teams in your team’s hierarchy whose policy allows it appear here.</p>{% else %}
-        <form class="row wrap" method="post" action="/nodes/{{ id }}/share"><input type="hidden" name="csrf" value="{{ csrf }}">
-        <select name="to" class="input grow min-200" aria-label="Team to share with">{% for o in share_targets %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>
+      <li>{% if share_targets.is_empty() %}<p class="row small muted">No teams to share with. Only teams in your team’s hierarchy whose policy allows it appear here.</p>{% else %}
+        <form class="row wrap" method="post" action="/nodes/{{ id }}/share">{% call ui::csrf() %}
+        <select name="to" class="input grow" aria-label="Team to share with">{% for o in share_targets %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>
         <button class="btn">Share</button></form>{% endif %}</li>
       {% endif %}
     </ul>
@@ -180,10 +174,10 @@
     {% if !feeds.is_empty() || (can_edit && !parent_options.is_empty()) %}
     <ul class="list card">
       {% for p in feeds %}<li class="row"><span class="grow">{% if p.href.is_empty() %}{{ p.title }}{% else %}<a href="{{ p.href }}">{{ p.title }}</a>{% endif %}{% if p.home %} <span class="pill accent">home</span>{% endif %}</span>
-        {% if can_edit %}{% if !p.home %}<form method="post" action="/nodes/{{ node_id }}/parents"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="home"><input type="hidden" name="goal" value="{{ p.id }}"><button class="btn sm ghost">Make home</button></form>{% endif %}
-        <form method="post" action="/nodes/{{ node_id }}/parents"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="goal" value="{{ p.id }}"><button class="btn sm ghost">Remove</button></form>{% endif %}</li>{% endfor %}
+        {% if can_edit %}{% if !p.home %}<form method="post" action="/nodes/{{ node_id }}/parents">{% call ui::csrf() %}<input type="hidden" name="action" value="home"><input type="hidden" name="goal" value="{{ p.id }}"><button class="btn sm ghost">Make home</button></form>{% endif %}
+        <form method="post" action="/nodes/{{ node_id }}/parents">{% call ui::csrf() %}<input type="hidden" name="action" value="remove"><input type="hidden" name="goal" value="{{ p.id }}"><button class="btn sm ghost">Remove</button></form>{% endif %}</li>{% endfor %}
       {% if can_edit && !parent_options.is_empty() %}
-      <li><form class="row" method="post" action="/nodes/{{ node_id }}/parents"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
+      <li><form class="row" method="post" action="/nodes/{{ node_id }}/parents">{% call ui::csrf() %}<input type="hidden" name="action" value="add">
         <select name="goal" class="input grow" aria-label="Goal this one also feeds">{% for o in parent_options %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>
         <button class="btn sm">Add</button></form></li>
       {% endif %}
@@ -193,15 +187,15 @@
 
   {% if is_owner %}
   <section id="edit" aria-labelledby="edit-h">
-    <div class="section-head"><h2 id="edit-h">Goal settings</h2></div>
-    <form class="card card-pad" method="post" action="/goals/{{ id }}/statement">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% call ui::head("edit-h", "Goal settings") %}
+    <form class="card pad" method="post" action="/goals/{{ id }}/statement">
+      {% call ui::csrf() %}
       <div class="field"><label for="g-title">Goal headline</label><input id="g-title" name="title" class="input" value="{{ title }}" maxlength="200" required></div>
       <div class="field"><label for="g-why">Why it matters</label><textarea id="g-why" name="why" class="input" maxlength="2000" required>{{ why }}</textarea></div>
-      <div class="form-actions"><button class="btn">Save</button></div>
+      {% call ui::save() %}
     </form>
-    <form class="card card-pad mt-12" method="post" action="/goals/{{ id }}/shape">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
+    <form class="card pad" method="post" action="/goals/{{ id }}/shape">
+      {% call ui::csrf() %}
       <div class="field"><span class="label">Coverage: do the steps beneath add up to this goal?</span>
         <span class="seg" role="radiogroup" aria-label="Coverage">
           <input type="radio" name="coverage" id="gc-l" value="low"{% if coverage == "low" %} checked{% endif %}><label for="gc-l">Low</label>
@@ -210,34 +204,34 @@
         </span>
         <span class="help">Choose Full once the steps beneath cover everything the goal needs.</span></div>
       {% if personal %}{% if private_here %}<input type="hidden" name="private" value="1">{% endif %}{% else %}
-      <label class="check small mt-12"><input type="checkbox" name="private" value="1"{% if private_here %} checked{% endif %}><span><b>Private.</b> Only people with a role here see it and what’s beneath it. Private goals can’t be shared.</span></label>{% endif %}
-      <div class="form-actions"><button class="btn">Save</button></div>
+      <label class="check small mt-16"><input type="checkbox" name="private" value="1"{% if private_here %} checked{% endif %}><span><b>Private.</b> Only people with a role here see it and what’s beneath it. Private goals can’t be shared.</span></label>{% endif %}
+      {% call ui::save() %}
     </form>
-    <div class="card card-pad mt-12">
+    <div class="card pad">
       {% if let Some(a) = achieved %}
-      <form class="inline" method="post" action="/goals/{{ id }}/achieved"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="achieved" value="0">
+      <form class="cluster" method="post" action="/goals/{{ id }}/achieved">{% call ui::csrf() %}<input type="hidden" name="achieved" value="0">
         <span class="grow small">Achieved {{ a }}.</span><button class="btn sm">Reopen</button></form>
       {% else %}
-      <form class="inline" method="post" action="/goals/{{ id }}/achieved"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="achieved" value="1">
+      <form class="cluster" method="post" action="/goals/{{ id }}/achieved">{% call ui::csrf() %}<input type="hidden" name="achieved" value="1">
         <span class="grow small">Outcome reached?</span><button class="btn sm">Mark achieved</button></form>
       {% endif %}
     </div>
     {% if personal && !archived && feeds.is_empty() %}
-    <div class="card card-pad mt-12" id="move">
+    <div class="card pad" id="move">
       {% if move_targets.is_empty() %}
-      <p class="small"><b id="move-h">Move into a team</b><br><span class="xs muted">Only you can see it. <a href="/teams">Create or join a team</a> to work on it with others.</span></p>
+      <p class="desc"><b class="small" id="move-h">Move into a team</b><span class="line xs muted">Only you can see it. <a href="/teams">Create or join a team</a> to work on it with others.</span></p>
       {% else %}
-      <form class="inline" method="post" action="/goals/{{ id }}/move"><input type="hidden" name="csrf" value="{{ csrf }}">
-        <span class="grow desc"><b class="small" id="move-h">Move into a team</b><br><span class="xs muted">The whole team will see it and everything beneath it. You can’t move it back.</span></span>
-        <select name="team" class="input input-sm w-auto" aria-label="Team">{% for o in move_targets %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>
+      <form class="cluster" method="post" action="/goals/{{ id }}/move">{% call ui::csrf() %}
+        <span class="desc"><b class="small" id="move-h">Move into a team</b><span class="line xs muted">The whole team will see it and everything beneath it. You can’t move it back.</span></span>
+        <select name="team" class="input sm w-auto" aria-label="Team">{% for o in move_targets %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>
         <button class="btn sm">Move</button></form>
       {% endif %}
     </div>
     {% endif %}
     {% if !archived %}
-    <div class="card card-pad mt-12 danger-zone">
-      <form class="inline" method="post" action="/nodes/{{ id }}/archive"><input type="hidden" name="csrf" value="{{ csrf }}">
-        <span class="grow desc"><b class="small">Archive</b><br><span class="xs muted">Deleted {{ retention }} days after archiving. You can restore it until then.</span></span><button class="btn sm danger">Archive goal</button></form>
+    <div class="card pad danger">
+      <form class="cluster" method="post" action="/nodes/{{ id }}/archive">{% call ui::csrf() %}
+        {% call ui::desc("Archive", "Deleted {} days after archiving. You can restore it until then."|format(retention)) %}<button class="btn sm danger">Archive goal</button></form>
     </div>
     {% endif %}
   </section>
@@ -245,9 +239,9 @@
 
   {% if !archived_steps.is_empty() %}
   <section id="archived" aria-labelledby="arch-h">
-    <div class="section-head"><h2 id="arch-h">Archived steps</h2></div>
+    {% call ui::head("arch-h", "Archived steps") %}
     <ul class="list card">{% for a in archived_steps %}<li class="row"><a class="grow" href="{{ a.2 }}">{{ a.1 }}</a>
-      <form method="post" action="/nodes/{{ a.0 }}/restore"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm">Restore</button></form></li>{% endfor %}</ul>
+      <form method="post" action="/nodes/{{ a.0 }}/restore">{% call ui::csrf() %}<button class="btn sm">Restore</button></form></li>{% endfor %}</ul>
   </section>
   {% endif %}
   {% include "_history.html" %}

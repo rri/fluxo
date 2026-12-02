@@ -216,7 +216,7 @@ pub(crate) fn error_page(heading: &str, text: &str) -> String {
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
          <title>{heading} · fluxo</title><link rel=\"icon\" href=\"/static/favicon.svg\"><link rel=\"stylesheet\" href=\"/static/styles.css\"></head>\
-         <body><main class=\"auth auth-main\"><div class=\"auth-card\"><a class=\"wordmark\" href=\"/\">{mark}fluxo</a><h1>{heading}</h1><p class=\"lede\">{text}</p>\
+         <body><main class=\"auth\"><div class=\"auth-card\"><a class=\"wordmark\" href=\"/\">{mark}fluxo</a><h1>{heading}</h1><p class=\"lede\">{text}</p>\
          <p class=\"auth-foot\"><a href=\"/\">Go to Focus</a></p></div></main>{footer}</body></html>"
     )
 }

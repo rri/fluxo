@@ -1,31 +1,24 @@
-{% extends "app.html" %}
+{% extends "decision.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Join a team{% endblock %}
-{% block main %}
-<main class="narrow">
-  <nav class="crumbs"><a href="/teams">Teams</a> / Invitation</nav>
-  <div class="card card-pad">
-    {% if !usable %}
-    <h1>This link can’t be used</h1>
-    <p class="small muted mt-8">Ask a member of the team for a new one.</p>
-    {% else if already %}
-    <h1>You’re already in {{ team }}</h1>
-    <p class="small mt-8"><a href="/teams">Go to your teams</a>. The link is still unused: pass it on to someone else.</p>
-    {% else %}
-    <p><b>{{ inviter }}</b> invited you to join a team:</p>
-    <h1 class="mt-12">{{ team }}</h1>
-    {% if !note.is_empty() %}<p class="muted small mt-8">“{{ note }}”</p>{% endif %}
-    <h2 class="mt-20">As a member you can</h2>
-    <ul class="small muted list-plain">
-      <li>See and add to the team’s goals</li>
-            <li>Invite and remove members, and share goals with other teams</li>
-    </ul>
-    <form class="form-actions" method="post" action="/teams/join/{{ token }}">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="btn ghost" name="answer" value="decline">Decline</button>
-      <button class="btn primary" name="answer" value="accept">Join team</button>
-    </form>
-    {% endif %}
-  </div>
-  {% if usable && !already %}<p class="xs faint mt-12">Expires {{ expires }}.</p>{% endif %}
-</main>
+{% block crumbs %}<a href="/teams">Teams</a> / Invitation{% endblock %}
+{% block offer %}
+{% if !usable %}
+<h1>This link can’t be used</h1>
+<p class="small muted mt-8">Ask a member of the team for a new one.</p>
+{% else if already %}
+<h1>You’re already in {{ team }}</h1>
+<p class="small mt-8"><a href="/teams">Go to your teams</a>. The link is still unused: pass it on to someone else.</p>
+{% else %}
+<p><b>{{ inviter }}</b> invited you to join a team:</p>
+<h1 class="mt-12">{{ team }}</h1>
+{% if !note.is_empty() %}<p class="muted small mt-8">“{{ note }}”</p>{% endif %}
+<h2 class="mt-20">As a member you can</h2>
+<ul class="points">
+  <li>See and add to the team’s goals</li>
+  <li>Invite and remove members, and share goals with other teams</li>
+</ul>
+{% call ui::answer("/teams/join/{}"|format(token), "Join team") %}
+{% endif %}
 {% endblock %}
+{% block after %}{% if usable && !already %}<p class="xs faint mt-12">Expires {{ expires }}.</p>{% endif %}{% endblock %}

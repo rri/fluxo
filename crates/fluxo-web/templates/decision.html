@@ -1,0 +1,10 @@
+{#- A page that asks you to accept or decline something: who offers what, what it means, then the
+    answer. Pages fill in the blocks. -#}
+{% extends "app.html" %}
+{% block main %}
+<main class="narrow">
+  <nav class="crumbs">{% block crumbs %}{% endblock %}</nav>
+  <div class="card pad">{% block offer %}{% endblock %}</div>
+  {% block after %}{% endblock %}
+</main>
+{% endblock %}
