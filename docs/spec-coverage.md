@@ -107,7 +107,7 @@ and Firefox. Keep this table in step with the spec: a rule with no test here is 
 | TM9 | teams::t27_personal_goals_move_into_a_team_whole |
 | TM10 | teams::p3_hidden_names_stay_out_of_view · teams.rs (core) hidden_names_collapse_out_of_the_outline · core teams::managers_see_every_name_beneath_them |
 | TM11 | teams::t15_a_signed_out_invitee_comes_back_to_the_link · session::next_tests |
-| TM12 | teams::t31_t33_managers_add_managers_and_step_down · teams::p2_p5_only_a_manager_removes_a_manager_and_managers_appoint_beneath · teams::t32_p25_… (creator is Manager) |
+| TM12 | teams::t31_t33_managers_add_managers_and_step_down · teams::p4_stepping_down_leaves_management_through_a_team_above · teams::p2_p5_only_a_manager_removes_a_manager_and_managers_appoint_beneath · teams::t32_p25_… (creator is Manager) |
 | SH1 | teams::t3_t4_… · teams::t9_t12_… · core teams::default_policy_opens_the_whole_tree_and_nothing_else |
 | SH2 | teams::t3_t4_… (shared at once, nothing to accept) · teams::t9_t12_… |
 | SH3 | teams::t3_t4_sharing_gives_read_and_watch_and_nothing_more · teams::t3_export_of_a_shared_goal_names_no_one_from_the_other_team · core access::shares_give_read_and_watch_beneath_and_never_more |

@@ -367,8 +367,9 @@ unattached tasks; pending invitations and transfers; unread updates.
   "New team": a name (1–60 characters) and where it sits (no team, or beneath one of their
   teams). In no team: "You’re not in a team yet." The creator is its first member and its first Manager (TM12).
   Beneath a team they don't manage, the new team starts with no team above it and asks to move
-  beneath it (HI1): "Team created. It moves beneath the team you chose once that team’s
-  Manager accepts." Names are
+  beneath it (HI1): "Team created. It moves beneath the team you chose when a Manager
+  there accepts." (The form says: "Unless you manage that team, a Manager there must accept the
+  new team first.") Names are
   unique, ignoring case, among siblings, and among the person's own teams with no parent: a clash
   says "A team beside it already has that name."
 - **TM2** A team's page is for its members only; for anyone else it's the same 404 as a team that
@@ -415,22 +416,19 @@ unattached tasks; pending invitations and transfers; unread updates.
   from the nearest visible team above. Teams they're not in show as "not a member", without a
   link. Managers also see every team they manage, whatever its policy (principle 5).
 - **TM12** Managers (T30, T31). A team's own Managers are marked "Manager" in Members, and members
-  who manage a team above it "Manager from above". A Manager sees "You’re a Manager", can offer
-  the role to another member ("Offer the role"; disabled when everyone else is a Manager or has an
-  offer: "Every other member is a Manager already, or has been offered the role."), withdraw an
-  offer, and step down (with a confirmation; "Others manage it too." or "If you step down, it has
-  no Manager until a member takes the role."). From their own team's page, Managers also see every
-  team in its organization with its members (marked "(Manager)" or "(offered the role)"), and can
-  offer the role to a member of any of them, or withdraw that offer. The member offered it sees it
-  on Focus and at `/teams/manager/<id>` (what the role means, and that nothing else changes), with
-  Decline and "Become a Manager"; the page is a 404 for anyone else. It's granted only if the
-  person offering still manages the team and the person accepting is still a member. Other members
-  read "Managers: <names>. Only Managers change where <team> sits." (with "Managers of the teams
-  above act for it too." when they do) and "Only a Manager can remove a Manager." A team with no
-  Manager of its own but Managers above says so: "Managers of the teams above act for it, and can
-  make a member a Manager." With no Manager at all: "<team> has no Manager", with "Become a
-  Manager" for any member; two at once: the first wins, the other sees "Someone else took the
-  Manager role first."
+  who manage a team above it "Manager via <that team>"; stepping down while managing it through a team above says "Stepped down. You still manage this team through a team above it." A Manager sees "Make another member a Manager"
+  with a member list and "Offer" (disabled, with "There’s no one else to offer it to.", when
+  everyone else is a Manager or has an offer), "Offered to <name>" with Withdraw, and "Step down
+  as Manager" (confirmed; the last one is told "No one will manage it."). Under Organization,
+  "Teams you manage" lists every team in its organization with its members (marked "(Manager)" or
+  "(offered the role)"), each with "Make Manager" or "Withdraw offer to <name>". The member offered
+  it sees it on Focus and at `/teams/manager/<id>` ("You’ll be able to move <team> and the teams
+  beneath it, accept teams that want to join, set limits, and add Managers."), with Decline and
+  "Become a Manager"; the page is a 404 for anyone else. It's granted only if the person offering
+  still manages the team and the person accepting is still a member. Other members see the
+  Manager pills, "Managed by the teams above." when only teams above have Managers and none is a member, and "Only a
+  Manager can remove a Manager." under the list when Remove is disabled. With no Manager at all: "No one manages <team>." with "Become a Manager"; two at once:
+  the first wins, the other sees "Someone else took the Manager role first."
 - **TM11** The sign-in return (TM4) is kept in its own HttpOnly cookie for 15 minutes, holds only
   a link token, and is used once after the full sign-in (password, and code with 2FA). Anything
   that isn't a token is ignored.
@@ -457,20 +455,20 @@ unattached tasks; pending invitations and transfers; unread updates.
 
 - **HI1** Only a Manager of a team, its own or one of a team above it (principle 4), proposes a
   new place for it: beneath any team whose name they can see (P26), or with no team above it. In
-  the Organization section its Managers choose the team to move ("Team to move": this team or any
-  beneath it) and the new place; others see the form disabled with why ("Only a Manager of <team>
-  can propose this.", or, with no Manager at all, to take the role first); a forged request says
-  "Only the team’s Managers can change where it sits." It takes effect once a Manager of each of
+  the Organization section its Managers choose the team to move ("Move": this team or any beneath
+  it) and where to ("To"); others see the form disabled, with "Only Managers can move <team>."; a
+  forged request says "Only Managers can move this team." It takes effect once a Manager of each of
   these has accepted (T33): the team itself (the proposer), the team it joins, and the largest
-  organization it leaves ("A Manager of the team it joins, and of the largest organization it
-  leaves, must accept."). Whoever proposes or accepts does so for every one of those teams they
+  organization it leaves ("Managers of the teams involved must accept. Shares the new place
+  doesn’t allow will end."). The proposer sees "Proposed. You’ll get an update when it’s
+  decided." Whoever proposes or accepts does so for every one of those teams they
   manage, so it can happen at once (P25). Anyone who can accept for a team still waiting can
-  accept or decline; a Manager of the moving team can withdraw. The proposal shows "Waiting for a
-  Manager of: <teams>", naming teams the viewer can't see as "a team you can’t see"; people who
+  accept or decline; a Manager of the moving team can withdraw. The proposal reads "<who> wants to move <team> beneath
+  <team>" and "Waiting for <teams>", naming teams the viewer can't see as "a team you can’t see"; people who
   don't know the proposer (principle 9) see "A Manager of <team>". Proposals are checked again
   whenever Managers or organizations change (P27): withdrawn if the team has moved or the proposer
   no longer manages it, acceptances cleared if their giver no longer manages that team. One
-  proposal per team at a time ("A proposal for <team> is already waiting."). Loops are refused ("A
+  proposal per team at a time ("A move for <team> is already waiting."). Loops are refused ("A
   team can't sit beneath itself or a team beneath it."); hidden teams and other organizations are
   refused like teams that don't exist; a name clash at the new place cancels it. Teams ending
   (TM6) move the teams beneath them up without anyone accepting: they stay in every organization
@@ -481,8 +479,8 @@ unattached tasks; pending invitations and transfers; unread updates.
   organization (T10).
 - **HI3** Limits on a team bind its whole organization: shares in come only from, shares out go
   only to, and names are seen only from inside it. Only its Managers change them (T34); for anyone
-  else they're disabled, with "Only its Managers change them.", and a forged change is ignored.
-  Policies in it can't override them ("Teams in it can’t override these limits."). Teams beneath
+  else they're disabled, with "Only Managers can change limits.", and a forged change is ignored.
+  Policies in it can't override them. Teams beneath
   hear when limits above them change, and the policy section names the teams above whose limits
   apply.
 - **HI5** A team with a team above can inherit its policy whole ("Inherit everything from

@@ -336,33 +336,17 @@ pub fn describe(e: &TeamEvent, names: &HashMap<Id, String>, me: Id, read: i64) -
             team,
             href,
             " has no Manager now".into(),
-            "Any member can take the role on the team page. Until then, where the team sits can’t change.".into(),
+            "Any member can become one on the team page.".into(),
         ),
-        "no_own_manager" => (
-            String::new(),
-            team,
-            href,
-            " has no Manager of its own now".into(),
-            "Managers of the teams above it act for it, and can make a member a Manager.".into(),
-        ),
+        "no_own_manager" => (String::new(), team, href, " has no Manager of its own now".into(), String::new()),
         "move_withdrawn" => (
             "A proposal to move".into(),
             team,
             href,
             " was withdrawn".into(),
-            match s("why").as_str() {
-                "managers" => "Only Managers change organizations now.".into(),
-                "stale" => "Whoever proposed it is no longer a Manager, or the team has moved since.".into(),
-                _ => String::new(),
-            },
+            "It no longer applied. Propose it again if it’s still wanted.".into(),
         ),
-        "move_declined" => (
-            "A proposal to move".into(),
-            team,
-            href,
-            " was declined".into(),
-            "A team that had to accept it said no.".into(),
-        ),
+        "move_declined" => ("A proposal to move".into(), team, href, " was declined".into(), String::new()),
         "child_joined" => (format!("{} now sits beneath", s("team")), team, href, String::new(), String::new()),
         "child_left" => (format!("{} no longer sits beneath", s("team")), team, href, String::new(), String::new()),
         "policy_changed" => (format!("{actor} changed the policy of"), team, href, String::new(), String::new()),
@@ -465,13 +449,13 @@ impl Viewer<'_> {
     fn text(&self, p: &Pending, who: &str) -> String {
         let x = self.f.teams.get(&p.team).map(|t| t.name.clone()).unwrap_or_default();
         match p.to {
-            Some(q) => format!("{who} proposes putting {x} beneath {}", self.team(q)),
-            None => format!("{who} proposes that {x} has no team above it"),
+            Some(q) => format!("{who} wants to move {x} beneath {}", self.team(q)),
+            None => format!("{who} wants to move {x} out of its organization"),
         }
     }
     fn waiting(&self, p: &Pending) -> String {
         let left: Vec<String> = p.oks.iter().filter(|(_, ok)| ok.is_none()).map(|(t, _)| self.team(*t)).collect();
-        if left.is_empty() { String::new() } else { format!("Waiting for a Manager of: {}", left.join(", ")) }
+        if left.is_empty() { String::new() } else { format!("Waiting for {}", left.join(", ")) }
     }
     fn can_accept(&self, p: &Pending) -> bool {
         p.oks.iter().any(|(t, ok)| ok.is_none() && self.f.managers(*t, self.own).contains(&self.me))
@@ -953,13 +937,13 @@ fn error_text(key: Option<&str>) -> Option<&'static str> {
         "confirm" => "Type the team’s name exactly to confirm.",
         "share" => "That goal can’t be shared with that team.",
         "move" => "That move isn’t possible.",
-        "pending" => "There’s already a proposal waiting for this team.",
+        "pending" => "A move for this team is already waiting.",
         "crossing" => "Remove its links to your other Personal work first.",
         "link" => "That invitation link can’t be used.",
-        "manager" => "Only the team’s Managers can change where it sits.",
+        "manager" => "Only Managers can move this team.",
         "remove_manager" => "Only a Manager can remove a Manager.",
         "has_manager" => "Someone else took the Manager role first.",
-        "stale" => "That proposal can’t go ahead any more, so it was withdrawn.",
+        "stale" => "That move no longer applies, so it was withdrawn.",
         _ => return None,
     })
 }
@@ -967,12 +951,13 @@ fn error_text(key: Option<&str>) -> Option<&'static str> {
 fn done_text(key: Option<&str>) -> Option<&'static str> {
     Some(match key? {
         "created" => "Team created. Make an invitation link to add people.",
-        "requested" => "Team created. It moves beneath the team you chose once that team’s Manager accepts.",
-        "proposed" => "Proposed. Waiting for the Managers who must accept.",
+        "requested" => "Team created. It moves beneath the team you chose when a Manager there accepts.",
+        "proposed" => "Proposed. You’ll get an update when it’s decided.",
         "manager" => "You’re a Manager now.",
-        "stepped_down" => "You’re no longer a Manager of this team.",
-        "accepted" => "Accepted. Waiting for the other teams that must accept.",
-        "offered" => "Offered. They become a Manager when they accept.",
+        "stepped_down" => "You’re no longer a Manager here.",
+        "stepped_down_above" => "Stepped down. You still manage this team through a team above it.",
+        "accepted" => "Accepted. It goes ahead once the other teams accept.",
+        "offered" => "Offered. They’ll find it on Focus.",
         "moved" => "Moved.",
         "policy" => "Saved.",
         "shared" => "Shared.",
@@ -1127,8 +1112,8 @@ pub struct MemberRow {
     pub me: bool,
     /// One of the team's own Managers (principle 3).
     pub manager: bool,
-    /// A Manager of a team above it, so of this one too (principle 4).
-    pub manages_above: bool,
+    /// The team above through which they manage this one (principle 4), or empty.
+    pub via: String,
     /// Whether I may remove them: only a Manager removes a Manager (T31).
     pub can_remove: bool,
     pub joined: String,
@@ -1220,6 +1205,8 @@ struct TeamPage<'a> {
     /// A Manager of this team, its own or from above (principles 3, 4).
     am_manager: bool,
     am_own_manager: bool,
+    /// The team above through which I manage this one, if any: stepping down here leaves that.
+    my_via: String,
     /// A proposal for this team is waiting, so another can't be made.
     own_pending: bool,
     /// Its own Managers' names; and whether teams above have Managers who act for it.
@@ -1304,6 +1291,16 @@ pub async fn show(
     let managers = f.managers(id, &own);
     let own_here = own.get(&id).cloned().unwrap_or_default();
     let am_manager = managers.contains(&me);
+    // The nearest team above through which someone manages this one, named as the viewer sees it.
+    let via = |u: Id| -> String {
+        f.chain(id)
+            .into_iter()
+            .skip(1)
+            .find(|a| own.get(a).is_some_and(|m| m.contains(&u)))
+            .map(|a| if f.seen(a, &mine, &managed) { f.teams[&a].name.clone() } else { "a team above".into() })
+            .unwrap_or_default()
+    };
+    let my_via = via(me);
     let members = sqlx::query!(
         r#"SELECT u.id AS "id!", u.username, m.joined_at FROM team_members m JOIN users u ON u.id = m.user_id
            WHERE m.team_id = ? ORDER BY u.username"#,
@@ -1317,7 +1314,7 @@ pub async fn show(
         initials: initials(&r.username),
         me: r.id == me,
         manager: own_here.contains(&r.id),
-        manages_above: managers.contains(&r.id) && !own_here.contains(&r.id),
+        via: via(r.id),
         // Only a Manager can remove a Manager (T31).
         can_remove: !managers.contains(&r.id) || am_manager,
         username: r.username,
@@ -1340,7 +1337,7 @@ pub async fn show(
         .map(|m| (m.id, m.username.clone()))
         .collect();
     let own_names: Vec<String> = members.iter().filter(|m| m.manager).map(|m| m.username.clone()).collect();
-    let manager_listed = members.iter().any(|m| m.manager || m.manages_above);
+    let manager_listed = members.iter().any(|m| m.manager || !m.via.is_empty());
     let managed_above = managers.len() > own_here.len();
 
     let shown_since = t - 30 * 86_400;
@@ -1593,6 +1590,7 @@ pub async fn show(
         org_teams,
         am_manager,
         am_own_manager: own_here.contains(&me),
+        my_via,
         own_pending,
         own_names,
         managed_above,
@@ -2189,7 +2187,9 @@ async fn manager_action(
             }
             team_event(db, team, Some(me), None, "manager_stepped_down", json!({})).await?;
             manager_gone(app, team, me).await?;
-            Ok(back_here("done=stepped_down"))
+            // Still a Manager through a team above? Say so, rather than suggest otherwise.
+            let still = managers_of(db, team).await?.contains(&me);
+            Ok(back_here(if still { "done=stepped_down_above" } else { "done=stepped_down" }))
         }
         "claim_manager" => {
             // Only when no one manages it at all, checked in the same statement that claims it.

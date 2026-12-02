@@ -13,11 +13,7 @@
 <p><b>{{ inviter }}</b> invited you to join a team:</p>
 <h1 class="mt-12">{{ team }}</h1>
 {% if !note.is_empty() %}<p class="muted small mt-8">“{{ note }}”</p>{% endif %}
-<h2 class="mt-20">As a member you can</h2>
-<ul class="points">
-  <li>See and add to the team’s goals</li>
-  <li>Invite and remove members, and share goals with other teams</li>
-</ul>
+<p class="small mt-12">You’ll see and work on its goals with the other members.</p>
 {% call ui::answer("/teams/join/{}"|format(token), "Join team") %}
 {% endif %}
 {% endblock %}

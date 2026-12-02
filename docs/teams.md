@@ -213,11 +213,11 @@ Run it against a copy of production first, to count what it removes.
 - **/teams:** your organizations, indented (P3; Managers also see teams they manage whose names
   are hidden). "+ New team".
 - **/teams/<id>:** name and path; **Members** (Remove, disabled beside a Manager for anyone who
-  isn't one; Leave; Managers marked "Manager", or "Manager from above"; for Managers: offer the
+  isn't one; Leave; Managers marked "Manager", or "Manager via <team above>"; for Managers: offer the
   role, withdraw offers, step down; for others: who the Managers are, or "Become a Manager" when no
   one manages the team); **Invitation links**; **Shared goals** in and out (Stop); **Without an
   owner** (Claim); **Organization** (where it sits and what's beneath it; for its Managers, every
-  team in its organization with its members and "Offer the role"; proposals to move teams, with
+  team in its organization with its members and "Make Manager"; proposals to move teams, with
   Accept, Decline and Withdraw; "Propose a new place" for this team or any team beneath it, disabled
   with the reason for anyone else); **Policy** (inherited rows; limits, disabled for anyone who
   isn't a Manager; live preview); **Name**; **Leave**.

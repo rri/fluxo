@@ -19,7 +19,7 @@
         <li class="row small muted"><span>You’re not in any team.</span></li>
         {% endif %}
         {% for t in leaving %}
-        <li class="row small"><span>You leave <b>{{ t.0 }}</b>. Your goals and tasks stay with the team.{% if t.1 %} You stop being one of its Managers.{% endif %}</span></li>
+        <li class="row small"><span>You leave <b>{{ t.0 }}</b>. Your goals and tasks stay with the team.{% if t.1 %} You stop managing it.{% endif %}</span></li>
         {% endfor %}
         {% for t in ending %}
         <li class="row small"><span><b>{{ t }}</b> is deleted with its goals and tasks: you’re its only member.</span></li>
