@@ -15,6 +15,30 @@ and on removing the risk and ambiguity along it.
   space, and is visible nowhere else unless a team shares it, read-only, with another team in
   its organization. Each team's managers decide where it sits in its organization.
 
+<p align="center">
+  <img src="docs/screenshots/goal.png" width="880" alt="A goal page: the goal, its forecast (P50 and P85 finish, spread, risk exposure, and the distribution of 10,000 runs), and the path of steps leading to it, with the most likely critical path drawn in blue and each step's criticality">
+  <br><sub>A goal: when it will likely finish, and which steps decide that.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/focus.png" alt="Focus: the next things to do, ranked by how much expected delay each removes, with De-risk and Do items"></td>
+    <td width="50%"><img src="docs/screenshots/goals.png" alt="Goals: every goal, each with its finish dates, coverage and the step that's critical now"></td>
+  </tr>
+  <tr>
+    <td><sub><b>Focus</b> ranks what to do next by the days it saves.</sub></td>
+    <td><sub><b>Goals</b>: each with its finish, coverage and what's critical now.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/team.png" alt="A team page in dark mode: its members and managers"></td>
+    <td align="center"><img src="docs/screenshots/phone.png" width="240" alt="A goal and its forecast on a phone, in dark mode"></td>
+  </tr>
+  <tr>
+    <td><sub><b>Teams</b> keep their work to themselves.</sub></td>
+    <td align="center"><sub>Light or dark, on any screen.</sub></td>
+  </tr>
+</table>
+
 Read more:
 
 - How each page and state should behave, with the rule IDs the tests cite: [`docs/spec.md`](docs/spec.md)

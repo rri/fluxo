@@ -5,6 +5,8 @@
 #   ./visual.sh shoot BIN NAME [RE]  screenshot a fresh copy of out/seed with BIN → out/NAME
 #   ./visual.sh diff  A B [RE]       compare out/A with out/B → out/diff-A-B (report.txt, red = changed)
 #   ./visual.sh side  A B FILE [Y0 Y1]  A beside B for one screenshot → out/side
+#   ./visual.sh readme BIN           seed a small, realistic plan and shoot the README's screenshots
+#                                     → docs/screenshots
 #
 # RE limits shots to names matching it, e.g. '__desk-light'. Repeat runs differ by under 0.6% (times).
 set -e
@@ -22,6 +24,8 @@ case $1 in
   shoot) D=$O/data-$3; rm -rf "$D" "$O/$3" && cp -r "$O/seed" "$D" && serve "$(realpath "$2")" "$D" 18311
          BASE=http://127.0.0.1:18311 SEED=$D/seed.json OUT=$O/$3 ONLY=$4 node "$V/capture.mjs"; kill "$(cat "$D.pid")" ;;
   diff)  A=$O/$2 B=$O/$3 DIFF=$O/diff-$2-$3 ONLY=$4 node "$V/compare.mjs" ;;
+  readme) rm -rf "$O/readme" && mkdir "$O/readme" && serve "$(realpath "$2")" "$O/readme" 18312
+         BASE=http://127.0.0.1:18312 OUT=$V/../../../docs/screenshots node "$V/readme.mjs"; kill "$(cat "$O/readme.pid")" ;;
   side)  A=$O/$2 B=$O/$3 OUT=$O/side node "$V/sbs.mjs" "$4" ${5:-0} ${6:-99999} ;;
-  *)     sed -n 2,11p "$0"; exit 1 ;;
+  *)     sed -n 2,13p "$0"; exit 1 ;;
 esac

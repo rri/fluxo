@@ -23,3 +23,16 @@ cd tests/browser/visual
   the live policy preview, an issued recovery code) are scenarios too.
 - `compare.mjs` counts changed pixels per screenshot and writes red-on-grey diff images. A change of
   height moves everything below it, so check large numbers side by side (`side`).
+
+## The README's screenshots
+
+```sh
+cargo build -p fluxo && cd tests/browser/visual
+./visual.sh readme ../../../target/debug/fluxo   # ≈1 min → docs/screenshots
+```
+
+`readme.mjs` seeds a fresh instance with a small, realistic plan (an organization with two teams, a
+launch goal with a goal beneath it, needs, risks, a finished and a started step, and a Personal
+goal), reads the Updates that seeding made, then shoots the goal page, Focus and Goals in light,
+the team page in dark (1280 wide, at 2×), and a goal on a phone in dark (390 wide, at 3×). Run it
+again after a visible change so the README stays true.
