@@ -123,29 +123,44 @@ pub async fn index(State(app): State<Shared>, jar: CookieJar) -> Result<Response
         .filter(|n| n.is_goal() && world.access(me, n.id).can_read())
         .filter(|n| world.parents.get(&n.id).is_none_or(|ps| ps.iter().all(|p| !world.access(me, *p).can_read())))
         .collect();
-    // Yours first, then the ones you work on, then everything else you can see; oldest first within.
+    // Yours first, then the ones you work on, then everything else you can see; within each, your
+    // own spaces' goals before ones shared with you, then oldest first.
     tops.sort_by_key(|n| {
-        (std::cmp::Reverse(world.access(ctx.user_id, n.id)), n.achieved_at.is_some(), n.created_at, n.id)
+        (
+            std::cmp::Reverse(world.access(ctx.user_id, n.id)),
+            !world.owns_space(n.space),
+            n.achieved_at.is_some(),
+            n.created_at,
+            n.id,
+        )
     });
     let forecasts = crate::forecast::current(&app, &world).await?;
     let cals = crate::forecast::calendars(&app.db, &world).await?;
     let labels = crate::teams::space_labels(&app.db, &world).await?;
-    // Each goal at the top, followed by the goals beneath it that the person owns or contributes
-    // to, each with a card of its own (GO1). A goal beneath several shows once, after the first.
+    // Each goal at the top, followed by every goal beneath it in the person's own spaces (their
+    // Personal space and their teams), each with a card of its own, however many (GO1). A goal
+    // shared from another team is one card, with nothing beneath it. A goal beneath several shows
+    // once, after the first; archived ones don't.
     let mut goals = Vec::new();
     let mut shown: HashSet<Id> = tops.iter().map(|n| n.id).collect();
     for top in tops.iter().filter(|n| n.archived_at.is_none()) {
         goals.push(card(&world, me, top, &forecasts, &cals, &labels));
+        if !world.owns_space(top.space) {
+            continue;
+        }
         let mut stack: Vec<(&Node, &Node)> = world.children_of(top.id).into_iter().rev().map(|k| (k, *top)).collect();
         while let Some((g, above)) = stack.pop() {
-            if !g.is_goal() || !world.access(me, g.id).can_read() || !shown.insert(g.id) {
+            if !g.is_goal()
+                || g.archived_at.is_some()
+                || !world.owns_space(g.space)
+                || !world.access(me, g.id).can_read()
+                || !shown.insert(g.id)
+            {
                 continue;
             }
-            if world.access(me, g.id).can_contribute() {
-                let mut c = card(&world, me, g, &forecasts, &cals, &labels);
-                c.within = above.title.clone();
-                goals.push(c);
-            }
+            let mut c = card(&world, me, g, &forecasts, &cals, &labels);
+            c.within = above.title.clone();
+            goals.push(c);
             stack.extend(world.children_of(g.id).into_iter().rev().map(|k| (k, g)));
         }
     }

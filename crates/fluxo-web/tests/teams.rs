@@ -168,6 +168,59 @@ async fn t1_t20_nothing_crosses_between_spaces() {
     assert_eq!(n, 0);
 }
 
+/// The Goals page lists every goal of your teams, not only the ones you work on (principle 1,
+/// GO1, T25): each top goal, then every goal beneath it, in order, saying what it's part of.
+/// Private goals stay hidden from members without a role; archived ones don't show. A goal shared
+/// from another team is one card, without what's beneath it.
+#[tokio::test]
+async fn p1_go1_members_see_every_team_goal_on_the_goals_page() {
+    let (app, [ada, kofi, lin, bo], [ada_id, kofi_id, lin_id, _]) = four().await;
+    let acme = team_with(&app, "Acme", None, &[ada_id]).await;
+    let red = team_with(&app, "Red", Some(acme), &[ada_id, kofi_id]).await;
+    let blue = team_with(&app, "Blue", Some(acme), &[lin_id]).await;
+    let launch = goal_in(&app, &ada, "Launch", &red.to_string(), None).await;
+    let accounts = goal_in(&app, &ada, "Accounts", &red.to_string(), Some(launch)).await;
+    goal_in(&app, &ada, "Passwords", &red.to_string(), Some(accounts)).await;
+    let secret = goal_in(&app, &ada, "Secret plan", &red.to_string(), Some(launch)).await;
+    let old = goal_in(&app, &ada, "Old idea", &red.to_string(), Some(launch)).await;
+    // Siblings made in the same second have no set order (IDs are random): make this one later.
+    sqlx::query("UPDATE nodes SET private = 1, created_at = created_at + 10 WHERE id = ?")
+        .bind(secret)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE nodes SET archived_at = 1 WHERE id = ?").bind(old).execute(&app.db).await.unwrap();
+    let theirs = goal_in(&app, &lin, "Blue launch", &blue.to_string(), None).await;
+    goal_in(&app, &lin, "Blue part", &blue.to_string(), Some(theirs)).await;
+    let r = post(&app, &lin, &format!("/nodes/{theirs}/share"), &format!("to={red}")).await;
+    assert_eq!(r.location.as_deref(), Some(format!("/goals/{theirs}?done=shared#sharing-h").as_str()));
+
+    let cards = |body: String| -> Vec<String> {
+        body.split(r#"<a class="goal-card""#)
+            .skip(1)
+            .map(|c| {
+                let c = &c[..c.find("</a>").unwrap()];
+                let h = &c[c.find("<h2").unwrap()..];
+                let title = &h[h.find('>').unwrap() + 1..h.find("</h2>").unwrap()];
+                let part = c.find(">Part of ").map(|i| &c[i + 9..i + 9 + c[i + 9..].find('<').unwrap()]);
+                format!("{title}{}", part.map(|p| format!(" (part of {p})")).unwrap_or_default())
+            })
+            .collect()
+    };
+    let expected = ["Launch", "Accounts (part of Launch)", "Passwords (part of Accounts)", "Blue launch"];
+    // kofi has no role on any of them, and sees them all, in the same order as ada…
+    assert_eq!(cards(body(&app, &kofi, "/goals").await), expected);
+    // …who also sees her Private goal.
+    let mut with_secret = expected.to_vec();
+    with_secret.insert(3, "Secret plan (part of Launch)");
+    assert_eq!(cards(body(&app, &ada, "/goals").await), with_secret);
+    // Blue's own member sees what's beneath Blue's goal; Red's members read it, but only the card.
+    assert_eq!(cards(body(&app, &lin, "/goals").await), ["Blue launch", "Blue part (part of Blue launch)"]);
+    assert!(body(&app, &kofi, &format!("/goals/{theirs}")).await.contains("Blue part"), "readable, not listed");
+    // Someone outside the team sees none of them.
+    assert!(cards(body(&app, &bo, "/goals").await).is_empty());
+}
+
 #[tokio::test]
 async fn t2_links_and_needs_never_cross_spaces() {
     let (app, [ada, ..], [ada_id, kofi_id, ..]) = four().await;

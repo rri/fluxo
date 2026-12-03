@@ -56,7 +56,7 @@ heads an **organization**: the team and every team beneath it.
 | T22 | **No size or rate limits** (threat-model decision 3 stands). |
 | T23 | **Random IDs** for every row people can address, and **existing rows are renumbered** by the upgrade (old links stop working). Event IDs never appear in pages. |
 | T24 | **Teams** joins the top bar (and the floating phone buttons). `/teams` lists your organizations, and `/teams/<id>` is the team page. The shortcut is `g t`. |
-| T25 | The Goals page stays **one list**, with a pill on each card naming its space: "Personal", the team's name, or "Shared from <team>". |
+| T25 | The Goals page stays **one list**, with a pill on each card naming its space: "Personal", the team's name, or "Shared from <team>". It lists every goal in the person's Personal space and teams; a goal shared from another team is one card, without what's beneath it. |
 | T26 | Team names are unique **among siblings** (and among one person's teams with no team above), and are shown with their path where needed ("Acme › Platform › Infra"). |
 | T27 | Goals move **only from Personal into a team**; team work never leaves its team (it can be shared). The owner of a top-level goal moves it, with everything homed beneath it. |
 | T28 | A team's policy can be **inherited**, whole or row by row, from the team above. **Inherited is the default**: to choose otherwise, members untick Inherited and set the row. |

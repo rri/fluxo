@@ -708,7 +708,10 @@ async fn pf1_a_very_deep_tree_stays_cheap_for_everyone() {
     {
         let r = send(&app, "GET", path, Some(c), None).await;
         assert_eq!(r.status, StatusCode::OK, "{path}");
-        assert!(r.body.len() < 1_500_000, "{path} is {} bytes", r.body.len());
+        // The Goals page lists every goal of the person's teams (GO1), so it grows with their
+        // number, by about 0.6 KB each; other pages stay small.
+        let limit = if path == "/goals" { 3000 * 1000 } else { 1_500_000 };
+        assert!(r.body.len() < limit, "{path} is {} bytes", r.body.len());
     }
     // Generous, so it only fails if the cost is back to growing with depth squared (that took
     // minutes in debug builds at this depth).

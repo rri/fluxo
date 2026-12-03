@@ -209,8 +209,13 @@ unattached tasks; pending invitations and transfers; unread updates.
 ## 7. Signed in: Goals (`/goals`)
 
 - **GO1** "+ New goal" button. Goals that feed no other goal in fluxo the person can see, theirs first, then ones they
-  have a role on, then the rest; each is followed by the goals beneath it that the person owns or
-  contributes to, each with a card of its own (once, even beneath several). Cards run one under
+  have a role on, then the rest (within each, goals of their own spaces before ones shared with
+  them, then oldest first); each is followed by every goal beneath it in the person's own spaces
+  (their Personal space and the teams they're in, not teams beneath those; in a team, every
+  member sees every goal that isn't Private), each with a card of its own, however many (once,
+  even beneath several; archived ones don't show). Teams aren't meant to hold thousands of active
+  goals, so there's no cap. A goal shared from another team is one card showing its status, with
+  nothing beneath it: its team owns it, and the person only reads and watches it (T3). Cards run one under
   another in that order, on every screen (higher means first; a later priority builds on this), all
   the same height: the label (role, private, achieved)
   with the space ("Personal", the team's name, or "Shared from <team>"), or for a goal beneath
