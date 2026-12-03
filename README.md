@@ -11,6 +11,8 @@ and on removing the risk and ambiguity along it.
 - **Forecasts** come from a Monte Carlo simulation of estimates, clarity, coverage and risks:
   P50/P85 dates, each step's criticality, and the most likely critical path.
 - **Focus** ranks what to do next by how much expected delay it removes.
+- **An API** lets scripts, agents and apps do what a person can, with a personal access token or
+  "Sign in with fluxo" (OAuth): [`docs/api.md`](docs/api.md).
 - **Teams** keep their work to themselves: every goal lives in one team, or in your Personal
   space, and is visible nowhere else unless a team shares it, read-only, with another team in
   its organization. Each team's managers decide where it sits in its organization.
@@ -48,6 +50,7 @@ Read more:
 - Decisions made while building it: [`docs/implementation-plan.md`](docs/implementation-plan.md)
 - What it defends against, and the risks it accepts: [`docs/threat-model.md`](docs/threat-model.md)
 - How teams, sharing and isolation work: [`docs/teams.md`](docs/teams.md)
+- The API for scripts, agents and apps, with every endpoint: [`docs/api.md`](docs/api.md)
 
 ## Layout
 

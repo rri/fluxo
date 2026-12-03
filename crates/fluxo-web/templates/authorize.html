@@ -1,0 +1,21 @@
+{% extends "decision.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Connect an app{% endblock %}
+{% block crumbs %}<a href="/">Focus</a> / Connect an app{% endblock %}
+{% block offer %}
+{% call ui::error(error) %}
+<p><b class="mono">{{ host }}</b> wants to use your fluxo account.</p>
+{% if local %}<p class="callout info mt-8">This app is running on this computer ({{ host }}), not on a website.</p>{% endif %}
+<p class="small muted mt-8">Signed in as <b>{{ username }}</b>.</p>
+<h2 class="mt-20">It asks to</h2>
+{% if !read.is_empty() %}<p class="xs muted mt-8">Read</p><p class="cluster mt-4">{% for s in read %}<span class="pill">{{ s.label }}</span>{% endfor %}</p>{% endif %}
+{% if !change.is_empty() %}<p class="xs muted mt-8">Read and change</p><p class="cluster mt-4">{% for s in change %}<span class="pill accent">{{ s.label }}</span>{% endfor %}</p>{% endif %}
+<p class="small muted mt-16">It never gets your password, two-factor, sessions or tokens. If you allow it, you go back to <b>{{ host }}</b>. You can disconnect it at any time in <a href="/settings#tok-h">Settings › Access tokens</a>.</p>
+<form class="mt-16" method="post" action="/authorize/{{ request }}">
+  {% call ui::csrf() %}
+  <div class="field"><label for="auth-pw">To allow it, confirm with your password{% if needs_code %} and a current code{% endif %}</label>
+    <span class="cluster"><input id="auth-pw" name="password" type="password" class="input sm w-md" placeholder="Your password" autocomplete="current-password">{% if needs_code %}<input name="code" class="input sm w-sm mono" placeholder="Code" aria-label="Current authenticator code" inputmode="numeric" maxlength="6" autocomplete="one-time-code">{% endif %}</span></div>
+  <div class="actions"><button class="btn ghost" name="answer" value="deny">Deny</button><button class="btn primary" name="answer" value="allow">Allow</button></div>
+</form>
+<form class="mt-8" method="post" action="/authorize/{{ request }}">{% call ui::csrf() %}<button class="btn sm ghost" name="answer" value="switch">Use another account</button></form>
+{% endblock %}

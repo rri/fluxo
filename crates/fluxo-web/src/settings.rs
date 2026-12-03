@@ -88,6 +88,8 @@ pub struct Shown {
     pub codes: Option<(Vec<String>, bool)>,
     /// A team invitation link just made: (team, link).
     pub team_invite: Option<(i64, String)>,
+    /// A personal access token just made: (name, token).
+    pub api_token: Option<(String, String)>,
 }
 
 /// Shown values waiting for the redirect that follows a post, by session. Never written to disk.
@@ -136,6 +138,7 @@ struct SettingsPage<'a> {
     notice: Vec<(String, bool)>,
     is_error: bool,
     admin: Option<AdminView>,
+    access: crate::api::manage::AccessView,
 }
 
 #[derive(Deserialize)]
@@ -189,6 +192,9 @@ fn notice(q: &Notice, who: &str) -> (&'static str, Runs, bool) {
             "retention" => ("archived", "Saved."),
             "off-added" => ("days-off", "Added."),
             "off-removed" => ("days-off", "Removed."),
+            "token-made" => ("access", "Token made. Copy it now: it won’t be shown again."),
+            "token-revoked" => ("access", "Token revoked. Anything using it stops working."),
+            "app-disconnected" => ("access", "App disconnected. It can no longer use your account."),
             _ => return ("", vec![], false),
         };
         return (s, plain(m), false);
@@ -210,6 +216,12 @@ fn notice(q: &Notice, who: &str) -> (&'static str, Runs, bool) {
             "off-long" => ("days-off", "Add at most a year at a time."),
             "off-many" => ("days-off", "That’s too many days off. Remove some old ones first."),
             "recovery-user" => ("recovery", "No one has that username."),
+            "token-name" => ("access", "Give the token a name of up to 60 characters, so you know what uses it."),
+            "token-scopes" => ("access", "Choose at least one thing the token may do."),
+            "token-expiry" => ("access", "Tokens last 30, 90 or 365 days, or never expire."),
+            "token-confirm" => ("access", "Your password or code wasn’t right, so no token was made."),
+            "token-many" => ("access", "You have 50 tokens. Revoke one you don’t use first."),
+            "throttled-token" => ("access", crate::throttle::MESSAGE),
             "recovery-self" => {
                 ("recovery", "You can’t generate a recovery code for yourself. Ask another Administrator.")
             }
@@ -218,6 +230,13 @@ fn notice(q: &Notice, who: &str) -> (&'static str, Runs, bool) {
         return (s, plain(m), true);
     }
     ("", vec![], false)
+}
+
+/// The message Settings shows for an `?error=` key, for the API (API4).
+pub(crate) fn error_message(key: &str) -> Option<String> {
+    let q = Notice { done: None, error: Some(key.to_string()), user: None };
+    let (_, runs, is_error) = notice(&q, "");
+    (is_error && !runs.is_empty()).then(|| runs.into_iter().map(|(t, _)| t).collect())
 }
 
 /// Consecutive dates (sorted) as chips: "Dec 24, 2026" or "Dec 24, 2026 – Jan 2, 2027".
@@ -342,6 +361,7 @@ async fn render(app: &AppState, ctx: &Ctx, n: (&str, Runs, bool), shown: Shown) 
     } else {
         None
     };
+    let access = crate::api::manage::view(app, ctx.user_id, shown.api_token.clone()).await?;
     page(SettingsPage {
         focus_count: crate::updates::badge(&app.db, ctx.user_id).await?,
         theme: &ctx.theme,
@@ -363,6 +383,7 @@ async fn render(app: &AppState, ctx: &Ctx, n: (&str, Runs, bool), shown: Shown) 
         notice: n.1,
         is_error: n.2,
         admin,
+        access,
     })
 }
 

@@ -82,6 +82,7 @@ All fifteen were decided as recommended; the alternatives are kept for the recor
 | # | Decision | Decided | Not chosen |
 |---|---|---|---|
 | D1 | Rendering model | Server-rendered HTML + progressive enhancement | Static pages + JSON API (works without JS only with extra effort) |
+| D1a | API for other programs (2026-12-02) | A JSON API at `/api/v1` beside the pages, whose writes run the pages' own form handlers as the token's person (docs/api.md, spec §19); personal access tokens and OAuth 2.1 with PKCE, apps known by their address, nothing fetched from it | Rewriting the pages on top of the API; a separate copy of every rule for the API; registered OAuth clients |
 | D2 | Code layout | Cargo workspace with 4 crates (above) | Single crate with modules |
 | D3 | Web framework | **axum** (tokio, tower middleware) | actix-web; rocket |
 | D4 | HTML templates | **askama** (templates compiled and type-checked) | maud (HTML written in Rust macros); minijinja (templates loaded at runtime) |

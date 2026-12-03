@@ -99,8 +99,35 @@ pub fn token_matches(expected: &str, given: &str) -> bool {
     expected.len() == given.len() && expected.bytes().zip(given.bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0
 }
 
+tokio::task_local! {
+    /// A request made through the API (API3): the token's owner, as a signed-in session that lives
+    /// only for this request. The API sets it around the form handler it runs; nothing else does, and
+    /// it's never read from a cookie.
+    pub static ACTING: Session;
+}
+
+impl Session {
+    /// The session an API request acts in: signed in as `user_id`, with its own random reference
+    /// (so one-time values shown after a post reach only this request) and CSRF token.
+    pub fn acting(user_id: i64) -> Session {
+        let mut id = [0u8; 32];
+        rand::rng().fill_bytes(&mut id);
+        Session {
+            id_hash: id.to_vec(),
+            user_id: Some(user_id),
+            stage: Stage::SignedIn,
+            csrf_token: random_token(),
+            failed_attempts: 0,
+        }
+    }
+}
+
 /// Load the session named by the cookie, if it exists and hasn't idled out. Touches `last_seen_at`.
+/// Within an API request, the acting session instead.
 pub async fn load(db: &SqlitePool, jar: &CookieJar) -> sqlx::Result<Option<Session>> {
+    if let Ok(s) = ACTING.try_with(Session::clone) {
+        return Ok(Some(s));
+    }
     let Some(c) = jar.get(COOKIE) else { return Ok(None) };
     let id_hash = hash_id(c.value());
     let row = sqlx::query!(
@@ -317,9 +344,21 @@ pub fn is_join_path(p: &str) -> bool {
     })
 }
 
-/// The cookie holds only the link's token (letters, digits, `-`, `_`), never a whole address.
+/// Also a signed-out person answering an app's sign-in request (`/authorize/…`, API5).
+pub fn is_authorize_path(p: &str) -> bool {
+    p.strip_prefix("/authorize/").is_some_and(|t| {
+        (1..=64).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+
+/// The cookie holds only the link's token (letters, digits, `-`, `_`), or `a:` and the request's,
+/// never a whole address.
 pub fn next_cookie(path: &str, secure: bool) -> Cookie<'static> {
-    let token = path.strip_prefix("/teams/join/").unwrap_or("").to_string();
+    let token = match (path.strip_prefix("/teams/join/"), path.strip_prefix("/authorize/")) {
+        (Some(t), _) => t.to_string(),
+        (_, Some(r)) if is_authorize_path(path) => format!("a:{r}"),
+        _ => String::new(),
+    };
     Cookie::build((NEXT_COOKIE, token))
         .path("/")
         .http_only(true)
@@ -332,7 +371,11 @@ pub fn next_cookie(path: &str, secure: bool) -> Cookie<'static> {
 /// After a full sign-in: the remembered invitation (if any, and valid) instead of `default`, with
 /// the cookie cleared either way.
 pub fn after_sign_in(jar: CookieJar, default: &str) -> (CookieJar, String) {
-    let next = jar.get(NEXT_COOKIE).map(|c| format!("/teams/join/{}", c.value())).filter(|p| is_join_path(p));
+    let next = jar.get(NEXT_COOKIE).map(|c| match c.value().strip_prefix("a:") {
+        Some(r) => format!("/authorize/{r}"),
+        None => format!("/teams/join/{}", c.value()),
+    });
+    let next = next.filter(|p| is_join_path(p) || is_authorize_path(p));
     let jar = jar.remove(Cookie::build(NEXT_COOKIE).path("/"));
     (jar, next.unwrap_or_else(|| default.to_string()))
 }

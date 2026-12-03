@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT totp_enabled FROM users WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "totp_enabled",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f8f18957403e6ea049cfc8bd22203a216d41be3cb8781349a6788cd204fe0565"
+}

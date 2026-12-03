@@ -203,6 +203,8 @@ pub async fn locked_submit(
     sqlx::query!("DELETE FROM recovery_codes WHERE user_id = ?", user_id).execute(&mut *tx).await?;
     // Whoever might have been using the account is signed out everywhere.
     sqlx::query!("DELETE FROM sessions WHERE user_id = ?", user_id).execute(&mut *tx).await?;
+    // And every access token and connected app ends (API9): they act without a password.
+    crate::api::token::revoke_all(&mut tx, user_id).await?;
     tx.commit().await?;
     tracing::info!(user = user_id, "Administrator recovery code used; 2FA off until set up again");
     let (_, jar) =

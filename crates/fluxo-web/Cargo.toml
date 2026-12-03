@@ -27,6 +27,10 @@ totp-rs = { version = "5.7.2", features = ["qr"] }
 tracing = "0.1.44"
 serde_json = "1.0.154"
 jiff = "1.0.0"
+# Parsing and building OAuth addresses (already in the tree, through sqlx).
+url = "2.5.9"
+# Running a website form handler in-process for the API (already in the tree, through axum).
+tower = { version = "0.5.3", features = ["util"] }
 
 [dev-dependencies]
 http-body-util = "0.1.5"

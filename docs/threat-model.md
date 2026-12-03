@@ -41,9 +41,9 @@ Browser ──HTTPS──▶ Caddy (TLS, :443) ──HTTP 127.0.0.1:8371──�
 GitHub Actions ──Tailscale (tag:ci)──▶ ssh deploy@server ──sudo──▶ fluxo-deploy (only)
 ```
 
-Entry points: about 60 routes (all of them in `crates/fluxo-web/src/lib.rs`), all as form
-POSTs or GETs. Also the server log (it holds the setup link), the deploy SSH key and the CI
-secrets.
+Entry points: about 70 routes (all of them in `crates/fluxo-web/src/lib.rs`): the pages, as form
+POSTs or GETs, and for other programs `/api/v1/*` (bearer tokens, JSON) and the OAuth endpoints
+(§9). Also the server log (it holds the setup link), the deploy SSH key and the CI secrets.
 
 ## 4. Threats, and what stops them
 
@@ -255,3 +255,37 @@ SH, HI and IS in `docs/spec.md`.
 | # | Threat | Status | How |
 |---|---|---|---|
 | X20 | The upgrade exposing or losing data | Mitigated | Everything moves into its owner's Personal space (nothing becomes more visible); it runs in one transaction with deferred foreign keys, once. Run it on a copy of production before deploying, to count what it removes. **Found in production (2026-12-02):** renumbering people left authenticator secrets sealed under their old IDs, so anyone with 2FA was locked out at their next sign-in (only a recovery code got them back in). Fixed: the upgrade seals them again and refuses to commit if any sealed value would stop opening; tests sign in every way across the upgrade, and check that every sealed column is known. |
+
+## 9. Access for other programs: tokens, apps and `/api/v1`
+
+Scripts, agents and apps act for a person through `/api/v1` with a bearer token: a personal access
+token made in Settings, or an app's access token from "Sign in with fluxo" (OAuth 2.1 with PKCE).
+Rules API1–API10 in `docs/spec.md`; tests in `crates/fluxo-web/tests/api.rs` and the `api` module's
+unit tests.
+
+**What's newly worth protecting:** tokens (whoever holds one acts as its person within its scopes,
+without a password or two-factor), app connections, and OAuth requests and codes (server memory).
+**Who's new:** any website or program, which can send people to `/oauth/authorize` with any address
+as its `client_id`, exchange codes, and call `/api/v1` from any origin; and whoever holds a token.
+**New boundary:** other programs ↔ fluxo. They reach only `/api/v1` and the OAuth token and revoke
+endpoints, which never read cookies; the pages send no CORS headers. What an app says about itself
+is untrusted: only its address identifies it, and fluxo never fetches anything from that address.
+
+| # | Threat | Status | How |
+|---|---|---|---|
+| P1 | A stolen or leaked token | Mitigated / Accepted | 256-bit random, only its SHA-256 stored, recognizable prefixes (`fluxo_pat_`, `fluxo_at_`, `fluxo_rt_`) for secret scanning, shown once; access tokens last an hour; refresh tokens work once and a reused one ends the app's access; anyone can revoke a found token at `/oauth/revoke`; Settings lists each with its last use. Personal tokens may never expire (the person's choice) and survive a password change in Settings (they're listed and revoked separately) ⚠️. |
+| P2 | A token reaching the account, the Administrator's tools, or making more tokens | Mitigated | The account, sign-in and Administrator routes read only the session cookie; no scope names them; making tokens and allowing apps are browser-only. Tested by calling them with an all-scopes token (API10). |
+| P3 | A token doing more than its person could, or reaching another person's or team's data | Mitigated | Writes run the website's own form handler as the person, so every permission and isolation rule (§8) applies unchanged; reads use the same per-person loading and access checks as the pages; what they can't see answers 404. Scopes are checked per endpoint. Every website form is either in the API or listed as browser-only, by test (API3). |
+| P4 | The in-process "acting" session being used outside its request | Mitigated | It's a task-local value set only by the API around the one form post it runs, after the bearer token and scope are checked; it's never stored, never in a cookie, and its random CSRF token and reference exist only for that request. |
+| P5 | Passing a password or two-factor check with a token | Mitigated | Every form that asks for the password or a code is browser-only (P2); making a token and allowing an app need the password, plus an authenticator code when two-factor is on, because both outlive the session and act without two-factor. |
+| P6 | Cross-site requests riding a signed-in browser to allow an app or make a token | Mitigated | Both are form POSTs with the session's CSRF token (G3), need the password (and code), and the consent page can't be framed (`frame-ancestors 'none'`, `X-Frame-Options: DENY`). |
+| P7 | Open redirect through `/oauth/authorize` | Mitigated | The app's address must be https on a domain name (or this computer while building); a return address must be on that same origin, without fragments, user names, backslashes or spaces (parsers disagree about those); a bad one gets fluxo's own page, never a redirect. Only the consent page widens `form-action`, and only to that origin. |
+| P8 | A look-alike app address on the consent page | Mitigated | The host is shown as the URL parser normalizes it (Unicode as punycode), in monospace; an app has no name of its own to show. |
+| P9 | Stolen authorization codes | Mitigated | PKCE (`S256`) is required, codes last 60 seconds and work once (a second use ends the access), and must come with the same `client_id` and `redirect_uri`; every answer carries `iss` against mix-ups. |
+| P10 | Cross-origin reads of cookie-authenticated pages | Mitigated | CORS headers only on the bearer-only paths, never `Access-Control-Allow-Credentials`; the pages send none (tested, API6). |
+| P11 | Server-side request forgery through an app's address | Mitigated | fluxo never fetches anything from an app's address (no metadata documents), so a program on someone's computer uses a personal token instead. |
+| P12 | Flooding memory with authorization requests, or the API with requests | Mitigated / Accepted | Requests last 10 minutes, at most 10,000 kept (oldest dropped); 60 a minute per address on the OAuth endpoints; 120 requests a minute per token. A flood from many addresses can push out a person's pending request; they start again ⚠️. |
+| P13 | An app piling up token rows | Mitigated | At most 20 live access tokens and 50 spent refresh tokens per person and app; expired tokens deleted hourly; 50 personal tokens per person. |
+| P14 | An account taken over keeping access through its tokens | Mitigated | An Administrator's recovery code being used for the account ends every token and connection, and tokens stop working while a new password is owed; deleting the account ends them too (API9). |
+| P15 | A person not noticing what has access | Accepted | Settings lists every connected app and token with what it may do and when it was last used, with Disconnect and Revoke. No Update is sent when a token is made ⚠️. |
+

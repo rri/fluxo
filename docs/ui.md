@@ -64,7 +64,8 @@ Signed in:
 | A team | members, managers marked ("Manager", or "Manager via <team above>"; Remove disabled beside a manager for anyone who isn't one) and the manager card (a manager: "Make another member a manager"; a manager through a team above: "Become a manager here"; withdraw offers, "Step down as manager"; others: who the managers are; none at all: "Become a manager") · invitation links (new link shown once) · shared goals in and out · without an owner · organization (for its managers: "Teams you manage", with members and "Make manager"; proposals, "Waiting for …", Accept/Decline for anyone who can accept for a team still waiting, Withdraw for the moving team's managers; managers pick the team to move, this one or any beneath it, and the new place; others see the form disabled with why) · policy (one line per relation: Inherit, Shares in, Receives, Sees name; inherited by default; limits, disabled for anyone who isn't a manager; live preview) · name · leave (typing the name when you're the last member) |
 | Policy preview (no JS) | what saving would change, then Save or Back |
 | Invitation, ownership transfer, manager role, join a team | who offers what, what it means, Decline / Accept; expired or unusable variants |
-| Settings | account · password · 2FA (on: replace, new codes, turn off; off: set up) · appearance · working calendar and days off · sessions · export · delete account. Administrators also: recovery codes (the new one shown once), Administrators, archive retention, who can sign up, invitation links |
+| Connect an app (`/authorize/<request>`) | the app's host and what it asks to do (Read, Read and change), the account, a note for apps on this computer, password (and code), Deny / Allow, Use another account; signed out: sign in first; expired: "This request has expired". A bad app or return address gets the plain error page |
+| Settings | account · password · 2FA (on: replace, new codes, turn off; off: set up) · appearance · working calendar and days off · sessions · access tokens (connected apps with Disconnect, personal access tokens with Revoke, empty states, Make a token folded away: name, expiry, scopes under Read and Read and change, password and code; the new token shown once with Copy) · export · delete account. Administrators also: recovery codes (the new one shown once), Administrators, archive retention, who can sign up, invitation links |
 | Delete account | what happens to each team and the Personal space, then confirm; blocked for the only Administrator |
 
 ## 3. How it's built
@@ -106,7 +107,8 @@ callout, a section head) are one component.
 ### Markup: shared templates
 
 - `base.html` → `app.html` (signed in) or `auth.html` (signed out); `decision.html` for pages that
-  ask you to accept or decline (invitation, transfer, the manager role, joining a team).
+  ask you to accept or decline (invitation, transfer, the manager role, joining a team, connecting
+  an app).
 - `_ui.html` macros, imported as `ui`: `csrf()`, `error(e)`, `done(d)`, `head(id, title, hint)`,
   `desc(name, help)`, `empty(title, text)`, `save(label)`, `answer(action, accept)`.
 - Partials: `_node_top.html` (crumbs, error, archived banner on goals and tasks), `_risks.html`,

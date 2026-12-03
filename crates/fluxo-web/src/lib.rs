@@ -3,6 +3,7 @@
 //! Every page is complete HTML and every action is a plain form POST followed by a redirect (or a
 //! page), so the app works without JavaScript; `static/app.js` only enhances.
 
+pub mod api;
 pub mod auth;
 pub mod backup;
 pub mod forecast;
@@ -85,6 +86,10 @@ pub struct AppState {
     pub rechecks: std::sync::Mutex<ranking::RecheckCache>,
     /// Invitation links and recovery codes waiting to be shown after a redirect.
     pub flash: settings::Flash,
+    /// Rate limits for the API and OAuth endpoints (API7).
+    pub limits: api::limits::RateLimits,
+    /// OAuth requests waiting for an answer, and codes waiting to be exchanged (API5).
+    pub oauth: api::oauth::OAuthStore,
     /// Where people reach fluxo, e.g. `https://fluxo.dev`, for links (else the request's Host).
     pub public_url: Option<String>,
     /// Proxies (Caddy) whose X-Forwarded-For names the real visitor.
@@ -105,6 +110,8 @@ impl AppState {
             simulations: tokio::sync::Semaphore::new(1),
             rechecks: Default::default(),
             flash: Default::default(),
+            limits: Default::default(),
+            oauth: Default::default(),
             public_url: None,
             trusted_proxies: vec![std::net::IpAddr::from([127, 0, 0, 1])],
             setup_token: {
@@ -189,6 +196,15 @@ pub fn router(state: Shared) -> Router {
         .route("/settings/admin/role", post(admin::set_role))
         .route("/settings/delete", get(admin::delete_page).post(admin::delete_submit))
         .route("/settings/admin/recovery/revoke", post(settings::revoke_recovery_code))
+        .route("/settings/tokens", post(api::manage::create))
+        .route("/settings/tokens/revoke", post(api::manage::revoke))
+        .route("/settings/apps/disconnect", post(api::manage::disconnect))
+        .route("/oauth/authorize", get(api::oauth::authorize))
+        .route("/authorize/{request}", get(api::oauth::consent_page).post(api::oauth::consent_answer))
+        .route("/oauth/token", post(api::oauth::token))
+        .route("/oauth/revoke", post(api::oauth::revoke))
+        .route("/.well-known/oauth-authorization-server", get(api::oauth::metadata))
+        .nest("/api/v1", api::v1::routes())
         .route("/static/{file}", get(asset))
         .route("/sw.js", get(offline::service_worker))
         .route("/offline", get(offline::offline_page))
@@ -198,6 +214,7 @@ pub fn router(state: Shared) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), renew_cookie))
         .layer(middleware::from_fn_with_state(state.clone(), throttle::remember_ip))
         .layer(middleware::from_fn_with_state(state.clone(), security_headers))
+        .layer(middleware::from_fn(api::cors))
         .with_state(state)
 }
 
@@ -345,6 +362,10 @@ async fn setup_gate(State(app): State<Shared>, req: Request, next: Next) -> Resp
     next.run(req).await
 }
 
+/// The Content-Security-Policy every page gets (G4).
+pub(crate) const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
+     object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
 /// Every file served under `/static/` (G7): name, contents, type. Nothing else is.
 pub(crate) const ASSETS: &[(&str, &[u8], &str)] = &[
     ("styles.css", include_bytes!("../static/styles.css"), "text/css; charset=utf-8"),
@@ -409,13 +430,10 @@ async fn security_headers(State(app): State<Shared>, req: Request, next: Next) -
     let is_static = req.uri().path().starts_with("/static/");
     let mut res = next.run(req).await;
     let h = res.headers_mut();
-    h.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
-             object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-        ),
-    );
+    // A page may widen form-action for itself (the consent page, whose answer goes back to the app).
+    if !h.contains_key(header::CONTENT_SECURITY_POLICY) {
+        h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP));
+    }
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("same-origin"));
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));

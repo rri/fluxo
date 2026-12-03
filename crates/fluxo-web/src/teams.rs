@@ -928,7 +928,7 @@ pub struct TeamsQuery {
     parent: Option<Id>,
 }
 
-fn error_text(key: Option<&str>) -> Option<&'static str> {
+pub(crate) fn error_text(key: Option<&str>) -> Option<&'static str> {
     Some(match key? {
         "name" => "Give the team a name of up to 60 characters.",
         "taken" => "A team beside it already has that name. Choose another.",

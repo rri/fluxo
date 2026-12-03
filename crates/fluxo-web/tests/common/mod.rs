@@ -216,3 +216,56 @@ pub fn enc(s: &str) -> String {
         })
         .collect()
 }
+
+/// An API answer: status, JSON body (null when it isn't JSON), and headers.
+pub struct ApiReply {
+    pub status: StatusCode,
+    pub json: serde_json::Value,
+    pub headers: axum::http::HeaderMap,
+}
+
+/// A request to the API with a bearer token (or none), sending `body` as JSON.
+pub async fn api(
+    app: &App,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    body: Option<serde_json::Value>,
+) -> ApiReply {
+    let mut req = Request::builder().method(method).uri(path).header(header::HOST, "fluxo.test");
+    if let Some(t) = token {
+        req = req.header(header::AUTHORIZATION, format!("Bearer {t}"));
+    }
+    let req = match body {
+        Some(b) => req.header(header::CONTENT_TYPE, "application/json").body(Body::from(b.to_string())),
+        None => req.body(Body::empty()),
+    }
+    .unwrap();
+    let res = app.router.clone().oneshot(req).await.unwrap();
+    let (status, headers) = (res.status(), res.headers().clone());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    ApiReply { status, json: serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null), headers }
+}
+
+/// A personal access token for `user` with these scopes (space-separated), made directly.
+pub async fn token_for(app: &App, user: i64, scopes: &str) -> String {
+    use fluxo_web::api::{scope::Scopes, token};
+    let scopes = Scopes::parse(scopes).unwrap();
+    let mut conn = app.db.acquire().await.unwrap();
+    let new = token::NewToken {
+        user_id: user,
+        kind: token::Kind::Personal,
+        grant_id: None,
+        name: "test",
+        scopes: &scopes,
+        expires_at: None,
+    };
+    token::insert(&mut conn, new).await.unwrap().1
+}
+
+/// Every scope there is.
+pub const ALL_SCOPES: &str = "profile:read goals:write sharing:write teams:write focus:write calendar:write";
+
+pub async fn user_id(app: &App, name: &str) -> i64 {
+    sqlx::query_scalar("SELECT id FROM users WHERE username = ?").bind(name).fetch_one(&app.db).await.unwrap()
+}

@@ -1,0 +1,55 @@
+{#- Settings › Access tokens (API8): connected apps, personal access tokens, and a form to make one. -#}
+<section aria-labelledby="tok-h">
+  {% call ui::head("tok-h", "Access tokens", "For scripts and apps that use your account") %}
+  {% if notice_for == "access" %}<p class="callout above {% if is_error %}error{% else %}ok{% endif %}" role="status">{% for s in notice %}{% if s.1 %}<b>{{ s.0 }}</b>{% else %}{{ s.0 }}{% endif %}{% endfor %}</p>{% endif %}
+  {% if let Some(t) = access.new_token %}
+  <div class="card pad fresh mb-12" id="new-token">
+    <label class="xs muted" for="new-secret">The token for <b>{{ t.0 }}</b>. Copy it now: it won’t be shown again.</label>
+    <div class="cluster mt-4"><input id="new-secret" class="input mono grow" value="{{ t.1 }}" readonly autofocus><button class="btn sm js-only" type="button" data-copy="#new-secret">Copy</button></div>
+  </div>
+  {% endif %}
+
+  <h3 class="label mt-12" id="apps-h">Connected apps</h3>
+  {% if access.apps.is_empty() %}
+  <p class="small muted mt-4">No apps connected. When an app asks you to sign in with fluxo and you allow it, it appears here.</p>
+  {% else %}
+  <ul class="list card mt-4" aria-labelledby="apps-h">
+    {% for a in access.apps %}
+    <li class="row wrap"><span class="desc"><b class="small mono">{{ a.host }}</b><span class="line xs">{% if !a.read.is_empty() %}<span class="xs muted">Read</span> {% for s in a.read %}<span class="pill">{{ s.label }}</span> {% endfor %}{% endif %}{% if !a.change.is_empty() %}<span class="xs muted">Read and change</span> {% for s in a.change %}<span class="pill accent">{{ s.label }}</span> {% endfor %}{% endif %}</span><span class="line xs muted">{{ a.since }} · {{ a.used }}</span></span>
+      <form method="post" action="/settings/apps/disconnect">{% call ui::csrf() %}<input type="hidden" name="id" value="{{ a.id }}"><button class="btn sm ghost">Disconnect</button></form></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  <h3 class="label mt-20" id="pat-h">Personal access tokens</h3>
+  {% if access.tokens.is_empty() %}
+  <p class="small muted mt-4">No tokens yet.</p>
+  {% else %}
+  <ul class="list card mt-4" aria-labelledby="pat-h">
+    {% for t in access.tokens %}
+    <li class="row wrap"><span class="desc"><span><b class="small">{{ t.name }}</b> <span class="xs mono faint">{{ t.hint }}…</span></span><span class="line xs">{% if !t.read.is_empty() %}<span class="xs muted">Read</span> {% for s in t.read %}<span class="pill">{{ s.label }}</span> {% endfor %}{% endif %}{% if !t.change.is_empty() %}<span class="xs muted">Read and change</span> {% for s in t.change %}<span class="pill accent">{{ s.label }}</span> {% endfor %}{% endif %}</span><span class="line xs muted">{{ t.expires }} · {{ t.used }}</span></span>
+      <form method="post" action="/settings/tokens/revoke">{% call ui::csrf() %}<input type="hidden" name="id" value="{{ t.id }}"><button class="btn sm ghost">Revoke</button></form></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  <details class="card pad mt-12"{% if notice_for == "access" && is_error %} open{% endif %}>
+    <summary><b class="small">Make a token</b></summary>
+    <form class="mt-12" method="post" action="/settings/tokens">
+      {% call ui::csrf() %}
+      <div class="field"><label for="tok-name">Name</label><input id="tok-name" name="name" class="input" maxlength="60" placeholder="e.g. Weekly report script" required></div>
+      <div class="field"><label for="tok-exp">Expires</label>
+        <select id="tok-exp" name="expires" class="input w-md"><option value="30">In 30 days</option><option value="90" selected>In 90 days</option><option value="365">In a year</option><option value="never">Never (until you revoke it)</option></select></div>
+      <fieldset class="field"><legend class="label">It may</legend>
+        <p class="xs muted">Read</p>
+        {% for s in access.read %}<label class="check small"><input type="checkbox" name="{{ s.scope }}" value="1"><span>{{ s.label }} <span class="mono faint">{{ s.scope }}</span></span></label>{% endfor %}
+        <p class="xs muted mt-8">Read and change</p>
+        {% for s in access.change %}<label class="check small"><input type="checkbox" name="{{ s.scope }}" value="1"><span>{{ s.label }} <span class="mono faint">{{ s.scope }}</span></span></label>{% endfor %}
+        <p class="xs muted mt-8">Never your password, two-factor, sessions, tokens or Administrator tools.</p>
+      </fieldset>
+      <div class="field"><label for="tok-pw">Confirm with your password{% if access.needs_code %} and a current code{% endif %}</label>
+        <span class="cluster"><input id="tok-pw" name="password" type="password" class="input sm w-md" placeholder="Your password" autocomplete="current-password" required>{% if access.needs_code %}<input name="code" class="input sm w-sm mono" placeholder="Code" aria-label="Current authenticator code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>{% endif %}</span></div>
+      <div class="actions"><button class="btn primary">Make token</button></div>
+    </form>
+  </details>
+</section>

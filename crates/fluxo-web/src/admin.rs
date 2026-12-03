@@ -259,6 +259,7 @@ pub async fn delete_submit(
     .execute(&mut *tx)
     .await?;
     sqlx::query!("DELETE FROM sessions WHERE user_id = ?", me).execute(&mut *tx).await?;
+    crate::api::token::revoke_all(&mut tx, me).await?;
     tx.commit().await?;
     app.forecasts.lock().expect("forecast cache lock").remove(&crate::store::Space::Personal(me));
     tracing::info!(user = me, teams_left = leaving.len(), teams_ended = ending.len(), "account deleted");

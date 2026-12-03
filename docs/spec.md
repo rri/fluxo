@@ -327,7 +327,7 @@ unattached tasks; pending invitations and transfers; unread updates.
   codes left, new codes with password, turn off with password + code; off: set up), Appearance,
   Working calendar (working days, time zone; days off added and removed one date or range at a
   time, shown as ranges, at most a year per range), Sessions (this device marked; sign out
-  others), Export, Delete account.
+  others), Access tokens (API8), Export, Delete account.
 - **S1a** 2FA setup shows a QR code, the key to type ("Can't scan? Enter this key") and the code
   field; "Skip for now" right after joining, "Back to Settings" otherwise. Turning it on, or
   making new codes, shows "Save your recovery codes" once (eight codes, with Copy and Download);
@@ -542,3 +542,63 @@ unattached tasks; pending invitations and transfers; unread updates.
   spaces (noting each in History), removes roles and pending offers, and renumbers IDs, rewriting
   them in history and sealing authenticator secrets again under the new ones, so everyone signs in
   as before (password, authenticator, recovery code, or the session they were in); it runs once.
+
+## 19. Access for other programs (`/api/v1`, `docs/api.md`)
+
+Scripts, agents and apps act for a person through a JSON API with a bearer token. The developer
+guide and every endpoint are in `docs/api.md`.
+
+- **API1** **Tokens** are 32 random bytes with a recognizable prefix (`fluxo_pat_` personal,
+  `fluxo_at_` an app's access token, `fluxo_rt_` its refresh token), sent as `Authorization: Bearer
+  …`; only their SHA-256 is stored. Cookies are never read on `/api/v1`, and a signed-in browser's
+  cookie is no token. A token works while it's unexpired and its account exists and doesn't owe a
+  new password; refresh tokens are never bearer tokens. Without a token: 401 `unauthorized`; a
+  wrong, expired or revoked one: 401 `invalid_token`; both with `WWW-Authenticate`.
+- **API2** **Scopes**, labels in brackets: `profile:read` (Your username); `goals:read`/`:write`
+  (Goals, tasks and risks); `sharing:read`/`:write` (Roles, offers and shares); `teams:read`/`:write`
+  (Teams); `focus:read`/`:write` (Focus and Updates); `calendar:read`/`:write` (Working calendar).
+  Changing something includes seeing it. Without the scope an endpoint needs: 403
+  `insufficient_scope`, naming it in the message and in `WWW-Authenticate`.
+- **API3** **Parity.** Reads show what the person's pages show them (another team's shared goal
+  without its people). Writes run the website's own form handler, in the same process, as the
+  person: the same validation, permissions, history, Updates and forecasts. A token can't see or do
+  anything its person couldn't on the website; what they can't see answers 404. Every form the
+  website posts to has an API endpoint, or is kept to the browser on purpose (account,
+  sign-in, Administrator), checked by a test. One-time values the website shows after a post (a
+  team invitation link) are in the answer instead.
+- **API4** **Errors** are `{"error": code, "message": text}` with `Cache-Control: no-store`. A refused
+  write answers 400 with the website's own key (`title`, `estimate`, `loop`, `taken`, …) and the
+  sentence the website shows; a need or link the website would skip answers 400 saying why; not
+  allowed: 403 `forbidden`; not there or not visible: 404 `not_found`.
+- **API5** **Sign in with fluxo** (OAuth 2.1, PKCE `S256` only, no client secrets). An app is known
+  by its address (`client_id`: `https://` on a domain name, or `http://localhost…` while building);
+  nothing is registered, and fluxo never fetches anything from it. It may send people back only to
+  its own origin. A bad app address or return address gets fluxo's own error page, never a redirect;
+  other problems go back to the app as OAuth errors. The consent page ("Connect an app"):
+  "*host* wants to use your fluxo account", a note when the app runs on this computer, "Signed in
+  as *name*", what it asks to do as chips under Read and Read and change, that it never gets the
+  password, two-factor, sessions or tokens, where they'll go back to, and Settings › Access tokens;
+  **Allow** (password, plus an authenticator code when two-factor is on) or **Deny**, all or
+  nothing; **Use another account** signs out and comes back after signing in. Signed out, the person
+  signs in first and returns. Requests last 10 minutes and are answered once ("This request has
+  expired"). Codes work once, for 60 seconds; a code used twice ends the access it gave. Access
+  tokens last an hour; refresh tokens 30 days, replaced on every use; an old one used again ends
+  the app's access. `/oauth/revoke` ends any token presented (an app's only by that app). Every
+  answer carries `iss`.
+- **API6** **CORS**: `/api/v1`, `/oauth/token`, `/oauth/revoke` and the discovery document allow any
+  origin, without credentials, and answer preflights. No other page sends CORS headers.
+- **API7** **Limits**: 120 requests a minute per token; 60 a minute per address on
+  `/oauth/authorize`, `/oauth/token` and `/oauth/revoke`; 429 with `Retry-After: 60`.
+- **API8** **Settings › Access tokens**: connected apps (host, what each may do, connected and last
+  used, **Disconnect**) and personal access tokens (name, first characters, what it may do, expiry
+  or "Never expires", last used, **Revoke**), or "No apps connected…" and "No tokens yet." **Make a
+  token**: a name (up to 60 characters), an expiry (30 days, 90 by default, a year, or never),
+  scopes as checkboxes under Read and Read and change, and the password (plus an authenticator code
+  when two-factor is on). The token is then shown once, with Copy. At most 50 at a time.
+- **API9** **When tokens end**: revoking or disconnecting; expiry (expired rows are deleted hourly);
+  an Administrator's recovery code being used for the account, and deleting the account (every token
+  and connection). Changing the password in Settings keeps them: they're listed and revoked
+  separately.
+- **API10** **Never reachable with a token**: the account (password, two-factor, recovery codes,
+  sessions, profile, appearance, tokens and connected apps, deleting it), signing in and out, and
+  every Administrator tool. Those read only the session cookie, and no scope names them.
