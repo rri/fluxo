@@ -107,7 +107,8 @@ async fn snapshots_are_complete_and_rotated() {
     std::fs::create_dir_all(&dir).unwrap();
     let opts = sqlx::sqlite::SqliteConnectOptions::new().filename(dir.join("fluxo.db")).create_if_missing(true);
     let db = sqlx::sqlite::SqlitePoolOptions::new().connect_with(opts).await.unwrap();
-    fluxo_web::migrate(&db).await.unwrap();
+    let key = fluxo_web::auth::secrets::SecretBox::new(&fluxo_web::auth::secrets::SecretBox::generate_key()).unwrap();
+    fluxo_web::migrate(&db, &key).await.unwrap();
     sqlx::query("INSERT INTO users (username, password_hash, created_at) VALUES ('ada', 'x', 0)")
         .execute(&db)
         .await

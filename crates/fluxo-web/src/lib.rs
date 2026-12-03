@@ -51,10 +51,11 @@ use session::{Session, Stage};
 /// Database migrations, embedded at build time from the workspace `migrations/` folder.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
-/// Bring a database up to date: the migrations, then the one-time move to teams.
-pub async fn migrate(db: &SqlitePool) -> std::result::Result<(), String> {
+/// Bring a database up to date: the migrations, then the one-time move to teams, which needs the
+/// key to seal authenticator secrets again under people's new IDs.
+pub async fn migrate(db: &SqlitePool, secrets: &SecretBox) -> std::result::Result<(), String> {
     MIGRATOR.run(db).await.map_err(|e| e.to_string())?;
-    upgrade::run(db).await.map_err(|e| e.0)?;
+    upgrade::run(db, secrets).await.map_err(|e| e.0)?;
     // End any share the policies no longer allow (T12), such as after a migration changed policies.
     let teams: std::collections::HashSet<i64> = sqlx::query_scalar!(r#"SELECT id AS "id!" FROM teams"#)
         .fetch_all(db)

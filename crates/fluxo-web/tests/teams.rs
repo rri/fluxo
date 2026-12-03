@@ -1358,25 +1358,35 @@ async fn t12_shares_no_longer_allowed_end_at_startup() {
     post(&app, &ada, &format!("/nodes/{g}/share"), &format!("to={blue}")).await;
     // Changed behind the app's back: Blue now takes shares from no one.
     sqlx::query("UPDATE teams SET share_in = 0 WHERE id = ?").bind(blue).execute(&app.db).await.unwrap();
-    fluxo_web::migrate(&app.db).await.unwrap();
+    fluxo_web::migrate(&app.db, &app.secrets).await.unwrap();
     let shares: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shares").fetch_one(&app.db).await.unwrap();
     assert_eq!(shares, 0);
 }
 
 // ---------------------------------------------------------------- The one-time upgrade
 
-/// The one-time upgrade (T19, T23) on data from before teams.
-#[tokio::test]
-async fn t19_upgrade_moves_everything_into_personal_spaces() {
+/// A database as it was on fluxo.dev before teams: migrations up to 0010.
+async fn pre_teams() -> sqlx::SqlitePool {
     use sqlx::sqlite::SqlitePoolOptions;
     let db = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    // Migrations up to 0010, as on fluxo.dev before teams.
     let mut old =
         sqlx::migrate::Migrator::new(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../migrations")))
             .await
             .unwrap();
     old.migrations = old.migrations.iter().filter(|m| m.version <= 10).cloned().collect::<Vec<_>>().into();
     old.run(&db).await.unwrap();
+    db
+}
+
+fn new_key() -> fluxo_web::auth::secrets::SecretBox {
+    use fluxo_web::auth::secrets::SecretBox;
+    SecretBox::new(&SecretBox::generate_key()).unwrap()
+}
+
+/// The one-time upgrade (T19, T23) on data from before teams.
+#[tokio::test]
+async fn t19_upgrade_moves_everything_into_personal_spaces() {
+    let db = pre_teams().await;
     let q = |sql: &'static str| sqlx::query(sql).execute(&db);
     q("INSERT INTO users (id, username, password_hash, created_at) VALUES (1, 'ada', 'x', 0), (2, 'kofi', 'x', 0), (3, 'gone', 'x', 0)").await.unwrap();
     q("UPDATE users SET deleted_at = 5 WHERE id = 3").await.unwrap();
@@ -1402,8 +1412,9 @@ async fn t19_upgrade_moves_everything_into_personal_spaces() {
         (10, 1, 'owner_changed', '{"from":2,"to":1}', 3),
         (10, NULL, 'forecast_moved', '{"causes":[{"node":11,"actor":2,"kind":"need_added","detail":{"needs":20}}]}', 4)"#).await.unwrap();
 
-    fluxo_web::migrate(&db).await.unwrap();
-    assert!(!fluxo_web::upgrade::run(&db).await.ok().unwrap(), "it runs once");
+    let key = new_key();
+    fluxo_web::migrate(&db, &key).await.unwrap();
+    assert!(!fluxo_web::upgrade::run(&db, &key).await.ok().unwrap(), "it runs once");
 
     let user = |name: &'static str| {
         let db = db.clone();
@@ -1465,4 +1476,119 @@ async fn t19_upgrade_moves_everything_into_personal_spaces() {
     let bad: Vec<(String,)> =
         sqlx::query_as("SELECT \"table\" FROM pragma_foreign_key_check").fetch_all(&db).await.unwrap();
     assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// Everyone who could sign in before the upgrade still can afterwards, the same way (T23): with
+/// their password, their authenticator, a recovery code, or the session they were already in. The
+/// upgrade gives people new IDs, and authenticator secrets are sealed under a label that names the
+/// ID, so it must seal them again; one sealed under the old ID can never be opened.
+#[tokio::test]
+async fn t23_upgrade_keeps_everyone_able_to_sign_in() {
+    use fluxo_web::auth::{password, secrets::user_label, totp};
+    use sha2::{Digest, Sha256};
+    let db = pre_teams().await;
+    let key = new_key();
+    let (ada_totp, kofi_pending, grace_totp) =
+        (totp::generate_secret(), totp::generate_secret(), totp::generate_secret());
+    sqlx::query("UPDATE instance SET setup_completed_at = 0").execute(&db).await.unwrap();
+    for (id, name) in [(1, "ada"), (2, "kofi"), (3, "grace"), (4, "bob")] {
+        sqlx::query(
+            "INSERT INTO users (id, username, password_hash, is_administrator, created_at) VALUES (?, ?, ?, ?, 0)",
+        )
+        .bind(id)
+        .bind(name)
+        .bind(password::hash(PASSWORD))
+        .bind(id == 1)
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO user_calendar (user_id) VALUES (?)").bind(id).execute(&db).await.unwrap();
+    }
+    let set = |sql: &'static str, sealed: Vec<u8>, id: i64| {
+        let db = db.clone();
+        async move { sqlx::query(sql).bind(sealed).bind(id).execute(&db).await.unwrap() }
+    };
+    // ada: 2FA on, with recovery codes. kofi: halfway through setting up 2FA. grace: 2FA on and
+    // signed in. bob: a sealed value that was already unreadable (it stays so, and doesn't stop
+    // the upgrade).
+    set(
+        "UPDATE users SET totp_enabled = 1, totp_secret_enc = ? WHERE id = ?",
+        key.seal(&user_label("totp", 1), &ada_totp),
+        1,
+    )
+    .await;
+    set(
+        "UPDATE users SET totp_pending_enc = ? WHERE id = ?",
+        key.seal(&user_label("totp-pending", 2), &kofi_pending),
+        2,
+    )
+    .await;
+    set(
+        "UPDATE users SET totp_enabled = 1, totp_secret_enc = ? WHERE id = ?",
+        key.seal(&user_label("totp", 3), &grace_totp),
+        3,
+    )
+    .await;
+    set(
+        "UPDATE users SET totp_enabled = 1, totp_secret_enc = ? WHERE id = ?",
+        b"not a sealed value at all, too".to_vec(),
+        4,
+    )
+    .await;
+    sqlx::query("INSERT INTO recovery_codes (user_id, code_hash, created_at) VALUES (1, ?, 0)")
+        .bind(password::hash("abcd-efgh"))
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO sessions (id_hash, user_id, stage, csrf_token, created_at, last_seen_at) VALUES (?, 3, 'signed_in', 't', ?, ?)",
+    )
+    .bind(Sha256::digest(b"grace-was-signed-in").to_vec())
+    .bind(fluxo_web::now())
+    .bind(fluxo_web::now())
+    .execute(&db)
+    .await
+    .unwrap();
+
+    fluxo_web::migrate(&db, &key).await.unwrap();
+    let app = over(db, key);
+    let id = |name: &'static str| {
+        let db = app.db.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT id FROM users WHERE username = ?")
+                .bind(name)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        }
+    };
+    assert!(id("ada").await >= 1 << 32, "people renumbered");
+
+    // Every sealed value opens under its new ID, except the one that never could.
+    let mut conn = app.db.acquire().await.unwrap();
+    let sealed = fluxo_web::upgrade::sealed_values(&mut conn).await.ok().unwrap();
+    drop(conn);
+    assert_eq!(sealed.len(), 4);
+    assert_eq!(fluxo_web::upgrade::unopenable(&app.secrets, &sealed), vec![(id("bob").await, "totp_secret_enc")]);
+
+    // ada signs in with her authenticator…
+    let c = sign_in(&app, "ada", Some(&ada_totp)).await;
+    assert_eq!(send(&app, "GET", "/settings", Some(&c), None).await.status, StatusCode::OK);
+    // …and with a recovery code.
+    let c = sign_in(&app, "ada", None).await;
+    let t = csrf(&send(&app, "GET", "/login/recovery", Some(&c), None).await.body);
+    let r = send(&app, "POST", "/login/recovery", Some(&c), Some(&format!("csrf={t}&code=ABCD-EFGH"))).await;
+    assert_eq!(r.location.as_deref(), Some("/settings?done=recovery-used#tfa-h"));
+
+    // kofi finishes setting up 2FA with the code his app shows for the secret he scanned before.
+    let c = sign_in(&app, "kofi", None).await;
+    let t = csrf(&send(&app, "GET", "/settings/2fa/setup", Some(&c), None).await.body);
+    let code = totp::code_at(&kofi_pending, fluxo_web::now() as u64);
+    let r = send(&app, "POST", "/settings/2fa/setup", Some(&c), Some(&format!("csrf={t}&code={code}"))).await;
+    assert_eq!(r.location.as_deref(), Some("/settings/2fa/codes"), "{}", r.body);
+
+    // grace is still signed in, and can sign in again after signing out.
+    let r = send(&app, "GET", "/settings", Some("grace-was-signed-in"), None).await;
+    assert_eq!(r.status, StatusCode::OK, "still signed in");
+    sign_in(&app, "grace", Some(&grace_totp)).await;
 }

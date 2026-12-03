@@ -254,4 +254,4 @@ SH, HI and IS in `docs/spec.md`.
 
 | # | Threat | Status | How |
 |---|---|---|---|
-| X20 | The upgrade exposing or losing data | Mitigated | Everything moves into its owner's Personal space (nothing becomes more visible); it runs in one transaction with deferred foreign keys, once. Run it on a copy of production before deploying, to count what it removes. |
+| X20 | The upgrade exposing or losing data | Mitigated | Everything moves into its owner's Personal space (nothing becomes more visible); it runs in one transaction with deferred foreign keys, once. Run it on a copy of production before deploying, to count what it removes. **Found in production (2026-12-02):** renumbering people left authenticator secrets sealed under their old IDs, so anyone with 2FA was locked out at their next sign-in (only a recovery code got them back in). Fixed: the upgrade seals them again and refuses to commit if any sealed value would stop opening; tests sign in every way across the upgrade, and check that every sealed column is known. |

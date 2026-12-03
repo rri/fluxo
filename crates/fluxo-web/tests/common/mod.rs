@@ -35,8 +35,13 @@ pub struct Reply {
 /// A fresh instance with no accounts (setup not done).
 pub async fn empty() -> App {
     let db = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    fluxo_web::migrate(&db).await.unwrap();
     let secrets = SecretBox::new(&SecretBox::generate_key()).unwrap();
+    fluxo_web::migrate(&db, &secrets).await.unwrap();
+    over(db, secrets)
+}
+
+/// The app over a database that's already up to date, with its key.
+pub fn over(db: SqlitePool, secrets: SecretBox) -> App {
     let state = Arc::new(AppState::new(db.clone(), secrets.clone(), true));
     App { router: router(state.clone()), state, db, secrets }
 }

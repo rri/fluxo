@@ -11,6 +11,17 @@ use rand::Rng;
 
 const NONCE: usize = 24;
 
+/// Every sealed value in the database: a `users` column, and the prefix of the label it's sealed
+/// under (`<prefix>:<user id>`). The label names the user's ID, so anything that changes a user's
+/// ID must re-seal these (the teams upgrade does), and a new sealed column must be listed here: a
+/// test checks every `*_enc` column in the schema against this list.
+pub const SEALED_USER_COLUMNS: &[(&str, &str)] = &[("totp_secret_enc", "totp"), ("totp_pending_enc", "totp-pending")];
+
+/// The label for a sealed value of a user's: `totp:42`.
+pub fn user_label(prefix: &str, user_id: i64) -> String {
+    format!("{prefix}:{user_id}")
+}
+
 #[derive(Clone)]
 pub struct SecretBox {
     cipher: XChaCha20Poly1305,

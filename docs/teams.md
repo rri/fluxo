@@ -190,7 +190,9 @@ instance-wide, spaces taking turns (P11). A team's edit only ever recomputes its
 
 New rows people can address get a random ID in 1…2⁵³−1. The upgrade renumbers existing rows,
 rewrites every reference to them (including IDs inside event details) and checks foreign keys once
-at the end. Mark-as-read on Focus posts a time, not an event ID. The offline cache's name changes,
+at the end. Authenticator secrets are sealed under a label that names the person's ID
+(`SEALED_USER_COLUMNS`), which no foreign key covers, so the upgrade seals each again under the new
+ID, then checks that every sealed value that opened before still opens, or changes nothing. Mark-as-read on Focus posts a time, not an event ID. The offline cache's name changes,
 so stale copies with old addresses are dropped.
 
 ### 4.5 The upgrade (T19, `fluxo_web::upgrade`)

@@ -106,6 +106,7 @@ fn load_key(s: &Settings) -> Result<Vec<u8>, BoxError> {
         return Ok(std::fs::read(&path)?);
     }
     let key = SecretBox::generate_key();
+    std::fs::create_dir_all(&s.data_dir)?;
     write_private(&path, &key)?;
     tracing::warn!(path = %path.display(), "created a new encryption key; back it up separately from the database");
     Ok(key.to_vec())
@@ -124,7 +125,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::write(path, bytes)
 }
 
-async fn open_db(data_dir: &Path) -> Result<SqlitePool, BoxError> {
+async fn open_db(data_dir: &Path, secrets: &SecretBox) -> Result<SqlitePool, BoxError> {
     std::fs::create_dir_all(data_dir)?;
     let options = SqliteConnectOptions::from_str(&format!("sqlite://{}", data_dir.join("fluxo.db").display()))?
         .create_if_missing(true)
@@ -132,7 +133,7 @@ async fn open_db(data_dir: &Path) -> Result<SqlitePool, BoxError> {
         .foreign_keys(true)
         .busy_timeout(Duration::from_secs(5));
     let db = SqlitePoolOptions::new().max_connections(8).connect_with(options).await?;
-    fluxo_web::migrate(&db).await?;
+    fluxo_web::migrate(&db, secrets).await?;
     Ok(db)
 }
 
@@ -150,7 +151,7 @@ async fn main() -> Result<(), BoxError> {
         Some("backup") => {
             let Some(to) = args.get(1) else { return Err("usage: fluxo backup PATH".into()) };
             let s = load_settings()?;
-            let db = open_db(&s.data_dir).await?;
+            let db = open_db(&s.data_dir, &SecretBox::new(&load_key(&s)?)?).await?;
             fluxo_web::backup::snapshot(&db, Path::new(to)).await.map_err(|e| e.0)?;
             println!("{to}");
             Ok(())
@@ -165,8 +166,9 @@ async fn main() -> Result<(), BoxError> {
 
 async fn serve() -> Result<(), BoxError> {
     let s = load_settings()?;
-    let db = open_db(&s.data_dir).await?;
+    // The key comes first: the database upgrade seals values with it.
     let secrets = SecretBox::new(&load_key(&s)?)?;
+    let db = open_db(&s.data_dir, &secrets).await?;
     let mut state = AppState::new(db.clone(), secrets, s.secure_cookies);
     state.public_url = s.public_url.clone();
     state.trusted_proxies = s.trusted_proxies.clone();

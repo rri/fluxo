@@ -534,4 +534,5 @@ unattached tasks; pending invitations and transfers; unread updates.
 - **IS5** The one-time upgrade moves every existing goal into its owner's Personal space (items
   without a living owner or previous owner are deleted), removes links and needs that cross
   spaces (noting each in History), removes roles and pending offers, and renumbers IDs, rewriting
-  them in history; it runs once.
+  them in history and sealing authenticator secrets again under the new ones, so everyone signs in
+  as before (password, authenticator, recovery code, or the session they were in); it runs once.

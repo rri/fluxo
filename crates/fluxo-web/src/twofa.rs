@@ -61,7 +61,11 @@ pub struct OffForm {
 }
 
 fn label(user_id: i64) -> String {
-    format!("totp:{user_id}")
+    auth::secrets::user_label("totp", user_id)
+}
+
+fn pending_label(user_id: i64) -> String {
+    auth::secrets::user_label("totp-pending", user_id)
 }
 
 /// Check a code for a user with 2FA on, and claim its time step so it can't be used again.
@@ -155,11 +159,11 @@ pub async fn setup_page(State(app): State<Shared>, jar: CookieJar, Query(q): Que
         .fetch_one(&app.db)
         .await?;
     // Keep a pending secret across reloads, so a code scanned a moment ago still matches.
-    let pending = match u.totp_pending_enc.map(|p| app.secrets.open(&format!("totp-pending:{}", ctx.user_id), &p)) {
+    let pending = match u.totp_pending_enc.map(|p| app.secrets.open(&pending_label(ctx.user_id), &p)) {
         Some(Ok(secret)) => secret,
         _ => {
             let secret = auth::totp::generate_secret();
-            let sealed = app.secrets.seal(&format!("totp-pending:{}", ctx.user_id), &secret);
+            let sealed = app.secrets.seal(&pending_label(ctx.user_id), &secret);
             sqlx::query!("UPDATE users SET totp_pending_enc = ? WHERE id = ?", sealed, ctx.user_id)
                 .execute(&app.db)
                 .await?;
@@ -193,7 +197,7 @@ pub async fn setup_submit(State(app): State<Shared>, jar: CookieJar, Form(f): Fo
     let Some(sealed) = u.totp_pending_enc else {
         return Ok(Redirect::to("/settings/2fa/setup").into_response());
     };
-    let secret = app.secrets.open(&format!("totp-pending:{}", ctx.user_id), &sealed)?;
+    let secret = app.secrets.open(&pending_label(ctx.user_id), &sealed)?;
     let Some(step) = auth::totp::check(&secret, &f.code, now() as u64, None) else {
         let (qr_png_base64, secret_text) = auth::totp::provisioning(&secret, &ctx.username);
         return page(SetupPage {

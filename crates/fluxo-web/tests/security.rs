@@ -244,3 +244,24 @@ async fn changing_the_case_of_a_username_does_not_dodge_the_limit() {
     .await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
 }
+
+/// Every sealed column (`*_enc`) is listed in `SEALED_USER_COLUMNS`, so anything that changes
+/// people's IDs (the teams upgrade, T23) seals it again, and the upgrade's check covers it. A
+/// sealed column that isn't listed would be left sealed under old IDs, and could never be opened.
+#[tokio::test]
+async fn every_sealed_column_is_known() {
+    use fluxo_web::auth::secrets::SEALED_USER_COLUMNS;
+    let app = empty().await;
+    let mut found: Vec<(String, String)> = sqlx::query_as(
+        "SELECT m.name, c.name FROM sqlite_master m, pragma_table_info(m.name) c
+         WHERE m.type = 'table' AND c.name LIKE '%\\_enc' ESCAPE '\\' ORDER BY 1, 2",
+    )
+    .fetch_all(&app.db)
+    .await
+    .unwrap();
+    found.sort();
+    let mut known: Vec<(String, String)> =
+        SEALED_USER_COLUMNS.iter().map(|(c, _)| ("users".to_string(), c.to_string())).collect();
+    known.sort();
+    assert_eq!(found, known, "a sealed column was added or removed: update SEALED_USER_COLUMNS");
+}

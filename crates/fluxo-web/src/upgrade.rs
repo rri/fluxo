@@ -9,15 +9,18 @@
 //! 3. Contributor and Watcher roles, invitations, ownership offers and snoozes are removed.
 //! 4. IDs that appear in addresses or forms are renumbered with random ones (T23): people, goals
 //!    and tasks, risks, sign-up invitations and Administrator recovery codes. Event details that
-//!    mention them are rewritten to match.
+//!    mention them are rewritten to match, and sealed values (authenticator secrets), whose label
+//!    names the person's ID, are sealed again under the new one.
 //!
-//! All in one transaction: either all of it happens, or none.
+//! All in one transaction: either all of it happens, or none. Before it commits, it checks that
+//! every sealed value that opened before still opens; if one doesn't, nothing changes.
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 use sqlx::{Row, SqlitePool};
 
+use crate::auth::secrets::{SEALED_USER_COLUMNS, SecretBox, user_label};
 use crate::util::fresh_id;
 use crate::{Result, now};
 
@@ -25,7 +28,7 @@ type Id = i64;
 type Map = HashMap<Id, Id>;
 
 /// Run the move if it hasn't run yet. Returns whether it ran.
-pub async fn run(db: &SqlitePool) -> Result<bool> {
+pub async fn run(db: &SqlitePool, secrets: &SecretBox) -> Result<bool> {
     let done: Option<i64> =
         sqlx::query_scalar("SELECT teams_upgraded_at FROM instance WHERE id = 1").fetch_one(db).await?;
     if done.is_some() {
@@ -134,6 +137,8 @@ pub async fn run(db: &SqlitePool) -> Result<bool> {
     }
 
     // ---- 4. random IDs
+    let sealed_before = sealed_values(&mut tx).await?;
+    let broken_before = unopenable(secrets, &sealed_before).len();
     let users = renumber(
         &mut tx,
         "users",
@@ -177,6 +182,24 @@ pub async fn run(db: &SqlitePool) -> Result<bool> {
     renumber(&mut tx, "signup_invites", &[]).await?;
     renumber(&mut tx, "admin_codes", &[]).await?;
 
+    // Sealed values name the person's ID in their label: seal each again under the new ID. One
+    // that didn't open before (it never could) is left as it was.
+    for v in &sealed_before {
+        let Some(&new) = users.get(&v.user_id) else { continue };
+        let Ok(plain) = secrets.open(&user_label(v.prefix, v.user_id), &v.sealed) else { continue };
+        sqlx::query(&format!("UPDATE users SET {} = ? WHERE id = ?", v.column))
+            .bind(secrets.seal(&user_label(v.prefix, new), &plain))
+            .bind(new)
+            .execute(&mut *tx)
+            .await?;
+    }
+    let broken_after = unopenable(secrets, &sealed_values(&mut tx).await?);
+    if broken_after.len() > broken_before {
+        return Err(crate::AppError(format!(
+            "renumbering would leave sealed values unopenable ({broken_after:?}); nothing was changed"
+        )));
+    }
+
     // Event details name goals, people and risks by ID.
     let events: Vec<(Id, String, String)> =
         sqlx::query_as("SELECT id, kind, detail FROM events").fetch_all(&mut *tx).await?;
@@ -218,6 +241,37 @@ async fn record(
         .execute(&mut **tx)
         .await?;
     Ok(())
+}
+
+/// One sealed value in `users`.
+#[derive(Debug)]
+pub struct Sealed {
+    pub user_id: Id,
+    pub column: &'static str,
+    pub prefix: &'static str,
+    pub sealed: Vec<u8>,
+}
+
+/// Every sealed value in the database ([`SEALED_USER_COLUMNS`]).
+pub async fn sealed_values(conn: &mut sqlx::SqliteConnection) -> Result<Vec<Sealed>> {
+    let mut out = Vec::new();
+    for &(column, prefix) in SEALED_USER_COLUMNS {
+        let rows: Vec<(Id, Vec<u8>)> =
+            sqlx::query_as(&format!("SELECT id, {column} FROM users WHERE {column} IS NOT NULL"))
+                .fetch_all(&mut *conn)
+                .await?;
+        out.extend(rows.into_iter().map(|(user_id, sealed)| Sealed { user_id, column, prefix, sealed }));
+    }
+    Ok(out)
+}
+
+/// The sealed values that don't open under their current label: (user ID, column).
+pub fn unopenable(secrets: &SecretBox, values: &[Sealed]) -> Vec<(Id, &'static str)> {
+    values
+        .iter()
+        .filter(|v| secrets.open(&user_label(v.prefix, v.user_id), &v.sealed).is_err())
+        .map(|v| (v.user_id, v.column))
+        .collect()
 }
 
 /// Give every row of `table` a fresh random ID, and point `refs` (table, column) at the new ones.
