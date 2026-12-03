@@ -350,8 +350,12 @@
   .pill.amber { background: var(--amber-soft); color: var(--amber); }
   .pill.green { background: var(--green-soft); color: var(--green); }
   .pill.outline { background: none; border: 1px dashed var(--border-strong); }
-  /* A pill that holds a title wraps instead of pushing the page wider. */
-  .pill.long { display: inline-block; white-space: normal; height: auto; line-height: 18px; padding-block: 2px; max-width: 100%; overflow-wrap: break-word; }
+  /* A pill that holds a title wraps instead of pushing the page wider. Its corners are a card's,
+     not fully round, so text on two or more lines stays inside them. */
+  .pill.long {
+    display: inline-block; white-space: normal; height: auto; line-height: 18px; padding-block: 2px; max-width: 100%;
+    overflow-wrap: break-word; border-radius: var(--radius);
+  }
   .pill.long a { text-decoration: underline; text-underline-offset: 2px; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .count { font: var(--weight-bold) var(--text-2xs)/1 var(--mono); background: var(--accent); color: var(--accent-text); padding: 3px 5px; border-radius: var(--round); }

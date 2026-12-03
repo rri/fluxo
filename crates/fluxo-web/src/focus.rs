@@ -64,8 +64,15 @@ pub async fn show(State(app): State<Shared>, jar: CookieJar, Query(q): Query<Foc
         Some("clarify") => "clarify",
         _ => "all",
     };
-    let items: Vec<crate::ranking::Item> =
+    let mut items: Vec<crate::ranking::Item> =
         ranked.into_iter().filter(|i| show == "all" || i.kind.key() == show).take(30).collect();
+    // Goal pills tell items apart: when every item feeds the same goals, they'd only repeat (FO4).
+    let mut feeds = items.iter().map(|i| &i.goals).filter(|g| !g.is_empty());
+    if feeds.next().is_some_and(|first| feeds.all(|g| g == first)) {
+        for i in &mut items {
+            i.goals.clear();
+        }
+    }
     let names = store::usernames(&app.db).await?;
     let read = updates::last_read(&app.db, ctx.user_id).await?;
     // Updates on goals and tasks, and on the person's teams, newest first.

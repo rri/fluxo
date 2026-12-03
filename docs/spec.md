@@ -197,7 +197,8 @@ unattached tasks; pending invitations and transfers; unread updates.
   passed without progress.
 - **FO4** Next up: ranked Do / De-risk / Clarify items for work the person can contribute to and
   that feeds a goal, with tabs (All, Do, De-risk, Clarify) and counts. Each item shows why,
-  pills, the goals it feeds, "blocked by" when a need isn't done, "Mark started" for startable
+  pills, the goals it feeds (never itself; left out on every item when all of them feed the same
+  goals, since they'd only repeat), "blocked by" when a need isn't done, "Mark started" for startable
   tasks, and "Snooze until tomorrow". Beside each item, the expected days it would remove from
   the goal's finish ("−2.4d"; "~" when estimated rather than rechecked; "<0.1d" when negligible;
   "?" with "not sized" when it can't be measured). At most 30 items. Snoozing is personal and

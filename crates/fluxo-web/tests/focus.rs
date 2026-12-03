@@ -136,6 +136,47 @@ async fn blocked_work_starting_and_snoozing() {
     assert!(titles.contains(&"API".to_string()));
 }
 
+/// Goal pills on Next up (FO4): an item never names its own goal, and when every item feeds the
+/// same goal the pills would only repeat it, so they're left out until there's another.
+#[tokio::test]
+async fn goal_pills_name_other_goals_only_when_they_tell_items_apart() {
+    let (app, _) = with_ada(false).await;
+    let c = sign_in(&app, "ada", None).await;
+    let pills = |body: &str| -> Vec<Vec<String>> {
+        body.split(r#"<li class="focus-item">"#)
+            .skip(1)
+            .map(|item| {
+                item.split(r#"<span class="pill long">"#)
+                    .skip(1)
+                    .map(|p| p[..p.find("</span>").unwrap()].to_string())
+                    .collect()
+            })
+            .collect()
+    };
+    let launch = goal(&app, &c, "Launch", "partial", None).await;
+    task(&app, &c, launch, "Write docs", "2", "high", None).await;
+    task(&app, &c, launch, "Ship it", "1", "high", None).await;
+    let r = send(&app, "GET", "/", Some(&c), None).await;
+    let titles: Vec<String> = ranked(&r.body).into_iter().map(|(t, _)| t).collect();
+    assert!(titles.contains(&"Launch isn’t fully covered".to_string()), "{titles:?}");
+    assert_eq!(pills(&r.body), vec![Vec::<String>::new(); 3], "one goal: nothing to tell apart");
+
+    // A second goal: each task names the goal it feeds; the goal's own item still doesn't.
+    let hire = goal(&app, &c, "Hire", "full", None).await;
+    task(&app, &c, hire, "Post the job", "1", "high", None).await;
+    let r = send(&app, "GET", "/", Some(&c), None).await;
+    let named: Vec<(String, Vec<String>)> = ranked(&r.body).into_iter().map(|(t, _)| t).zip(pills(&r.body)).collect();
+    for (title, goals) in &named {
+        let want: Vec<String> = match title.as_str() {
+            "Launch isn’t fully covered" => vec![],
+            "Post the job" => vec!["Hire".into()],
+            _ => vec!["Launch".into()],
+        };
+        assert_eq!(goals, &want, "{title}");
+    }
+    assert_eq!(named.len(), 4);
+}
+
 #[tokio::test]
 async fn clarify_items_for_unknown_work() {
     let (app, _) = with_ada(false).await;

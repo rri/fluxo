@@ -113,8 +113,13 @@ pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &View, user
     }
     let mut items = Vec::new();
     let can_act = |id: Id| world.access(user, id).can_contribute() && world.nodes[&id].archived_at.is_none();
-    let goal_names = |ts: &[Id]| {
-        ts.iter().filter(|g| world.nodes.contains_key(g)).map(|g| world.title_for(user, *g)).collect::<Vec<_>>()
+    // The goals an item feeds, by name, leaving out the item itself: a Clarify item about a goal,
+    // or a risk on one, already names it.
+    let goal_names = |ts: &[Id], own: Id| {
+        ts.iter()
+            .filter(|g| **g != own && world.nodes.contains_key(g))
+            .map(|g| world.title_for(user, *g))
+            .collect::<Vec<_>>()
     };
 
     for n in world.nodes.values() {
@@ -156,7 +161,7 @@ pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &View, user
                 href: n.href(),
                 why,
                 pills: vec![format!("{} · clarity {}", days(likely), n.clarity.as_deref().unwrap_or("medium"))],
-                goals: goal_names(&ts),
+                goals: goal_names(&ts, n.id),
                 gain: Some(c * overrun),
                 exact: false,
                 blocked_by: blocker.map(|b| {
@@ -180,7 +185,7 @@ pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &View, user
                     href: format!("{}#path", n.href()),
                     why: "Break it into steps, or give it a rough size, so forecasts include it.".into(),
                     pills: vec!["no steps".into()],
-                    goals: goal_names(&gts),
+                    goals: goal_names(&gts, n.id),
                     gain: None,
                     exact: false,
                     blocked_by: None,
@@ -205,7 +210,7 @@ pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &View, user
                             days(known * share)
                         ),
                         pills: vec![format!("coverage {cov}")],
-                        goals: goal_names(&gts),
+                        goals: goal_names(&gts, n.id),
                         gain: Some(c * unknown),
                         exact: false,
                         blocked_by: None,
@@ -241,7 +246,7 @@ pub async fn rank(app: &AppState, db: &SqlitePool, world: &World, f: &View, user
             href: format!("{}#risks", n.href()),
             why: format!("Risk on {}, which is on the critical path in {} of runs.", n.title, pct(main)),
             pills: vec![format!("{} · +{}–{}", pct(r.likelihood), days(r.min).trim_end_matches('d'), days(r.max))],
-            goals: goal_names(&ts),
+            goals: goal_names(&ts, n.id),
             gain: Some(c * expected),
             exact: false,
             blocked_by: None,
