@@ -203,6 +203,7 @@ impl FromRequestParts<Shared> for TokenAuth {
             });
         };
         app.limits.check("api", &auth.token_id.to_string(), PER_MINUTE)?;
+        crate::stats::seen(app, auth.user_id).await;
         parts.extensions.insert(auth.clone());
         Ok(auth)
     }

@@ -9,7 +9,7 @@ use serde::Deserialize;
 use crate::people::{self, Waiting};
 use crate::store::{self, World};
 use crate::updates::{self, Line};
-use crate::{Result, Shared, forbidden, initials, page, require_user};
+use crate::{Result, Shared, forbidden, page, require_user};
 
 const SHOWN: usize = 50;
 
@@ -20,7 +20,7 @@ struct FocusPage<'a> {
     nav: &'a str,
     csrf: &'a str,
     username: &'a str,
-    initials: String,
+    me: crate::Me,
     focus_count: usize,
     waiting: Vec<Waiting>,
     updates: Vec<Line>,
@@ -98,7 +98,7 @@ pub async fn show(State(app): State<Shared>, jar: CookieJar, Query(q): Query<Foc
         nav: "focus",
         csrf: &ctx.session.csrf_token,
         username: &ctx.username,
-        initials: initials(&ctx.username),
+        me: ctx.me(),
         focus_count: unread + waiting.len(),
         waiting,
         updates: lines,

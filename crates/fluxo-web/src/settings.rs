@@ -17,7 +17,7 @@ use serde::Deserialize;
 
 use crate::session::{self, describe_agent};
 use crate::util::{ago, date, day_number, iso};
-use crate::{AppState, Ctx, Result, Shared, auth, forbidden, initials, now, page, require_user};
+use crate::{AppState, Ctx, Result, Shared, auth, forbidden, now, page, require_user};
 
 const INVITE_DAYS: i64 = 7;
 /// How long archived items can be kept, in days (Administrators pick one).
@@ -123,7 +123,7 @@ struct SettingsPage<'a> {
     nav: &'a str,
     csrf: &'a str,
     username: &'a str,
-    initials: String,
+    me: crate::Me,
     display_name: String,
     is_admin: bool,
     totp_enabled: bool,
@@ -368,7 +368,7 @@ async fn render(app: &AppState, ctx: &Ctx, n: (&str, Runs, bool), shown: Shown) 
         nav: "settings",
         csrf: &ctx.session.csrf_token,
         username: &ctx.username,
-        initials: initials(&ctx.username),
+        me: ctx.me(),
         display_name: u.display_name,
         is_admin: ctx.is_admin,
         totp_enabled: u.totp_enabled != 0,

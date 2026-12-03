@@ -1,0 +1,71 @@
+{% extends "app.html" %}
+{% block title %}Statistics{% endblock %}
+{%- macro picker(field, toggles, other, other_picked, anchor) -%}
+<form class="pick" method="get" action="/admin/stats#{{ anchor }}" data-submit-on-change>
+  <input type="hidden" name="by" value="{{ by }}"><input type="hidden" name="tz" value="{{ tz }}">
+  {%- if !other_picked.is_empty() %}<input type="hidden" name="{{ other }}" value="{{ other_picked }}">{% endif %}
+  <fieldset>
+    <legend class="sr-only">Show on the chart</legend>
+    {% for t in toggles %}<label class="check small"><input type="checkbox" name="{{ field }}" value="{{ t.color }}"{% if t.shown %} checked{% endif %}><span class="key c-{{ t.color }}" aria-hidden="true"></span><span>{{ t.name }} <span class="faint">({{ t.detail }})</span></span></label>
+    {% endfor %}
+  </fieldset>
+  <button class="btn sm no-js">Show</button>
+</form>
+{%- endmacro -%}
+{% block main %}
+<main class="stats">
+  <div class="page-head"><div>
+    <h1>Statistics</h1>
+    <p class="sub">Usage metrics for this instance.</p>
+  </div></div>
+
+  <div class="stats-bar">
+    <nav class="tabs" aria-label="Period">
+      <a class="tab" href="{{ links.day }}"{% if by == "day" %} aria-current="page"{% endif %}>Daily</a>
+      <a class="tab" href="{{ links.week }}"{% if by == "week" %} aria-current="page"{% endif %}>Weekly</a>
+      <a class="tab" href="{{ links.month }}"{% if by == "month" %} aria-current="page"{% endif %}>Monthly</a>
+    </nav>
+    <nav class="zone" aria-label="Time zone">
+      <a class="utc" href="{{ links.utc }}"{% if tz == "utc" %} aria-current="page"{% endif %}>UTC</a>
+      <a class="local" href="{{ links.local }}"{% if tz == "local" %} aria-current="page"{% endif %} title="Your time zone, from Settings › Working calendar">Local ({{ zone_name }})</a>
+    </nav>
+  </div>
+  <p class="xs muted">Through {{ through }}, <span class="zone-chip {{ tz }}">{% if tz == "local" %}{{ zone_name }} time{% else %}UTC{% endif %}</span></p>
+
+  {% for g in groups %}
+  <section class="tile-group">
+    {% if !g.heading.is_empty() %}<h2 class="tile-heading">{{ g.heading }}</h2>{% endif %}
+    <div class="tiles{% if g.tiles.len() > 3 %} five{% endif %}">
+      {% for t in g.tiles %}
+      <div class="tile card">
+        <p class="tile-label">{{ t.label }}</p>
+        <p class="tile-value">{{ t.value }}</p>
+        {% if let Some(c) = t.change %}<p class="tile-change{% if let Some(g) = c.good %}{% if *g %} good{% else %} bad{% endif %}{% endif %}">{% if let Some(up) = c.up %}<span aria-hidden="true">{% if *up %}▲{% else %}▼{% endif %}</span> {% else %}<span class="steady" aria-hidden="true"></span>{% endif %}{{ c.text }}</p>{% endif %}
+        {% if !t.note.is_empty() %}<p class="tile-note">{{ t.note }}</p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+
+  <div class="charts">
+    {% for c in charts %}
+    <figure class="chart card{% if c.wide %} wide{% endif %}" id="chart-{{ c.id }}" data-chart="{{ c.points_json() }}">
+      <figcaption>
+        <h3>{{ c.title }}</h3>
+        {% if !c.note.is_empty() %}<p class="xs muted">{{ c.note }}</p>{% endif %}
+      </figcaption>
+      <div class="chart-body">{{ c.axis_svg()|safe }}{{ c.plot_svg()|safe }}<div class="chart-tip" role="status" hidden></div></div>
+      {% if c.id == "user-growth" %}{% call picker("users", user_toggles, "teams", teams_picked, "chart-user-growth") %}
+      {% else if c.id == "team-growth" %}{% call picker("teams", team_toggles, "users", users_picked, "chart-team-growth") %}
+      {% else if c.series.len() > 1 %}<ul class="legend">{% for s in c.series %}<li><span class="key c-{{ s.color }}" aria-hidden="true"></span>{{ s.name }}{% if !s.detail.is_empty() %} <span class="faint">({{ s.detail }})</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+      <div class="sr-only"><table>
+        <caption>{{ c.title }}</caption>
+        <thead><tr><th scope="col">Period</th>{% for s in c.series %}<th scope="col">{{ s.name }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for (label, cells) in c.rows() %}<tr><th scope="row">{{ label }}</th>{% for v in cells %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+      </table></div>
+    </figure>
+    {% endfor %}
+  </div>
+</main>
+{% endblock %}

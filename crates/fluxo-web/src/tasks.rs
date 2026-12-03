@@ -13,7 +13,7 @@ use crate::nodes::{gate, with_access};
 use crate::store::{self, Id, Node, World};
 use crate::util::date;
 use crate::views::{self, Crumb, Option_, RiskView};
-use crate::{Result, Shared, initials, now, page};
+use crate::{Result, Shared, now, page};
 
 pub struct Link {
     pub id: Id,
@@ -32,7 +32,7 @@ struct TaskPage<'a> {
     nav: &'a str,
     csrf: &'a str,
     username: &'a str,
-    initials: String,
+    me: crate::Me,
     node_id: Id,
     crumbs: Vec<Crumb>,
     title: String,
@@ -170,7 +170,7 @@ pub async fn show(
         nav: "goals",
         csrf: &ctx.session.csrf_token,
         username: &ctx.username,
-        initials: initials(&ctx.username),
+        me: ctx.me(),
         node_id: id,
         crumbs: views::crumbs(&world, user, id),
         title: task.title.clone(),

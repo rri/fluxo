@@ -13,7 +13,7 @@ use sqlx::SqlitePool;
 
 use crate::store::Id;
 use crate::util::ago;
-use crate::{Ctx, Result, Shared, forbidden, initials, now, page, require_user};
+use crate::{Ctx, Result, Shared, forbidden, now, page, require_user};
 
 pub struct AdminPerson {
     pub id: Id,
@@ -112,7 +112,7 @@ struct DeletePage<'a> {
     nav: &'a str,
     csrf: &'a str,
     username: &'a str,
-    initials: String,
+    me: crate::Me,
     focus_count: usize,
     /// Teams you'd leave (your items there pass on; whether you're the manager), and teams that
     /// end with you.
@@ -153,7 +153,7 @@ async fn delete_page_for(app: &crate::AppState, ctx: &Ctx, error: Option<&'stati
         nav: "settings",
         csrf: &ctx.session.csrf_token,
         username: &ctx.username,
-        initials: initials(&ctx.username),
+        me: ctx.me(),
         focus_count: crate::updates::badge(&app.db, ctx.user_id).await?,
         leaving: leaving.into_iter().map(|t| (t.1, t.2)).collect(),
         ending: ending.into_iter().map(|t| t.1).collect(),
@@ -260,6 +260,8 @@ pub async fn delete_submit(
     .await?;
     sqlx::query!("DELETE FROM sessions WHERE user_id = ?", me).execute(&mut *tx).await?;
     crate::api::token::revoke_all(&mut tx, me).await?;
+    // Their hours of activity (ST1).
+    sqlx::query("DELETE FROM activity_hours WHERE user_id = ?").bind(me).execute(&mut *tx).await?;
     tx.commit().await?;
     app.forecasts.lock().expect("forecast cache lock").remove(&crate::store::Space::Personal(me));
     tracing::info!(user = me, teams_left = leaving.len(), teams_ended = ending.len(), "account deleted");

@@ -3,3 +3,4 @@
 /tests/browser/test-results
 /tests/browser/playwright-report
 /tests/browser/visual/out
+__pycache__/

@@ -198,6 +198,7 @@ async fn serve() -> Result<(), BoxError> {
     fluxo_web::session::spawn_purge(db.clone()); // idle sessions and old sign-in failures
     fluxo_web::nodes::spawn_purge(db.clone()); // archived items past the retention period
     fluxo_web::api::token::schedule_cleanup(db.clone()); // expired API tokens
+    fluxo_web::stats::spawn(state.clone()); // statistics: the nightly snapshot
     fluxo_web::backup::spawn_nightly(db, s.data_dir.join("backups"), s.backup_keep);
 
     let app = router(state);

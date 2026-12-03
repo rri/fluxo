@@ -15,7 +15,7 @@ use crate::nodes::{gate, not_found, with_access};
 use crate::store::{self, Id, Node, World};
 use crate::util::date;
 use crate::views::{self, Crumb, Option_, RiskView, StepView};
-use crate::{Result, Shared, forbidden, initials, now, page, require_user};
+use crate::{Result, Shared, forbidden, now, page, require_user};
 
 // ---------------------------------------------------------------- Goals page
 
@@ -44,7 +44,7 @@ struct GoalsPage<'a> {
     nav: &'a str,
     csrf: &'a str,
     username: &'a str,
-    initials: String,
+    me: crate::Me,
     goals: Vec<GoalCard>,
     unattached: Vec<(String, String, String)>, // href, title, meta
     archived: Vec<(String, String)>,
@@ -193,7 +193,7 @@ pub async fn index(State(app): State<Shared>, jar: CookieJar) -> Result<Response
         nav: "goals",
         csrf: &ctx.session.csrf_token,
         username: &ctx.username,
-        initials: initials(&ctx.username),
+        me: ctx.me(),
         goals,
         unattached,
         archived,
@@ -210,7 +210,7 @@ struct NewGoalPage<'a> {
     nav: &'a str,
     csrf: &'a str,
     username: &'a str,
-    initials: String,
+    me: crate::Me,
     parents: Vec<Option_>,
     /// Teams a new top-level goal can go into (besides Personal).
     teams: Vec<Option_>,
@@ -252,7 +252,7 @@ pub async fn new_page(State(app): State<Shared>, jar: CookieJar, Query(q): Query
         nav: "goals",
         csrf: &ctx.session.csrf_token,
         username: &ctx.username,
-        initials: initials(&ctx.username),
+        me: ctx.me(),
         parents: parent_options(&world, ctx.user_id, q.parent, None),
         teams: crate::teams::space_options(&app.db, ctx.user_id, q.team).await?,
         error: None,
@@ -377,7 +377,7 @@ pub async fn create(State(app): State<Shared>, jar: CookieJar, Form(f): Form<New
             nav: "goals",
             csrf: &ctx.session.csrf_token,
             username: &ctx.username,
-            initials: initials(&ctx.username),
+            me: ctx.me(),
             parents: parent_options(&world, ctx.user_id, parent, None),
             teams: crate::teams::space_options(&app.db, ctx.user_id, chosen_team).await?,
             error: Some(error),
@@ -402,7 +402,7 @@ struct GoalPage<'a> {
     nav: &'a str,
     csrf: &'a str,
     username: &'a str,
-    initials: String,
+    me: crate::Me,
     id: Id,
     node_id: Id,
     crumbs: Vec<Crumb>,
@@ -587,7 +587,7 @@ pub async fn show(
         nav: "goals",
         csrf: &ctx.session.csrf_token,
         username: &ctx.username,
-        initials: initials(&ctx.username),
+        me: ctx.me(),
         id,
         node_id: id,
         crumbs: views::crumbs(&world, ctx.user_id, id),

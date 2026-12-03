@@ -134,3 +134,10 @@ and Firefox. Keep this table in step with the spec: a rule with no test here is 
 | API8 | api::api8_personal_tokens_are_made_in_settings_shown_once_and_revoked · api::api5_sign_in_with_fluxo_from_consent_to_refresh (connected app listed) |
 | API9 | api::api9_recovery_ends_every_token · api::api1_requests_need_a_valid_bearer_token_and_never_a_cookie (expiry, owing a new password) |
 | API10 | api::api10_no_token_reaches_the_account_tokens_or_administrator_tools · api scope unit test |
+| ST1 | stats::st1_an_hour_of_use_is_recorded_once_from_pages_and_the_api · stats::st1_deleting_an_account_deletes_its_activity · stats::st2_the_catch_up_fills_in_the_past_and_keeps_teams_history (team activity) · stats unit tests (25 months) |
+| ST2 | stats::st2_the_catch_up_fills_in_the_past_and_keeps_teams_history |
+| ST3 | stats_page::tests::growth_accounting_splits_new_retained_resurrected_lapsed_and_churned · stats_page::tests::teams_size_by_median_and_by_who_grew · stats::st5_the_page_shows_growth_by_day_week_and_month |
+| ST4 | stats::st4_only_administrators_see_statistics · api::api10_no_token_reaches_the_account_tokens_or_administrator_tools |
+| ST5 | stats::st5_the_page_shows_growth_by_day_week_and_month · stats::st5_a_new_instance_shows_zeros_not_errors · stats_page unit tests (periods, changes) |
+| ST6 | stats::st6_days_are_counted_in_utc_or_the_viewers_time_zone · stats_page::tests::days_are_counted_in_the_chosen_zone |
+| ST7 | charts unit tests · stats::st5_the_page_shows_growth_by_day_week_and_month · stats::st7_growth_charts_show_the_series_chosen · flows.spec.mjs (WCAG, phone width) |

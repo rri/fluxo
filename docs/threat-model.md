@@ -315,3 +315,17 @@ open sign-up (D6); no limit on wrong tokens (P18); and no warning when `public_u
 Accepted as they are: bearer is case-insensitive; JSON sent as `text/plain` is taken (harmless: no
 cookies, and `Authorization` forces a preflight); a pending app request is answered by whoever opens
 it (it's the person's own browser); tokens outlive a password change (an open decision).
+
+## 11. Statistics (2026-12-03)
+
+`/admin/stats` (ST1–ST7). **Newly worth protecting:** the hours each user used fluxo
+(`activity_hours`), a record of behaviour the instance didn't keep before. **Who's new:** none; only
+Administrators see the page.
+
+| # | Threat | Status | How |
+|---|---|---|---|
+| ST-1 | Someone other than an Administrator seeing the statistics | Mitigated | The page checks the Administrator flag and answers the plain not-found page otherwise; the menu item shows only to Administrators; no token reaches it (tested, and in the security suite). |
+| ST-2 | An Administrator watching one user's habits | Mitigated / Accepted | The page shows only instance-wide counts; nothing names a user or a team. The hourly rows are in the database, which an Administrator with server access can read anyway. On a very small instance a count can point at someone ⚠️. |
+| ST-3 | Keeping a user's activity longer than needed | Mitigated | Kept 25 months (the Monthly view's 24, and the month before), then deleted; deleting the account deletes it. The data export doesn't include it yet ⚠️. |
+| ST-4 | Slowing the server | Mitigated | Recording is one insert per user per hour (repeats skipped in memory). The page counts from the hourly rows on each load (about 0.1 s for 300 users over 25 months in a debug build); one catch-up runs at a time. Large instances will want the counts cached ⚠️. |
+| ST-5 | Page content run as script | Mitigated | Charts are server-drawn SVG with escaped text; the tooltip writes text only (`textContent`); no inline style or script, so the CSP stays as everywhere else (tested). |

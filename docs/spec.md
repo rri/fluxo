@@ -615,3 +615,45 @@ guide and every endpoint are in `docs/api.md`.
 - **API10** **Never reachable with a token**: the account (password, two-factor, recovery codes,
   sessions, profile, appearance, tokens and connected apps, deleting it), signing in and out, and
   every Administrator tool. Those read only the session cookie, and no scope names them.
+
+## 20. Statistics (`/admin/stats`, Administrators only)
+
+Usage metrics for the instance (`docs/statistics.md`).
+
+- **ST1** **Activity**: a user is active in an hour when they view a signed-in page or the API acts
+  for them; recorded once an hour per user (`activity_hours`). A team is active in an hour when its
+  space is modified (its goals, tasks and risks, its members or settings), copied from its history
+  every 10 minutes (`team_activity_hours`) so it outlasts the team. Both are kept 25 months; a
+  user's are deleted with their account.
+- **ST2** **Team sizes**: each team's members at the end of every UTC day (`team_days`), kept for
+  good (no names), so sizes survive teams that end. The first catch-up also fills in the past from
+  what's known: changes made, sign-ups, sessions and tokens last used.
+- **ST3** **Definitions**, per period (a day, a Monday-to-Sunday week, or a calendar month) against
+  the one before: **Sign-ups** began in the period; **Retained** active in both; **Resurrected**
+  active in this one, not the one before; **Lapsed** active in the one before, not this one;
+  **Churned** reached 28 days without activity during it. **Active** users and teams were active in
+  the 28 days to the period's end.
+- **ST4** **Who sees it**: Administrators, through **Statistics** in the account menu (below
+  Settings). Anyone else gets the not-found page; signed out, sign in first; no token reaches it.
+- **ST5** **The page**: "Usage metrics for this instance."; **Daily** (30 days), **Weekly** (26
+  weeks) and **Monthly** (24 months) through yesterday, "Through <date>." Figures: Active users,
+  Active teams and Median team size; then User growth and Team growth for the latest period
+  (Sign-ups, Retained, Resurrected, Lapsed, Churned). Each shows its change on the period before (a
+  period still running against the same days of the one before): an arrow for which way, green or
+  red for good or bad (more lapsed or churned is bad); no change is "Holding steady", with a blue
+  dot. The page is as wide as every other.
+- **ST6** **Time zone**: **UTC** or **Local (<zone>)**, the viewer's zone from Settings › Working
+  calendar. Days are exact for whole-hour zones and within 30–45 minutes for others. The two are
+  never confused: UTC is marked in cool blue, local time in warm amber, on the toggle and in a chip
+  on "Through <date>, <zone>".
+- **ST7** **Charts**, drawn on the server as SVG (no script or inline style needed): Active users
+  ("Viewed in the last 28 days") beside Active teams ("Modified in the last 28 days"); Median team
+  size beside Changes to team size (Grew, Shrank: only teams there at the start and end of the
+  period, not ones made or ended in it); then User growth and Team growth across the page, sign-ups,
+  retained and resurrected stacked above the line and lapsed (translucent: they may yet churn) and
+  churned below it. Legends under the charts say what each series is; on the growth charts the
+  legend is a checkbox per series, one to a line, choosing which are drawn (with JavaScript the chart
+  follows at once; without, **Show** applies it; none ticked shows all). The axis fits what's shown,
+  and every other link on the page keeps the choice. A crosshair and a tooltip
+  with every series on hover, and on a focused chart with the arrow keys; each chart's numbers in a
+  table for screen readers; a period still running drawn lighter, with a hollow end dot.

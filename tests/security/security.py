@@ -392,6 +392,12 @@ else:
 # bob making himself admin via role
 r = bob.get("/settings", allow_redirects=True)
 check("E7", "Bob didn't become Administrator", "admin/signup" not in r.text)
+r = bob.get("/admin/stats")
+check("E8", "Statistics are for Administrators only", r.status_code == 404 and "Active people" not in r.text, str(r.status_code))
+r = Browser().get("/admin/stats")
+check("E9", "Statistics need sign-in", r.status_code in (302, 303) and r.headers.get("location") == "/login", str(r.status_code))
+r = admin.get("/admin/stats")
+check("E10", "An Administrator sees Statistics", r.status_code == 200 and "<h1>Statistics</h1>" in r.text, str(r.status_code))
 
 # ------------------------------------------------------------------ F. API authentication
 print("== F. API token handling")

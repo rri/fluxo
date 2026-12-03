@@ -395,6 +395,64 @@
     }).catch(function () {});
   }
 
+  /* ---------- Forms that apply as soon as a choice changes (the growth charts' checkboxes) ---------- */
+  $$('form[data-submit-on-change]').forEach(function (f) {
+    f.addEventListener('change', function () { f.submit(); });
+  });
+
+  /* ---------- Statistics charts (ST8): a crosshair and a tooltip with every series at the
+     pointer, or on a focused chart with the arrow keys. Each chart's numbers are also in its table. */
+  $$('[data-chart]').forEach(function (fig) {
+    var data;
+    try { data = JSON.parse(fig.getAttribute('data-chart')); } catch (e) { return; }
+    var plot = $('svg.plot', fig), tip = $('.chart-tip', fig), cross = plot && $('.cross', plot), body = $('.chart-body', fig);
+    var n = data.labels.length;
+    if (!plot || !tip || !cross || !n) return;
+    var at = -1;
+    function show(i) {
+      at = Math.max(0, Math.min(n - 1, i));
+      var x = (at + 0.5) * 100 / n;
+      cross.setAttribute('x1', x + '%');
+      cross.setAttribute('x2', x + '%');
+      cross.setAttribute('visibility', 'visible');
+      tip.textContent = '';
+      var head = document.createElement('p');
+      head.textContent = data.labels[at];
+      tip.appendChild(head);
+      data.series.forEach(function (s) {
+        var p = document.createElement('p'), key = document.createElement('span'), v = document.createElement('b');
+        key.className = 'tip-key c-' + s.color;
+        v.textContent = s.values[at] == null ? '–' : s.values[at];
+        p.appendChild(key);
+        p.appendChild(v);
+        p.appendChild(document.createTextNode(s.name));
+        tip.appendChild(p);
+      });
+      tip.hidden = false;
+      var pr = plot.getBoundingClientRect(), br = body.getBoundingClientRect();
+      var px = pr.left - br.left + pr.width * x / 100, w = tip.offsetWidth;
+      var left = px + 12 + w > br.width ? px - 12 - w : px + 12;
+      tip.style.left = Math.max(0, left) + 'px';
+    }
+    function hide() {
+      at = -1;
+      tip.hidden = true;
+      cross.setAttribute('visibility', 'hidden');
+    }
+    plot.addEventListener('pointermove', function (e) {
+      var r = plot.getBoundingClientRect();
+      show(Math.floor((e.clientX - r.left) / r.width * n));
+    });
+    plot.addEventListener('pointerleave', function () { if (document.activeElement !== plot) hide(); });
+    plot.addEventListener('focus', function () { show(n - 1); });
+    plot.addEventListener('blur', hide);
+    plot.addEventListener('keydown', function (e) {
+      var to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: n - 1 }[e.key];
+      if (to !== undefined) { e.preventDefault(); show(to); }
+      else if (e.key === 'Escape') hide();
+    });
+  });
+
   /* ---------- Keyboard: g f → Focus, g g → Goals, g t → Teams, g s → Settings ---------- */
   var g = false;
   document.addEventListener('keydown', function (e) {

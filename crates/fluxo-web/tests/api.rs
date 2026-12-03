@@ -140,8 +140,10 @@ async fn api10_no_token_reaches_the_account_tokens_or_administrator_tools() {
         );
         assert_ne!(r.headers.get("location").map(|l| l.to_str().unwrap()), Some("/settings?done=password"), "{path}");
     }
-    let r = api(&app, "GET", "/settings", Some(&token), None).await;
-    assert_eq!(r.headers["location"], "/login", "pages want a signed-in browser");
+    for page in ["/settings", "/admin/stats"] {
+        let r = api(&app, "GET", page, Some(&token), None).await;
+        assert_eq!(r.headers["location"], "/login", "{page}: pages want a signed-in browser");
+    }
 }
 
 /// Every form the website posts to is either done through the API or kept to the browser on

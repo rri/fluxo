@@ -435,7 +435,7 @@ test('every page meets WCAG 2.1 AA in light and dark (G15)', async ({ browser },
   const task = await page.locator('a[href^="/tasks/"]').first().getAttribute('href');
   await page.goto('/teams');
   const team = await page.locator('.team-tree a').first().getAttribute('href');
-  for (const path of ['/', '/goals', goal, task, '/goals/new', '/teams', team, '/teams/join/not-a-real-link', '/settings', '/settings/2fa/setup', '/settings/delete', '/goals/999999']) {
+  for (const path of ['/', '/goals', goal, task, '/goals/new', '/teams', team, '/teams/join/not-a-real-link', '/settings', '/settings/2fa/setup', '/settings/delete', '/admin/stats', '/goals/999999']) {
     await page.goto(path);
     problems.push(...(await accessibilityProblems(page)));
   }
@@ -477,7 +477,7 @@ test('every page fits a phone screen (G17)', async ({ browser }, info) => {
   const task = await page.locator('a[href^="/tasks/"]').first().getAttribute('href');
   await page.goto('/teams');
   const team = await page.locator('.team-tree a').first().getAttribute('href');
-  for (const path of ['/', '/goals', goal, task, '/goals/new', '/teams', team, '/teams/join/not-a-real-link', '/settings', '/settings/2fa/setup', '/settings/delete', '/goals/999999']) await check(path);
+  for (const path of ['/', '/goals', goal, task, '/goals/new', '/teams', team, '/teams/join/not-a-real-link', '/settings', '/settings/2fa/setup', '/settings/delete', '/admin/stats', '/goals/999999']) await check(path);
   await context.close();
   expect(problems).toEqual([]);
 });

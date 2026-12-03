@@ -42,6 +42,16 @@
     --red-soft: light-dark(#fdecea, #321a19);
     --green: light-dark(#187045, #4cc38a);
     --green-soft: light-dark(#e6f5ec, #142a20);
+    /* Chart colours (ST7), validated together in both themes. */
+    --orange: light-dark(#e2621f, #e76624);
+    --viz-new: light-dark(#2f9e44, #37b24d);
+    --viz-resurrected: light-dark(#008f9c, #1fa5b5);
+    --viz-churned: light-dark(#c2255c, #cc2e72);
+    /* The two clocks on Statistics, never confused: UTC cool, local warm. */
+    --zone-utc: light-dark(#1f4e79, #9cc7f5);
+    --zone-utc-soft: light-dark(#e3eefb, #16283d);
+    --zone-local: light-dark(#8a4a00, #f2b96b);
+    --zone-local-soft: light-dark(#fdf0dc, #34240f);
     /* the selected segment of a segmented control */
     --raised: light-dark(var(--surface), var(--border));
 
@@ -117,6 +127,14 @@
       --red-soft: #fdecea;
       --green: #187045;
       --green-soft: #e6f5ec;
+      --orange: #e2621f;
+      --viz-new: #2f9e44;
+      --viz-resurrected: #008f9c;
+      --viz-churned: #c2255c;
+      --zone-utc: #1f4e79;
+      --zone-utc-soft: #e3eefb;
+      --zone-local: #8a4a00;
+      --zone-local-soft: #fdf0dc;
       --raised: var(--surface);
       --shadow: 0 1px 2px rgb(20 20 30 / 5%), 0 1px 1px rgb(20 20 30 / 3%);
     }
@@ -140,6 +158,14 @@
         --red-soft: #321a19;
         --green: #4cc38a;
         --green-soft: #142a20;
+        --orange: #e76624;
+        --viz-new: #37b24d;
+        --viz-resurrected: #1fa5b5;
+        --viz-churned: #cc2e72;
+        --zone-utc: #9cc7f5;
+        --zone-utc-soft: #16283d;
+        --zone-local: #f2b96b;
+        --zone-local-soft: #34240f;
         --raised: var(--border);
         --shadow: 0 1px 2px transparent, 0 1px 1px transparent;
       }
@@ -163,6 +189,14 @@
       --red-soft: #321a19;
       --green: #4cc38a;
       --green-soft: #142a20;
+      --orange: #e76624;
+      --viz-new: #37b24d;
+      --viz-resurrected: #1fa5b5;
+      --viz-churned: #cc2e72;
+      --zone-utc: #9cc7f5;
+      --zone-utc-soft: #16283d;
+      --zone-local: #f2b96b;
+      --zone-local-soft: #34240f;
       --raised: var(--border);
       --shadow: 0 1px 2px transparent, 0 1px 1px transparent;
     }
@@ -777,7 +811,83 @@
   .note-mark { color: var(--text-3); margin-left: 2px; }
   /* Help that sits under a checkbox, lined up with its words. */
   .under-check { margin: 2px 0 0 28px; }
+  /* ---------- Statistics (ST4–ST8): figures and charts, for Administrators ---------- */
+  .stats-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-2) var(--s-4); border-bottom: 1px solid var(--border); margin-bottom: var(--s-2); }
+  .stats-bar .tabs { border-bottom: 0; margin-bottom: 0; }
+  .zone { display: inline-flex; gap: 2px; padding: 3px; margin-bottom: var(--s-2); background: var(--surface-2); border-radius: var(--radius-sm); }
+  .zone a { padding: 2px var(--s-3); border-radius: 4px; font-size: var(--text-sm); color: var(--text-2); white-space: nowrap; }
+  .zone a:hover { color: var(--text); text-decoration: none; }
+  .zone a[aria-current] { box-shadow: var(--shadow); font-weight: var(--weight-medium); }
+  .zone a.utc[aria-current], .zone-chip.utc { background: var(--zone-utc-soft); color: var(--zone-utc); }
+  .zone a.local[aria-current], .zone-chip.local { background: var(--zone-local-soft); color: var(--zone-local); }
+  .zone-chip { display: inline-block; padding: 0 6px; border-radius: 4px; font-weight: var(--weight-medium); }
+  .tile-group { margin-top: var(--s-4); }
+  .tile-group + .tile-group { margin-top: var(--s-5); }
+  .tile-heading { font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--text-2); margin-bottom: var(--s-2); }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+  @media (min-width: 760px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tiles.five { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+  .tiles .card, .charts .card { margin-top: 0; }
+  .tile { padding: var(--s-3) var(--inset); }
+  .tile-label { font-size: var(--text-sm); color: var(--text-2); }
+  .tile-value { font-size: var(--text-2xl); font-weight: var(--weight-bold); line-height: 1.25; margin-top: 2px; }
+  .tile-change { font-size: var(--text-xs); color: var(--text-2); margin-top: 2px; }
+  .tile-change.good { color: var(--green); }
+  .tile-change.bad { color: var(--red); }
+  .steady { display: inline-block; width: 8px; height: 8px; margin: 0 3px 1px 2px; border-radius: 50%; background: var(--accent); }
+  .tile-note { font-size: var(--text-xs); color: var(--text-3); margin-top: 2px; }
+  .charts { display: grid; gap: var(--s-3); margin-top: var(--gap-section); }
+  @media (min-width: 1000px) { .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .chart.wide { grid-column: 1 / -1; } }
+  .chart { margin: 0; padding: var(--s-4) var(--inset); min-width: 0; }
+  .chart h3 { font-size: var(--text-base); font-weight: var(--weight-bold); }
+  .chart figcaption .muted { margin-top: 2px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: var(--s-2) 0 0; padding: 0 0 0 48px; list-style: none; font-size: var(--text-xs); color: var(--text-2); }
+  .legend li { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .faint { color: var(--text-3); }
+  /* Growth legends choose what the chart shows: a checkbox per series, one to a line. */
+  .pick { margin: var(--s-2) 0 0 48px; }
+  .pick fieldset { display: grid; gap: 2px; border: 0; margin: 0; padding: 0; min-width: 0; }
+  .pick .check { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--text-xs); }
+  .pick .check .faint { color: var(--text-3); }
+  .pick .check + .check { margin-top: 0; }
+  .pick .btn { margin-top: var(--s-2); }
+  .key, .tip-key { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--key); }
+  .tip-key { width: 14px; height: 2px; border-radius: 1px; }
+  .c-accent { --key: var(--accent); }
+  .c-orange { --key: var(--orange); }
+  .c-new { --key: var(--viz-new); }
+  .c-retained { --key: var(--accent); }
+  .c-resurrected { --key: var(--viz-resurrected); }
+  .c-lapsed { --key: var(--orange); }
+  .c-churned { --key: var(--viz-churned); }
+  .chart-body { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr); margin-top: var(--s-3); }
+  .chart-body svg { display: block; overflow: visible; font-size: 11px; }
+  .chart-body text { fill: var(--text-3); font-variant-numeric: tabular-nums; }
+  .chart-body text.end { fill: var(--text); font-size: 12px; font-weight: var(--weight-medium); }
+  .chart-body .grid { stroke: var(--border); stroke-width: 1; }
+  .chart-body .base { stroke: var(--border-strong); stroke-width: 1; }
+  .chart-body .cross { stroke: var(--text-3); stroke-width: 1; }
+  .chart-body .line { stroke: var(--key); stroke-width: 2; stroke-linecap: round; }
+  .chart-body :is(.bar, .dot) { fill: var(--key); }
+  .chart-body .dot { stroke: var(--surface); stroke-width: 2; }
+  /* Lapsed is translucent, outlined: they may yet churn. */
+  .chart-body .bar.c-lapsed { fill-opacity: .35; stroke: var(--orange); stroke-width: 1.5; }
+  .key.c-lapsed { background: color-mix(in srgb, var(--orange) 35%, transparent); box-shadow: inset 0 0 0 1.5px var(--orange); }
+  /* A period still running: lighter marks, a hollow end dot. */
+  .chart-body :is(.bar, .line).partial { opacity: .4; }
+  .chart-body .dot.partial { fill: var(--surface); stroke: var(--key); }
+  .chart-body .hit { fill: transparent; }
+  .chart-body .plot { cursor: crosshair; border-radius: 2px; }
+  .chart-body .plot:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }
+  .chart-tip {
+    position: absolute; top: 0; z-index: 2; min-width: 140px; padding: 6px 10px; pointer-events: none;
+    background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop);
+    font-size: var(--text-xs); color: var(--text-2);
+  }
+  .chart-tip p { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .chart-tip p + p { margin-top: 2px; }
+  .chart-tip b { color: var(--text); font-size: var(--text-sm); }
 }
+
 
 /* ================================================================== utilities */
 @layer utilities {

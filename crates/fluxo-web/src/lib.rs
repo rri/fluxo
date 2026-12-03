@@ -9,6 +9,7 @@ pub mod backup;
 pub mod forecast;
 pub mod session;
 pub mod slips;
+pub mod stats;
 pub mod upgrade;
 
 pub use account::SIGNUPS_PER_HOUR;
@@ -16,6 +17,7 @@ pub mod util;
 
 mod account;
 mod admin;
+mod charts;
 mod export;
 mod focus;
 mod goals;
@@ -26,6 +28,7 @@ mod ranking;
 mod recovery;
 mod settings;
 mod signin;
+mod stats_page;
 pub mod store;
 mod tasks;
 pub mod teams;
@@ -92,6 +95,7 @@ pub struct AppState {
     pub limits: api::limits::RateLimits,
     /// OAuth requests waiting for an answer, and codes waiting to be exchanged (API5).
     pub oauth: api::oauth::OAuthStore,
+    pub stats: stats::Stats,
     /// Where people reach fluxo, e.g. `https://fluxo.dev`, for links (else the request's Host).
     pub public_url: Option<String>,
     /// Proxies (Caddy) whose X-Forwarded-For names the real visitor.
@@ -114,6 +118,7 @@ impl AppState {
             flash: Default::default(),
             limits: Default::default(),
             oauth: Default::default(),
+            stats: Default::default(),
             public_url: None,
             trusted_proxies: vec![std::net::IpAddr::from([127, 0, 0, 1])],
             setup_token: {
@@ -198,6 +203,7 @@ pub fn router(state: Shared) -> Router {
         .route("/settings/admin/role", post(admin::set_role))
         .route("/settings/delete", get(admin::delete_page).post(admin::delete_submit))
         .route("/settings/admin/recovery/revoke", post(settings::revoke_recovery_code))
+        .route("/admin/stats", get(stats_page::show))
         .route("/settings/tokens", post(api::manage::create))
         .route("/settings/tokens/revoke", post(api::manage::revoke))
         .route("/settings/apps/disconnect", post(api::manage::disconnect))
@@ -250,7 +256,7 @@ pub(crate) fn error_page(heading: &str, text: &str) -> String {
     )
 }
 
-async fn not_found_page() -> Response {
+pub(crate) async fn not_found_page() -> Response {
     (
         StatusCode::NOT_FOUND,
         Html(error_page(
@@ -302,6 +308,18 @@ impl Ctx {
     pub fn csrf_ok(&self, given: &str) -> bool {
         session::token_matches(&self.session.csrf_token, given)
     }
+
+    /// Who the page's menu is for.
+    pub fn me(&self) -> Me {
+        Me { initials: initials(&self.username), admin: self.is_admin }
+    }
+}
+
+/// The signed-in person as the page's top bar shows them: initials on the menu button, and the
+/// Statistics item for Administrators.
+pub(crate) struct Me {
+    pub initials: String,
+    pub admin: bool,
 }
 
 /// The signed-in person, or a redirect: to sign-in, or to "Set a new password" when they still
@@ -327,6 +345,7 @@ pub(crate) async fn load_user(
     .await?;
     let Some(u) = u else { return Ok(Err(Redirect::to("/login").into_response())) };
     let must_reset = u.must_reset_password != 0;
+    stats::seen(app, user_id).await;
     if must_reset && !allow_reset {
         return Ok(Err(Redirect::to("/reset-password").into_response()));
     }
