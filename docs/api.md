@@ -21,7 +21,10 @@ It can't do anything they couldn't do on the website, and it never reaches the a
 The API answers JSON. Errors look like `{"error": "title", "message": "Give it a title of up to 200
 characters."}`; `message` is what the website would say, and can be shown to people as is. Any
 website may call the API from the browser: CORS allows every origin, and no cookies are involved.
-Times are Unix seconds (UTC); durations are working days; IDs are numbers.
+Times are Unix seconds (UTC); durations are working days; IDs are numbers (below 2⁵³, so they're
+exact in JavaScript). Nothing the API answers is cached (`Cache-Control: no-store`). Something
+made answers 201 Created, with `Location` naming it. `GET /api/v1` needs no token and says where
+this guide and the authorization server are, and which scopes there are.
 
 ## Common tasks
 
@@ -84,6 +87,21 @@ A `PATCH` changes only what it names.
 Items are ranked by the expected days they save, as on Focus. `waiting` is what waits on the person
 (invitations, ownership transfers, offers of a team's manager role, team moves to approve).
 
+### Read every goal
+
+Lists come in pages: pass each answer's `next` as `after` until it's `null`.
+
+```js
+const headers = { Authorization: `Bearer ${token}` };
+let goals = [], after = '';
+do {
+  const page = await (await fetch(
+    `${fluxo}/api/v1/goals?limit=200${after && `&after=${after}`}`, { headers })).json();
+  goals.push(...page.goals);
+  after = page.next;
+} while (after);
+```
+
 ### Errors and limits
 
 | Status | `error` | What to do |
@@ -92,6 +110,7 @@ Items are ranked by the expected days they save, as on Focus. `waiting` is what 
 | 401 | `unauthorized`, `invalid_token` | Get a new token |
 | 403 | `insufficient_scope`, `forbidden` | Ask for the scope in `WWW-Authenticate`; or it's not yours to change |
 | 404 | `not_found` | It isn't there, or the person can't see it (the two look the same) |
+| 405 | `method_not_allowed` | That endpoint doesn't take that method |
 | 429 | `rate_limited` | Wait a minute (`Retry-After: 60`) |
 
 Each token may make 120 requests a minute.
@@ -133,7 +152,7 @@ Single items also have `forecast` (`{"p50", "p85", "p50_days", "p85_days", "crit
 
 | Request | Does |
 |---|---|
-| `GET /goals?archived=true`, `GET /tasks?archived=true` | Every goal (with its forecast) or task the person can see, oldest first; archived ones only when asked |
+| `GET /goals`, `GET /tasks` | The goals (with forecasts) or tasks the person can see, oldest first, in pages: `{"goals": [Item, …], "next": "…" \| null}`. `limit` 1–200 (50); `after`: the `next` of the page before; `archived=true` to include archived ones |
 | `GET /goals/{id}`, `GET /tasks/{id}` | One, in full |
 | `POST /goals` | `{"title", "why", "team": id \| null, "parent": goal id \| null}` → 201 |
 | `PATCH /goals/{id}` | Any of `title`, `why`; `coverage`, `private`; `achieved` (true/false); `rough_size_days` `[min, max]`. Each group is its own change, in that order |

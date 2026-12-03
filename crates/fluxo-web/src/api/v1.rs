@@ -78,7 +78,30 @@ pub fn routes() -> Router<Shared> {
         // working calendar
         .route("/calendar", get(calendar).put(set_calendar))
         .route("/calendar/days-off", post(add_days_off).delete(remove_days_off))
+        .route("/", get(index))
         .fallback(not_found)
+        .method_not_allowed_fallback(wrong_method)
+        .layer(axum::middleware::from_fn(private))
+}
+
+/// Every answer holds someone's data: never cached anywhere.
+async fn private(req: Request<Body>, next: axum::middleware::Next) -> Response {
+    let mut res = next.run(req).await;
+    res.headers_mut().insert(header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
+    res
+}
+
+async fn wrong_method() -> ApiError {
+    ApiError::new(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed", "That method isn’t used here. See docs/api.md.")
+}
+
+/// `GET /api/v1`: where the documentation is, and what a token may ask for. No token needed.
+async fn index() -> Json<Value> {
+    Json(json!({
+        "documentation": "https://github.com/rri/fluxo/blob/main/docs/api.md",
+        "authorization_server": "/.well-known/oauth-authorization-server",
+        "scopes": super::scope::ALL.iter().map(|(k, _)| *k).collect::<Vec<_>>(),
+    }))
 }
 
 async fn not_found() -> ApiError {
@@ -249,8 +272,13 @@ fn id_in(location: &Option<String>, prefix: &str) -> Option<Id> {
     location.as_deref()?.strip_prefix(prefix)?.split(['?', '#', '/']).next()?.parse().ok()
 }
 
-fn created(v: Value) -> Response {
-    (StatusCode::CREATED, Json(v)).into_response()
+/// 201, with `Location` naming the new thing in the API.
+fn created(location: String, v: Value) -> Response {
+    let mut res = (StatusCode::CREATED, Json(v)).into_response();
+    if let Ok(l) = axum::http::HeaderValue::from_str(&location) {
+        res.headers_mut().insert(header::LOCATION, l);
+    }
+    res
 }
 
 fn ok() -> Json<Value> {
@@ -293,7 +321,11 @@ fn item(s: &Seen, user: Id, id: Id) -> Value {
     let name = |u: Option<Id>| if foreign { None } else { u.and_then(|u| s.names.get(&u).cloned()) };
     let space = match n.space {
         Space::Team(t) if !foreign => json!({ "team": t, "name": s.labels.get(&n.space) }),
-        Space::Team(_) => json!({ "shared_from": s.labels.get(&n.space) }),
+        // The pages' label is "Shared from <team>": the API gives the team's name alone.
+        Space::Team(_) => {
+            let label = s.labels.get(&n.space).map(String::as_str).unwrap_or_default();
+            json!({ "shared_from": label.strip_prefix("Shared from ").unwrap_or(label) })
+        }
         Space::Personal(_) => json!({ "personal": true }),
     };
     json!({
@@ -384,13 +416,38 @@ async fn profile(State(app): State<Shared>, auth: TokenAuth) -> ApiResult<Json<V
     Ok(Json(json!({ "id": auth.user_id, "username": auth.username, "display_name": display.unwrap_or_default() })))
 }
 
+/// `?archived=true`, `?limit=` (1–200, 50 by default) and `?after=` (the `next` of the page before).
 #[derive(Deserialize, Default)]
 struct ListQuery {
-    #[serde(default)]
-    archived: bool,
+    archived: Option<String>,
+    limit: Option<String>,
+    after: Option<String>,
 }
 
-async fn list_items(app: &Shared, auth: &TokenAuth, kind: &str, archived: bool) -> ApiResult<Value> {
+/// A list's order is when each was made, then ID; a cursor names the last one shown.
+fn cursor(n: &store::Node) -> String {
+    format!("{}.{}", n.created_at, n.id)
+}
+
+async fn list_items(app: &Shared, auth: &TokenAuth, kind: &str, q: ListQuery) -> ApiResult<Value> {
+    let archived = match q.archived.as_deref() {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(_) => return Err(ApiError::bad_request("archived", "archived is true or false.")),
+    };
+    let limit = match q.limit.as_deref().map(str::parse::<usize>) {
+        None => 50,
+        Some(Ok(n)) if (1..=200).contains(&n) => n,
+        Some(_) => return Err(ApiError::bad_request("limit", "limit is a number from 1 to 200.")),
+    };
+    let after: Option<(i64, Id)> = match q.after.as_deref() {
+        None => None,
+        Some(a) => Some(
+            a.split_once('.')
+                .and_then(|(t, i)| Some((t.parse().ok()?, i.parse().ok()?)))
+                .ok_or_else(|| ApiError::bad_request("after", "after is the next value of the page before."))?,
+        ),
+    };
     let s = seen(app, auth.user_id).await?;
     let f = if kind == "goal" { Some(crate::forecast::current(app, &s.world).await?) } else { None };
     let cals = crate::forecast::calendars(&app.db, &s.world).await?;
@@ -405,6 +462,9 @@ async fn list_items(app: &Shared, auth: &TokenAuth, kind: &str, archived: bool) 
         .collect();
     // Oldest first (IDs are random, so they don't order anything).
     ids.sort_by_key(|id| (s.world.nodes[id].created_at, *id));
+    ids.retain(|id| after.is_none_or(|a| (s.world.nodes[id].created_at, *id) > a));
+    let next = (ids.len() > limit).then(|| cursor(&s.world.nodes[&ids[limit - 1]]));
+    ids.truncate(limit);
     let items: Vec<Value> = ids
         .iter()
         .map(|id| {
@@ -415,17 +475,17 @@ async fn list_items(app: &Shared, auth: &TokenAuth, kind: &str, archived: bool) 
             v
         })
         .collect();
-    Ok(json!({ if kind == "goal" { "goals" } else { "tasks" }: items }))
+    Ok(json!({ if kind == "goal" { "goals" } else { "tasks" }: items, "next": next }))
 }
 
 async fn list_goals(State(app): State<Shared>, auth: TokenAuth, Query(q): Query<ListQuery>) -> ApiResult<Json<Value>> {
     auth.require("goals:read")?;
-    Ok(Json(list_items(&app, &auth, "goal", q.archived).await?))
+    Ok(Json(list_items(&app, &auth, "goal", q).await?))
 }
 
 async fn list_tasks(State(app): State<Shared>, auth: TokenAuth, Query(q): Query<ListQuery>) -> ApiResult<Json<Value>> {
     auth.require("goals:read")?;
-    Ok(Json(list_items(&app, &auth, "task", q.archived).await?))
+    Ok(Json(list_items(&app, &auth, "task", q).await?))
 }
 
 async fn get_goal(State(app): State<Shared>, auth: TokenAuth, Path(id): Path<Id>) -> ApiResult<Json<Value>> {
@@ -493,7 +553,7 @@ async fn create_goal(
     ];
     let p = post_form(&app, &auth, &h, "/goals", &fields).await?;
     let new = id_in(&p.location, "/goals/").ok_or_else(|| ApiError::internal("no new goal"))?;
-    Ok(created(full_item(&app, &auth, new, "goal").await?))
+    Ok(created(format!("/api/v1/goals/{new}"), full_item(&app, &auth, new, "goal").await?))
 }
 
 /// The goal's current statement, for a change that gives only one of title and why.
@@ -582,7 +642,7 @@ async fn add_step(
     let new = children(&app, gid).await?.difference(&before).copied().next();
     let new = new.ok_or_else(|| ApiError::internal("no new step"))?;
     let kind = if text(&b, "kind").as_deref() == Some("goal") { "goal" } else { "task" };
-    Ok(created(full_item(&app, &auth, new, kind).await?))
+    Ok(created(format!("/api/v1/{kind}s/{new}"), full_item(&app, &auth, new, kind).await?))
 }
 
 /// Changes a task: any of `title`, `what`, `why`, `estimate_days`, `clarity`, `status` (todo,
@@ -651,10 +711,16 @@ async fn feed(
     h: HeaderMap,
     Path((id, goal)): Path<(Id, Id)>,
 ) -> ApiResult<Json<Value>> {
-    let v = link(&app, &auth, &h, id, "parents", &[("action", "add".into()), ("goal", goal.to_string())]).await?;
+    let feeds_bad =
+        || ApiError::bad_request("goal", "It can only feed another goal in the same space that you work on.");
+    let v = match link(&app, &auth, &h, id, "parents", &[("action", "add".into()), ("goal", goal.to_string())]).await {
+        // The website refuses a target its form would never offer as a forged form (403).
+        Err(e) if e.status == StatusCode::FORBIDDEN => return Err(feeds_bad()),
+        r => r?,
+    };
     // The website offers only goals it can link to, and skips any other quietly; say why here.
     if !v["feeds"].as_array().is_some_and(|f| f.contains(&json!(goal))) {
-        return Err(ApiError::bad_request("goal", "It can only feed another goal in the same space that you can see."));
+        return Err(feeds_bad());
     }
     Ok(v)
 }
@@ -766,7 +832,7 @@ async fn add_risk(
         .next()
         .ok_or_else(|| ApiError::internal("no new risk"))?;
     let risk = risks_json(&app, id).await?.into_iter().find(|r| r["id"] == json!(new)).unwrap_or(Value::Null);
-    Ok(created(risk))
+    Ok(created(format!("/api/v1/risks/{new}"), risk))
 }
 
 async fn risk_node(app: &Shared, rid: Id) -> ApiResult<Id> {
@@ -1111,7 +1177,7 @@ async fn create_team(
     let p = post_form(&app, &auth, &h, "/teams", &fields).await?;
     let tid = id_in(&p.location, "/teams/").ok_or_else(|| ApiError::internal("no new team"))?;
     let Json(v) = get_team(State(app.clone()), auth, Path(tid)).await?;
-    Ok(created(v))
+    Ok(created(format!("/api/v1/teams/{tid}"), v))
 }
 
 async fn team_act(
@@ -1166,7 +1232,7 @@ async fn make_link(
     .bind(auth.user_id)
     .fetch_optional(&app.db)
     .await?;
-    Ok(created(json!({ "id": invite, "link": link })))
+    Ok(created(format!("/api/v1/teams/{tid}"), json!({ "id": invite, "link": link })))
 }
 
 async fn revoke_link(

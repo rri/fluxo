@@ -751,3 +751,331 @@ async fn api5_whoever_finds_a_token_can_revoke_it() {
     // Unknown tokens answer the same.
     assert_eq!(send(&app, "POST", "/oauth/revoke", None, Some("token=whatever")).await.status, StatusCode::OK);
 }
+
+// ---------------------------------------------------------------- every endpoint, and the conventions
+
+/// Every API route is called by a test in this file (API3).
+#[test]
+fn api3_every_endpoint_is_exercised_here() {
+    let v1 = include_str!("../src/api/v1.rs");
+    let tests = include_str!("api.rs");
+    let calls: Vec<&str> = tests.lines().filter(|l| l.contains("\"/api/v1") || l.contains("(\"/api/v1")).collect();
+    for line in v1.lines().filter(|l| l.trim_start().starts_with(".route(\"")) {
+        let route = line.split('"').nth(1).unwrap();
+        // The literal parts of the route, in order: "/items/{id}/people/{user}" → "/items/", "/people/".
+        let pieces: Vec<&str> =
+            route.split('{').map(|p| p.split_once('}').map_or(p, |(_, rest)| rest)).filter(|p| !p.is_empty()).collect();
+        let hit = calls.iter().any(|c| {
+            let Some(at) = c.find("/api/v1") else { return false };
+            let mut rest = &c[at + 7..];
+            if route == "/" {
+                return rest.starts_with('"');
+            }
+            pieces.iter().all(|p| match rest.find(p) {
+                Some(i) => {
+                    rest = &rest[i + p.len()..];
+                    true
+                }
+                None => false,
+            }) && (route.ends_with('}') || rest.starts_with('"') || rest.starts_with('?'))
+        });
+        assert!(hit, "no test calls {route}");
+    }
+}
+
+#[tokio::test]
+async fn api4_conventions_discovery_paging_methods_and_no_caching() {
+    let (app, _) = with_ada(false).await;
+    let t = token_for(&app, user_id(&app, "ada").await, ALL_SCOPES).await;
+    let r = api(&app, "GET", "/api/v1", None, None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.json["scopes"].as_array().unwrap().contains(&json!("goals:write")));
+    let r = api(&app, "DELETE", "/api/v1/profile", Some(&t), None).await;
+    assert_eq!(r.status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(r.json["error"], "method_not_allowed");
+    assert_eq!(api(&app, "GET", "/api/v1/nothing-here", Some(&t), None).await.json["error"], "not_found");
+    let r = api(&app, "POST", "/api/v1/goals", Some(&t), Some(json!(["not", "an", "object"]))).await;
+    assert_eq!((r.status, r.json["error"].as_str()), (StatusCode::BAD_REQUEST, Some("body")));
+    // Made: 201, with where it lives.
+    let mut ids = Vec::new();
+    for n in 0..5 {
+        let r =
+            api(&app, "POST", "/api/v1/goals", Some(&t), Some(json!({ "title": format!("G{n}"), "why": "W" }))).await;
+        assert_eq!(r.status, StatusCode::CREATED);
+        let id = r.json["id"].as_i64().unwrap();
+        assert_eq!(r.headers["location"], format!("/api/v1/goals/{id}").as_str());
+        assert_eq!(r.headers["cache-control"], "no-store");
+        ids.push(id);
+        // Distinct creation times, so the order is certain.
+        sqlx::query("UPDATE nodes SET created_at = ? WHERE id = ?").bind(n).bind(id).execute(&app.db).await.unwrap();
+    }
+    // Pages of two, in order, to the end.
+    let mut seen = Vec::new();
+    let mut after = String::new();
+    loop {
+        let path = if after.is_empty() {
+            "/api/v1/goals?limit=2".to_string()
+        } else {
+            format!("/api/v1/goals?limit=2&after={after}")
+        };
+        let r = api(&app, "GET", &path, Some(&t), None).await;
+        seen.extend(r.json["goals"].as_array().unwrap().iter().map(|g| g["id"].as_i64().unwrap()));
+        match r.json["next"].as_str() {
+            Some(n) => after = n.to_string(),
+            None => break,
+        }
+    }
+    assert_eq!(seen, ids);
+    for bad in
+        ["/api/v1/goals?limit=0", "/api/v1/goals?limit=500", "/api/v1/goals?after=x", "/api/v1/goals?archived=maybe"]
+    {
+        assert_eq!(api(&app, "GET", bad, Some(&t), None).await.status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+}
+
+/// The people, ownership, sharing and moving endpoints, end to end.
+#[tokio::test]
+async fn api3_roles_ownership_shares_and_moves() {
+    let (app, _) = with_ada(false).await;
+    let (ada, kofi, lin) =
+        (user_id(&app, "ada").await, add_user(&app, "kofi", false).await, add_user(&app, "lin", false).await);
+    let acme = team_with(&app, "Acme", None, &[ada]).await;
+    let red = team_with(&app, "Red", Some(acme), &[ada, kofi]).await;
+    let blue = team_with(&app, "Blue", Some(acme), &[lin]).await;
+    let (ta, tk, tl) = (
+        token_for(&app, ada, ALL_SCOPES).await,
+        token_for(&app, kofi, ALL_SCOPES).await,
+        token_for(&app, lin, ALL_SCOPES).await,
+    );
+    let g =
+        api(&app, "POST", "/api/v1/goals", Some(&ta), Some(json!({ "title": "Red plan", "why": "W", "team": red })))
+            .await
+            .json["id"]
+            .as_i64()
+            .unwrap();
+    let other =
+        api(&app, "POST", "/api/v1/goals", Some(&ta), Some(json!({ "title": "Other", "why": "W", "team": red })))
+            .await
+            .json["id"]
+            .as_i64()
+            .unwrap();
+    let step = api(
+        &app,
+        "POST",
+        &format!("/api/v1/goals/{g}/steps"),
+        Some(&ta),
+        Some(json!({ "title": "Step", "estimate_days": 1 })),
+    )
+    .await
+    .json["id"]
+        .as_i64()
+        .unwrap();
+
+    // Feeds: another goal too, then home there, then not.
+    let r = api(&app, "PUT", &format!("/api/v1/items/{step}/feeds/{other}"), Some(&ta), None).await;
+    assert_eq!(r.json["feeds"].as_array().unwrap().len(), 2, "{}", r.json);
+    let r = api(&app, "POST", &format!("/api/v1/items/{step}/feeds/{other}/home"), Some(&ta), None).await;
+    assert_eq!(r.json["home_goal"], other);
+    let r = api(&app, "DELETE", &format!("/api/v1/items/{step}/feeds/{g}"), Some(&ta), None).await;
+    assert_eq!(r.json["feeds"], json!([other]));
+    let r = api(&app, "PUT", &format!("/api/v1/items/{step}/feeds/{step}"), Some(&ta), None).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        api(&app, "GET", &format!("/api/v1/items/{step}/risks"), Some(&ta), None).await.json["risks"],
+        json!([])
+    );
+    let r = api(&app, "POST", &format!("/api/v1/items/{step}/archive"), Some(&ta), None).await;
+    assert!(r.json["archived_at"].is_i64());
+    let r = api(&app, "POST", &format!("/api/v1/items/{step}/restore"), Some(&ta), None).await;
+    assert!(r.json["archived_at"].is_null(), "{}", r.json);
+
+    // Roles: kofi watches; ada makes him a contributor, then removes the role; kofi leaves one.
+    let r = api(&app, "POST", &format!("/api/v1/items/{g}/watch"), Some(&tk), None).await;
+    assert!(
+        r.json["people"].as_array().unwrap().iter().any(|p| p["username"] == "kofi" && p["role"] == "watcher"),
+        "{}",
+        r.json
+    );
+    let r = api(
+        &app,
+        "PATCH",
+        &format!("/api/v1/items/{g}/people/{kofi}"),
+        Some(&ta),
+        Some(json!({ "role": "contributor" })),
+    )
+    .await;
+    assert!(
+        r.json["people"].as_array().unwrap().iter().any(|p| p["username"] == "kofi" && p["role"] == "contributor"),
+        "{}",
+        r.json
+    );
+    let r = api(&app, "DELETE", &format!("/api/v1/items/{g}/people/{kofi}"), Some(&ta), None).await;
+    assert!(
+        !r.json["people"].as_array().unwrap().iter().any(|p| p["username"] == "kofi" && p["from"].is_null()),
+        "{}",
+        r.json
+    );
+    api(&app, "POST", &format!("/api/v1/items/{other}/watch"), Some(&tk), None).await;
+    let r = api(&app, "POST", &format!("/api/v1/items/{other}/leave"), Some(&tk), None).await;
+    assert!(!r.json["people"].as_array().unwrap().iter().any(|p| p["username"] == "kofi"), "{}", r.json);
+
+    // Ownership: offered, withdrawn, offered again and accepted.
+    assert_eq!(
+        api(
+            &app,
+            "POST",
+            &format!("/api/v1/items/{other}/transfer"),
+            Some(&ta),
+            Some(json!({ "user": kofi, "note": "Yours" }))
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        api(&app, "DELETE", &format!("/api/v1/items/{other}/transfer"), Some(&ta), None).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(api(&app, "GET", "/api/v1/transfers", Some(&tk), None).await.json["waiting"], json!([]));
+    api(&app, "POST", &format!("/api/v1/items/{other}/transfer"), Some(&ta), Some(json!({ "user": kofi }))).await;
+    let w = api(&app, "GET", "/api/v1/transfers", Some(&tk), None).await.json;
+    let tid = w["waiting"][0]["id"].as_i64().expect("a transfer waits");
+    assert_eq!(
+        api(&app, "POST", &format!("/api/v1/transfers/{tid}"), Some(&tk), Some(json!({ "answer": "accept" })))
+            .await
+            .status,
+        StatusCode::OK
+    );
+    assert_eq!(api(&app, "GET", &format!("/api/v1/goals/{other}"), Some(&tk), None).await.json["owner"], "kofi");
+
+    // Sharing with Blue, which reads it; then stopping.
+    let r = api(&app, "POST", &format!("/api/v1/goals/{g}/shares"), Some(&ta), Some(json!({ "team": blue }))).await;
+    let share = r.json["shares"][0]["id"].as_i64().expect("shared");
+    let r = api(&app, "GET", &format!("/api/v1/goals/{g}"), Some(&tl), None).await;
+    assert_eq!((r.json["space"]["shared_from"].as_str(), r.json["owner"].is_null()), (Some("Red"), true), "{}", r.json);
+    assert_eq!(api(&app, "DELETE", &format!("/api/v1/shares/{share}"), Some(&tl), None).await.status, StatusCode::OK);
+    assert_eq!(api(&app, "GET", &format!("/api/v1/goals/{g}"), Some(&tl), None).await.status, StatusCode::NOT_FOUND);
+
+    // A Personal goal moves into a team.
+    let mine = api(&app, "POST", "/api/v1/goals", Some(&tk), Some(json!({ "title": "Kofi's", "why": "W" }))).await.json
+        ["id"]
+        .as_i64()
+        .unwrap();
+    let r = api(&app, "POST", &format!("/api/v1/goals/{mine}/move"), Some(&tk), Some(json!({ "team": red }))).await;
+    assert_eq!(r.json["space"]["team"], red, "{}", r.json);
+
+    // A goal left without an owner is claimed.
+    sqlx::query("UPDATE nodes SET owner_id = NULL WHERE id = ?").bind(mine).execute(&app.db).await.unwrap();
+    let r = api(&app, "POST", &format!("/api/v1/items/{mine}/claim"), Some(&ta), None).await;
+    assert_eq!(r.json["owner"], "ada", "{}", r.json);
+}
+
+#[tokio::test]
+async fn api3_managers_links_members_and_moves() {
+    let (app, _) = with_ada(false).await;
+    let (ada, kofi, lin) =
+        (user_id(&app, "ada").await, add_user(&app, "kofi", false).await, add_user(&app, "lin", false).await);
+    let acme = team_with(&app, "Acme", None, &[ada]).await;
+    let red = team_with(&app, "Red", Some(acme), &[kofi, lin]).await;
+    let blue = team_with(&app, "Blue", Some(acme), &[ada]).await;
+    // Ada is also a member of Red (not its manager), so she may claim the role there.
+    sqlx::query("INSERT INTO team_members (team_id, user_id, joined_at) VALUES (?, ?, 0)")
+        .bind(red)
+        .bind(ada)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    let (ta, tk, tl) = (
+        token_for(&app, ada, ALL_SCOPES).await,
+        token_for(&app, kofi, ALL_SCOPES).await,
+        token_for(&app, lin, ALL_SCOPES).await,
+    );
+
+    // Rename, a link made and revoked.
+    let r = api(&app, "PATCH", &format!("/api/v1/teams/{red}"), Some(&tk), Some(json!({ "name": "Red team" }))).await;
+    assert_eq!(r.json["name"], "Red team", "{}", r.json);
+    let r = api(&app, "POST", &format!("/api/v1/teams/{red}/links"), Some(&tk), Some(json!({}))).await;
+    let invite = r.json["id"].as_i64().unwrap();
+    assert_eq!(
+        api(&app, "DELETE", &format!("/api/v1/teams/{red}/links/{invite}"), Some(&tk), None).await.status,
+        StatusCode::OK
+    );
+    let used: Option<i64> = sqlx::query_scalar("SELECT revoked_at FROM team_invites WHERE id = ?")
+        .bind(invite)
+        .fetch_one(&app.db)
+        .await
+        .unwrap_or(Some(1));
+    assert!(used.is_some(), "revoked");
+
+    // Manager role: kofi offers it to lin, withdraws, offers again; lin accepts; kofi steps down.
+    assert_eq!(
+        api(&app, "POST", &format!("/api/v1/teams/{red}/managers"), Some(&tk), Some(json!({ "user": lin })))
+            .await
+            .status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        api(&app, "DELETE", &format!("/api/v1/teams/{red}/managers/offers/{lin}"), Some(&tk), None).await.status,
+        StatusCode::OK
+    );
+    api(&app, "POST", &format!("/api/v1/teams/{red}/managers"), Some(&tk), Some(json!({ "user": lin }))).await;
+    let oid: i64 =
+        sqlx::query_scalar("SELECT id FROM manager_offers WHERE status = 'pending'").fetch_one(&app.db).await.unwrap();
+    assert_eq!(
+        api(&app, "POST", &format!("/api/v1/manager-offers/{oid}"), Some(&tl), Some(json!({ "answer": "accept" })))
+            .await
+            .status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        api(&app, "POST", &format!("/api/v1/teams/{red}/managers/step-down"), Some(&tk), None).await.status,
+        StatusCode::OK
+    );
+    let r = api(&app, "GET", &format!("/api/v1/teams/{red}"), Some(&tl), None).await;
+    let managers: Vec<&str> = r.json["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["manager"] == true)
+        .map(|m| m["username"].as_str().unwrap())
+        .collect();
+    // Ada is listed too: managers of a team above manage the teams beneath (principle 4).
+    assert_eq!(managers, ["ada", "lin"], "{}", r.json);
+    // Ada manages Acme, so Red too, and she's a member there: she can become one of its own managers.
+    assert_eq!(
+        api(&app, "POST", &format!("/api/v1/teams/{red}/managers/claim"), Some(&ta), None).await.status,
+        StatusCode::OK,
+        "claim"
+    );
+
+    // Removing a member.
+    assert_eq!(
+        api(&app, "DELETE", &format!("/api/v1/teams/{red}/members/{kofi}"), Some(&tl), None).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(api(&app, "GET", &format!("/api/v1/teams/{red}"), Some(&tk), None).await.status, StatusCode::NOT_FOUND);
+
+    // A move proposed by a manager, then cancelled.
+    let r = api(&app, "POST", &format!("/api/v1/teams/{blue}/moves"), Some(&ta), Some(json!({ "target": red }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+    let pending: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM team_moves WHERE status = 'pending'").fetch_optional(&app.db).await.unwrap();
+    if let Some(mid) = pending {
+        let r = api(
+            &app,
+            "POST",
+            &format!("/api/v1/moves/{mid}"),
+            Some(&ta),
+            Some(json!({ "answer": "cancel", "team": blue })),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+    }
+    let r = api(&app, "POST", "/api/v1/moves/1", Some(&ta), Some(json!({ "answer": "maybe" }))).await;
+    assert_eq!(r.json["error"], "answer");
+
+    // Days off removed again.
+    api(&app, "POST", "/api/v1/calendar/days-off", Some(&ta), Some(json!({ "from": "2026-12-24" }))).await;
+    let r = api(&app, "DELETE", "/api/v1/calendar/days-off", Some(&ta), Some(json!({ "from": "2026-12-24" }))).await;
+    assert_eq!(r.json["days_off"], json!([]), "{}", r.json);
+}

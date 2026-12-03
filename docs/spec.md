@@ -566,9 +566,15 @@ guide and every endpoint are in `docs/api.md`.
   website posts to has an API endpoint, or is kept to the browser on purpose (account,
   sign-in, Administrator), checked by a test. One-time values the website shows after a post (a
   team invitation link) are in the answer instead.
-- **API4** **Errors** are `{"error": code, "message": text}` with `Cache-Control: no-store`. A refused
+- **API4** **Conventions.** Every answer is JSON with `Cache-Control: no-store`. Something made
+  answers 201 with `Location` naming it in the API. `GET /goals` and `GET /tasks` come in pages
+  (`limit` 1–200, 50 by default; `after` is the page before's `next`, null at the end), oldest
+  first. `GET /api/v1` (no token needed) names the documentation, the authorization server and the
+  scopes. An unknown endpoint answers 404 `not_found`; a method it doesn't take, 405
+  `method_not_allowed`; a body that isn't a JSON object, 400 `body`. **Errors** are
+  `{"error": code, "message": text}`. A refused
   write answers 400 with the website's own key (`title`, `estimate`, `loop`, `taken`, …) and the
-  sentence the website shows; a need or link the website would skip answers 400 saying why; not
+  sentence the website shows; a need or link the website would skip or refuse as a forged form answers 400 saying why; not
   allowed: 403 `forbidden`; not there or not visible: 404 `not_found`.
 - **API5** **Sign in with fluxo** (OAuth 2.1, PKCE `S256` only, no client secrets). An app is known
   by its address (`client_id`: `https://` on a domain name, or `http://localhost…` while building);

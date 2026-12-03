@@ -15,6 +15,7 @@ it and how, what stops each attack, and what's knowingly left open. Tests for th
 | Accounts | An account can change or archive everything its owner owns, and see their private work. |
 | Administrator accounts | Can issue recovery codes (take over any account), change sign-up, make Administrators, delete archived work for good. |
 | Integrity of plans and forecasts | People decide what to work on from Focus and forecasts. Quiet edits mislead them. |
+| Access tokens and connected apps | Whoever holds a token acts as its person, within its scopes, without a password or two-factor (§9). |
 | `secret.key` | Decrypts every authenticator secret. |
 | The database and its backups | All of the above, at rest (nightly snapshots and pre-deploy copies on the server). |
 | Availability | One small server, shared with other sites. |
@@ -32,6 +33,9 @@ it and how, what stops each attack, and what's knowingly left open. Tests for th
 5. **A malicious or compromised Administrator.** Trusted by design; see accepted risks.
 6. **Supply chain**: a compromised crate, GitHub Action or CI secret.
 7. **Someone with access to the server or a backup.**
+8. **Any website or program using the API**: can send people to `/oauth/authorize` naming any
+   address as its own, exchange codes, and call `/api/v1` from any origin; and **whoever holds a
+   token** (a script, an agent, an app, or whoever copied it) (§9).
 
 ## 3. Trust boundaries and entry points
 
@@ -287,5 +291,7 @@ is untrusted: only its address identifies it, and fluxo never fetches anything f
 | P12 | Flooding memory with authorization requests, or the API with requests | Mitigated / Accepted | Requests last 10 minutes, at most 10,000 kept (oldest dropped); 60 a minute per address on the OAuth endpoints; 120 requests a minute per token. A flood from many addresses can push out a person's pending request; they start again ⚠️. |
 | P13 | An app piling up token rows | Mitigated | At most 20 live access tokens and 50 spent refresh tokens per person and app; expired tokens deleted hourly; 50 personal tokens per person. |
 | P14 | An account taken over keeping access through its tokens | Mitigated | An Administrator's recovery code being used for the account ends every token and connection, and tokens stop working while a new password is owed; deleting the account ends them too (API9). |
+| P16 | The website's throttles counting every API request as one visitor | Accepted | Requests the API runs in-process have no address of their own, so they share one throttle key; no form the API can reach is throttled (password and code checks are browser-only, P5), and each token has its own limit (P12). |
+| P17 | A token's answers cached by a browser or proxy | Mitigated | Every `/api/v1` answer is `Cache-Control: no-store`, and so are the OAuth endpoints' (the API's tested). |
 | P15 | A person not noticing what has access | Accepted | Settings lists every connected app and token with what it may do and when it was last used, with Disconnect and Revoke. No Update is sent when a token is made ⚠️. |
 

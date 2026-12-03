@@ -6,7 +6,7 @@
 {% call ui::error(error) %}
 <p><b class="mono">{{ host }}</b> wants to use your fluxo account.</p>
 {% if local %}<p class="callout info mt-8">This app is running on this computer ({{ host }}), not on a website.</p>{% endif %}
-<p class="small muted mt-8">Signed in as <b>{{ username }}</b>.</p>
+<div class="cluster mt-8"><p class="small muted">Signed in as <b>{{ username }}</b>.</p><form method="post" action="/authorize/{{ request }}">{% call ui::csrf() %}<button class="btn sm ghost" name="answer" value="switch">Use another account</button></form></div>
 <h2 class="mt-20">It asks to</h2>
 {% if !read.is_empty() %}<p class="xs muted mt-8">Read</p><p class="cluster mt-4">{% for s in read %}<span class="pill">{{ s.label }}</span>{% endfor %}</p>{% endif %}
 {% if !change.is_empty() %}<p class="xs muted mt-8">Read and change</p><p class="cluster mt-4">{% for s in change %}<span class="pill accent">{{ s.label }}</span>{% endfor %}</p>{% endif %}
@@ -17,5 +17,4 @@
     <span class="cluster"><input id="auth-pw" name="password" type="password" class="input sm w-md" placeholder="Your password" autocomplete="current-password">{% if needs_code %}<input name="code" class="input sm w-sm mono" placeholder="Code" aria-label="Current authenticator code" inputmode="numeric" maxlength="6" autocomplete="one-time-code">{% endif %}</span></div>
   <div class="actions"><button class="btn ghost" name="answer" value="deny">Deny</button><button class="btn primary" name="answer" value="allow">Allow</button></div>
 </form>
-<form class="mt-8" method="post" action="/authorize/{{ request }}">{% call ui::csrf() %}<button class="btn sm ghost" name="answer" value="switch">Use another account</button></form>
 {% endblock %}

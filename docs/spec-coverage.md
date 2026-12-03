@@ -126,8 +126,8 @@ and Firefox. Keep this table in step with the spec: a rule with no test here is 
 | HI6 | teams::hi6_a_policy_preview_shows_the_effect_and_saves_nothing · browser "inheriting a policy locks what it affects…" (live preview, nothing saved) |
 | API1 | api::api1_requests_need_a_valid_bearer_token_and_never_a_cookie · api::api5_sign_in_with_fluxo_from_consent_to_refresh (refresh tokens aren't bearer tokens) |
 | API2 | api::api8_personal_tokens_are_made_in_settings_shown_once_and_revoked (insufficient_scope) · api scope unit tests |
-| API3 | api::api3_every_website_form_is_in_the_api_or_kept_to_the_browser · api::api3_goals_and_tasks_are_made_and_changed_as_on_the_website · api::api3_a_token_sees_and_does_only_what_its_person_may · api::api3_teams_links_joining_and_policies · api::api3_focus_updates_and_the_working_calendar |
-| API4 | api::api3_goals_and_tasks_are_made_and_changed_as_on_the_website (title, estimate, needs itself) · api::api3_focus_updates_and_the_working_calendar (time zone) · api v1 unit tests |
+| API3 | api::api3_every_website_form_is_in_the_api_or_kept_to_the_browser · api::api3_every_endpoint_is_exercised_here · api::api3_roles_ownership_shares_and_moves · api::api3_managers_links_members_and_moves · api::api3_goals_and_tasks_are_made_and_changed_as_on_the_website · api::api3_a_token_sees_and_does_only_what_its_person_may · api::api3_teams_links_joining_and_policies · api::api3_focus_updates_and_the_working_calendar |
+| API4 | api::api4_conventions_discovery_paging_methods_and_no_caching · api::api3_goals_and_tasks_are_made_and_changed_as_on_the_website (title, estimate, needs itself) · api::api3_focus_updates_and_the_working_calendar (time zone) · api v1 unit tests |
 | API5 | api::api5_sign_in_with_fluxo_from_consent_to_refresh · api::api5_a_code_used_twice_ends_the_access_it_gave · api::api5_bad_requests_stay_at_fluxo_and_answers_go_back_to_the_app · api::api5_whoever_finds_a_token_can_revoke_it · api client unit tests |
 | API6 | api::api6_any_origin_may_call_the_api_but_never_with_cookies |
 | API7 | api::api7_tokens_are_rate_limited · api limits unit test |
