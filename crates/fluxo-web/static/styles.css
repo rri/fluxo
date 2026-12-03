@@ -374,6 +374,12 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0 0 10px; padding: 0; }
   .chip { display: inline-flex; align-items: center; gap: var(--s-1); height: 26px; padding: 0 var(--s-1) 0 10px; border: 1px solid var(--border); border-radius: var(--round); font-size: var(--text-sm); background: var(--surface-2); }
   .chip form { display: inline; margin: 0; }
+  /* What a token or app may do: each kind of access on its own line, its permissions beside it
+     (stacked under it on phones). */
+  .grants { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px var(--s-3); align-items: baseline; margin: var(--s-2) 0; }
+  .grants dt { font-size: var(--text-xs); color: var(--text-2); }
+  .grants dd { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+  @media (max-width: 640px) { .grants { grid-template-columns: minmax(0, 1fr); gap: 4px; } .grants dd + dt { margin-top: var(--s-1); } }
 
   /* ---------- Callouts: a message in a tinted box ----------
      plain: worth knowing (amber) · info: a hint (accent) · ok: something worked · error: it didn't */

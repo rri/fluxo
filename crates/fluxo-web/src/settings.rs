@@ -192,7 +192,7 @@ fn notice(q: &Notice, who: &str) -> (&'static str, Runs, bool) {
             "retention" => ("archived", "Saved."),
             "off-added" => ("days-off", "Added."),
             "off-removed" => ("days-off", "Removed."),
-            "token-made" => ("access", "Token made."),
+            "token-made" => ("access", "Token generated."),
             "token-revoked" => ("access", "Token revoked. Anything using it stops working."),
             "app-disconnected" => ("access", "App disconnected. It can no longer use your account."),
             _ => return ("", vec![], false),

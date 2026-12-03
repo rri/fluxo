@@ -65,7 +65,7 @@ Signed in:
 | Policy preview (no JS) | what saving would change, then Save or Back |
 | Invitation, ownership transfer, manager role, join a team | who offers what, what it means, Decline / Accept; expired or unusable variants |
 | Connect an app (`/authorize/<request>`) | the app's host and what it asks to do (Read, Read and change), a note for apps on this computer, the account with Use another account beside it, password (and code), Deny / Allow; signed out: sign in first; expired: "This request has expired". A bad app or return address gets the plain error page |
-| Settings | account · password · 2FA (on: replace, new codes, turn off; off: set up) · appearance · working calendar and days off · sessions · access tokens (connected apps with Disconnect, personal access tokens with Revoke, empty states, Generate a token folded away: name, expiry, scopes under Read and Read and change, password and code; the new token shown once with Copy) · export · delete account. Administrators also: recovery codes (the new one shown once), Administrators, archive retention, who can sign up, invitation links |
+| Settings | account · password · 2FA (on: replace, new codes, turn off; off: set up) · appearance · working calendar and days off · sessions · access tokens (connected apps with Disconnect, personal access tokens with Revoke, each with what it may do on a Read line and a Read and change line, empty states, Generate a token folded away: name, expiry, scopes under Read and Read and change, password and code; the new token shown once with Copy) · export · delete account. Administrators also: recovery codes (the new one shown once), Administrators, archive retention, who can sign up, invitation links |
 | Delete account | what happens to each team and the Personal space, then confirm; blocked for the only Administrator |
 
 ## 3. How it's built
@@ -90,7 +90,7 @@ decide what wins.
 4. **components.** Card (`.card`, `.pad`, `.danger`, `.empty`), buttons (`.btn` with `primary`,
    `ghost`, `danger`, `sm`, `block`; `.iconbtn`, `.x`), `.actions` (a form's buttons), fields (`.field`,
    `.label`, `.help`, `.input` with `sm`/`lg`/`num`/`grow`/widths, `.check`, `.choice`, `.seg`,
-   `.strength`), small labels (`.pill`, `.dot`, `.count`, `.eyebrow`, `.avatar`, `.chip`), callouts
+   `.strength`), small labels (`.pill`, `.dot`, `.count`, `.eyebrow`, `.avatar`, `.chip`, `.grants`: kinds of access with their pills, one line each), callouts
    (`.callout` plain/`info`/`ok`/`error`), `.issued`, `.quote`, `.points`, `.preview`, `.tabs`,
    `.menu`, `.kv`, `table.data` (`.stack` on phones), `.figures`.
 5. **features.** Pieces of one area, built from the components: top bar, footer, sign-in card and

@@ -15,7 +15,7 @@
   {% else %}
   <ul class="list card mt-4" aria-labelledby="apps-h">
     {% for a in access.apps %}
-    <li class="row wrap"><span class="desc"><b class="small mono">{{ a.host }}</b><span class="line xs">{% if !a.read.is_empty() %}<span class="xs muted">Read</span> {% for s in a.read %}<span class="pill">{{ s.label }}</span> {% endfor %}{% endif %}{% if !a.change.is_empty() %}<span class="xs muted">Read and change</span> {% for s in a.change %}<span class="pill accent">{{ s.label }}</span> {% endfor %}{% endif %}</span><span class="line xs muted">{{ a.since }} · {{ a.used }}</span></span>
+    <li class="row wrap"><div class="desc"><b class="small mono">{{ a.host }}</b><dl class="grants">{% if !a.read.is_empty() %}<dt>Read</dt><dd>{% for s in a.read %}<span class="pill">{{ s.label }}</span>{% endfor %}</dd>{% endif %}{% if !a.change.is_empty() %}<dt>Read and change</dt><dd>{% for s in a.change %}<span class="pill accent">{{ s.label }}</span>{% endfor %}</dd>{% endif %}</dl><span class="line xs muted">{{ a.since }} · {{ a.used }}</span></div>
       <form method="post" action="/settings/apps/disconnect">{% call ui::csrf() %}<input type="hidden" name="id" value="{{ a.id }}"><button class="btn sm ghost">Disconnect</button></form></li>
     {% endfor %}
   </ul>
@@ -27,7 +27,7 @@
   {% else %}
   <ul class="list card mt-4" aria-labelledby="pat-h">
     {% for t in access.tokens %}
-    <li class="row wrap"><span class="desc"><span><b class="small">{{ t.name }}</b> <span class="xs mono faint">{{ t.hint }}…</span></span><span class="line xs">{% if !t.read.is_empty() %}<span class="xs muted">Read</span> {% for s in t.read %}<span class="pill">{{ s.label }}</span> {% endfor %}{% endif %}{% if !t.change.is_empty() %}<span class="xs muted">Read and change</span> {% for s in t.change %}<span class="pill accent">{{ s.label }}</span> {% endfor %}{% endif %}</span><span class="line xs muted">{{ t.expires }} · {{ t.used }}</span></span>
+    <li class="row wrap"><div class="desc"><span><b class="small">{{ t.name }}</b> <span class="xs mono faint">{{ t.hint }}…</span></span><dl class="grants">{% if !t.read.is_empty() %}<dt>Read</dt><dd>{% for s in t.read %}<span class="pill">{{ s.label }}</span>{% endfor %}</dd>{% endif %}{% if !t.change.is_empty() %}<dt>Read and change</dt><dd>{% for s in t.change %}<span class="pill accent">{{ s.label }}</span>{% endfor %}</dd>{% endif %}</dl><span class="line xs muted">{{ t.expires }} · {{ t.used }}</span></div>
       <form method="post" action="/settings/tokens/revoke">{% call ui::csrf() %}<input type="hidden" name="id" value="{{ t.id }}"><button class="btn sm ghost">Revoke</button></form></li>
     {% endfor %}
   </ul>
