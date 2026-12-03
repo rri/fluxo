@@ -34,7 +34,7 @@
   {% endif %}
 
   <details class="card pad mt-12"{% if notice_for == "access" && is_error %} open{% endif %}>
-    <summary><b class="small">Make a token</b></summary>
+    <summary><b class="small">Generate a token</b></summary>
     <form class="mt-12" method="post" action="/settings/tokens">
       {% call ui::csrf() %}
       <div class="field"><label for="tok-name">Name</label><input id="tok-name" name="name" class="input" maxlength="60" placeholder="e.g. Weekly report script" required></div>
@@ -49,7 +49,7 @@
       </fieldset>
       <div class="field"><label for="tok-pw">Confirm with your password{% if access.needs_code %} and a current code{% endif %}</label>
         <span class="cluster"><input id="tok-pw" name="password" type="password" class="input sm w-md" placeholder="Your password" autocomplete="current-password" required>{% if access.needs_code %}<input name="code" class="input sm w-sm mono" placeholder="Code" aria-label="Current authenticator code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>{% endif %}</span></div>
-      <div class="actions"><button class="btn primary">Make token</button></div>
+      <div class="actions"><button class="btn primary">Generate token</button></div>
     </form>
   </details>
 </section>

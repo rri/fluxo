@@ -597,8 +597,8 @@ guide and every endpoint are in `docs/api.md`.
   `/oauth/authorize`, `/oauth/token` and `/oauth/revoke`; 429 with `Retry-After: 60`.
 - **API8** **Settings › Access tokens**: connected apps (host, what each may do, connected and last
   used, **Disconnect**) and personal access tokens (name, first characters, what it may do, expiry
-  or "Never expires", last used, **Revoke**), or "No apps connected…" and "No tokens yet." **Make a
-  token**: a name (up to 60 characters), an expiry (30 days, 90 by default, a year, or never),
+  or "Never expires", last used, **Revoke**), or "No apps connected…" and "No tokens yet." **Generate a
+  token** (the button: **Generate token**): a name (up to 60 characters), an expiry (30 days, 90 by default, a year, or never),
   scopes as checkboxes under Read and Read and change, and the password (plus an authenticator code
   when two-factor is on). The token is then shown once, with Copy. At most 50 at a time.
 - **API9** **When tokens end**: revoking or disconnecting; expiry (expired rows are deleted hourly);

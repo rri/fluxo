@@ -8,7 +8,7 @@ Focus and Updates, and the working calendar. Every request carries a bearer toke
 
 There are two ways to get one:
 
-- **A personal access token**, for your own scripts and agents: Settings › Access tokens › Make a
+- **A personal access token**, for your own scripts and agents: Settings › Access tokens › Generate a
   token. Choose what it may do and when it expires; it's shown once.
 - **"Sign in with fluxo"** (OAuth 2.1 with PKCE), for an app other people use, or one that
   shouldn't ask anyone to paste a secret. See [below](#sign-in-with-fluxo).
