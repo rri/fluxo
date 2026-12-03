@@ -121,7 +121,7 @@ Status: **Mitigated** (it was already in place), **Fixed** (fixed in this review
 | D3 | Huge form bodies | Mitigated | axum's 2 MB limit; titles ≤200, whys ≤2,000, task texts ≤5,000, notes ≤500. |
 | D4 | A member creating tens of thousands of items, so forecasts slow down for everyone | **Mitigated** / Accepted | Forecasts now run per space (D10), so a large team slows its own pages; others wait for at most one of its runs in the shared queue. Still no cap (decision 3, kept for teams, T22). |
 | D5 | Locking someone out by failing sign-in with their username | Accepted | The price of S1: 15 minutes at a time; an Administrator's recovery code still works. |
-| D6 | Open sign-up used to create many accounts | Accepted | Invitation-only by default; open sign-up is an Administrator's choice and can be closed at any time. |
+| D6 | Open sign-up used to create many accounts (each also costs a password hash) | **Mitigated** | Invitation-only by default; open sign-up is an Administrator's choice and can be closed at any time. At most 5 accounts an hour from one address (V7, added 2026-12-03). |
 | D8 | **One member nesting goals thousands deep, making every person's pages slow**: access checks walked everything above each item, so cost grew with depth squared, on the request threads (2,000 levels: 0.5 s per page for everyone; 20,000: about 50 s) | **Fixed** | Access is worked out once per request in one pass over the tree (linear in items and links), and checked against the item-by-item rules on random graphs (PF1). Other people's pages went from 0.49 s to 0.12 s at 2,000 levels. |
 | D9 | Goal pickers growing with depth squared ("A › B › … › Z" for every goal): an 18 MB "New goal" page at 2,000 levels | **Fixed** | Labels show at most the two goals above (G14): 126 KB at the same depth. |
 | D7 | Losing the server or its data volume | Accepted | Backups are on the same volume, with no off-site copy (decided 2026-11-16). Copy a snapshot off the server by hand when it matters. |
@@ -294,4 +294,24 @@ is untrusted: only its address identifies it, and fluxo never fetches anything f
 | P16 | The website's throttles counting every API request as one visitor | Accepted | Requests the API runs in-process have no address of their own, so they share one throttle key; no form the API can reach is throttled (password and code checks are browser-only, P5), and each token has its own limit (P12). |
 | P17 | A token's answers cached by a browser or proxy | Mitigated | Every `/api/v1` answer is `Cache-Control: no-store`, and so are the OAuth endpoints' (the API's tested). |
 | P15 | A person not noticing what has access | Accepted | Settings lists every connected app and token with what it may do and when it was last used, with Disconnect and Revoke. No Update is sent when a token is made ⚠️. |
+| P18 | Guessing tokens | Mitigated | 256 bits make guessing hopeless; still, 30 tokens that don't work in a minute make an address wait out the minute, checked before any lookup (API7, added 2026-12-03), so guessing can't load the database either. A real token from that address waits too. |
+| P19 | A typo or wrong type in a request passing for a change that never happened | **Fixed** | Bodies name only their endpoint's fields, of their types; anything else is a 400 naming the field (API4, added 2026-12-03). |
+| P20 | Links and the OAuth issuer naming a forged `Host` | Mitigated | Production sets `public_url`, so neither uses the request's host; without it, fluxo warns at every start (added 2026-12-03). |
 
+## 10. Security suite and penetration test (2026-12-03)
+
+`tests/security/run.sh` starts a throwaway instance and runs `tests/security/security.py`, a
+black-box penetration test of about 150 checks, as several people from several addresses: headers;
+sign-in (enumeration, timing, lockouts, login CSRF, fixation, sign-out); two-factor (guess limits
+across sign-ins, replay); CSRF; every website and API route of one person's goal, task, risk and
+team tried by another; token handling and every scope; OAuth (redirect addresses, PKCE, code and
+refresh-token reuse, concurrent exchanges, revocation, the issuer); injection (stored XSS, SQL,
+paths, huge, deep or mistyped bodies); and the account's end (deletion, Administrator recovery). It
+exits 1 if any check fails; run it before a release.
+
+Its first run found nothing above low severity and five gaps, all fixed: mistyped or unknown fields
+quietly ignored (P19); 7 endpoints reading the body before checking the scope (API4); no limit on
+open sign-up (D6); no limit on wrong tokens (P18); and no warning when `public_url` isn't set (P20).
+Accepted as they are: bearer is case-insensitive; JSON sent as `text/plain` is taken (harmless: no
+cookies, and `Authorization` forces a preflight); a pending app request is answered by whoever opens
+it (it's the person's own browser); tokens outlive a password change (an open decision).

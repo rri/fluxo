@@ -106,14 +106,14 @@ do {
 
 | Status | `error` | What to do |
 |---|---|---|
-| 400 | the field or rule at fault (`title`, `estimate`, `loop`, `body`, …) | Fix the request; `message` says how |
+| 400 | the field or rule at fault (`title`, `estimate_days`, `loop`, `body`, …) | Fix the request; `message` says how. A field the endpoint doesn't take, or of the wrong type, is refused this way too, so a typo never passes for a change |
 | 401 | `unauthorized`, `invalid_token` | Get a new token |
 | 403 | `insufficient_scope`, `forbidden` | Ask for the scope in `WWW-Authenticate`; or it's not yours to change |
 | 404 | `not_found` | It isn't there, or the person can't see it (the two look the same) |
 | 405 | `method_not_allowed` | That endpoint doesn't take that method |
 | 429 | `rate_limited` | Wait a minute (`Retry-After: 60`) |
 
-Each token may make 120 requests a minute.
+Each token may make 120 requests a minute. An address that sends 30 tokens that don't work in a minute waits out the minute.
 
 ## Scopes
 

@@ -155,7 +155,9 @@ unattached tasks; pending invitations and transfers; unread updates.
   working.
 - **V7** `/signup`: when sign-up is open, the sign-up form; otherwise "Sign-up isn't open" and
   no form. Usernames: 3–32 of `a–z 0–9 . - _`, case-insensitive, unique, not reserved.
-  A taken username shows "That username is taken."
+  A taken username shows "That username is taken." At most 5 accounts an hour from one address
+  ("Too many accounts were made from this address. Try again in an hour."); a form refused for its
+  own mistakes doesn't count.
 - **V8** `/join/<token>`: a valid, unexpired, unused invitation (and sign-up not closed) shows the
   sign-up form; otherwise "This link can't be used". Each invitation creates exactly one account.
 - **V9** `/locked`: username plus an Administrator's recovery code. The right pair signs the
@@ -571,7 +573,10 @@ guide and every endpoint are in `docs/api.md`.
   (`limit` 1–200, 50 by default; `after` is the page before's `next`, null at the end), oldest
   first. `GET /api/v1` (no token needed) names the documentation, the authorization server and the
   scopes. An unknown endpoint answers 404 `not_found`; a method it doesn't take, 405
-  `method_not_allowed`; a body that isn't a JSON object, 400 `body`. **Errors** are
+  `method_not_allowed`; a body that isn't a JSON object, 400 `body`. A body names only the fields
+  its endpoint takes, each of its type (a number may be written as a string, an ID too); any other
+  field or type answers 400 naming the field and what it takes, and changes nothing. The scope
+  (API2) is checked before the body. **Errors** are
   `{"error": code, "message": text}`. A refused
   write answers 400 with the website's own key (`title`, `estimate`, `loop`, `taken`, …) and the
   sentence the website shows; a need or link the website would skip or refuse as a forged form answers 400 saying why; not
@@ -594,7 +599,9 @@ guide and every endpoint are in `docs/api.md`.
 - **API6** **CORS**: `/api/v1`, `/oauth/token`, `/oauth/revoke` and the discovery document allow any
   origin, without credentials, and answer preflights. No other page sends CORS headers.
 - **API7** **Limits**: 120 requests a minute per token; 60 a minute per address on
-  `/oauth/authorize`, `/oauth/token` and `/oauth/revoke`; 429 with `Retry-After: 60`.
+  `/oauth/authorize`, `/oauth/token` and `/oauth/revoke`; 30 tokens that don't work a minute per
+  address, after which that address waits out the minute before any token is looked at; 429 with
+  `Retry-After: 60`.
 - **API8** **Settings › Access tokens**: connected apps (host, what each may do, connected and last
   used, **Disconnect**) and personal access tokens (name, first characters, what it may do, expiry
   or "Never expires", last used, **Revoke**), or "No apps connected…" and "No tokens yet." **Generate a

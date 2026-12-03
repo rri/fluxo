@@ -10,6 +10,8 @@ pub mod forecast;
 pub mod session;
 pub mod slips;
 pub mod upgrade;
+
+pub use account::SIGNUPS_PER_HOUR;
 pub mod util;
 
 mod account;

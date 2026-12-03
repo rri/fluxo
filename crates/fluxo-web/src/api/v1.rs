@@ -133,6 +133,99 @@ impl<S: Send + Sync> axum::extract::FromRequest<S> for JsonBody {
     }
 }
 
+/// What a body field may hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Text,
+    /// A number, or one written in a string.
+    Number,
+    Bool,
+    /// An ID: a whole number, or digits in a string (IDs can be too long for some JSON readers).
+    Id,
+    IdOrNull,
+    /// `[min, max]`, two numbers.
+    Range,
+    RangeOrNull,
+    /// Days of the week, 0 (Monday) to 6.
+    Weekdays,
+    Object,
+}
+
+impl Kind {
+    fn accepts(self, v: &Value) -> bool {
+        let id = |v: &Value| v.as_i64().is_some() || v.as_str().is_some_and(|s| s.parse::<Id>().is_ok());
+        let range = |v: &Value| v.as_array().is_some_and(|a| a.len() == 2 && a.iter().all(Value::is_number));
+        match self {
+            Kind::Text => v.is_string(),
+            Kind::Number => {
+                v.is_number() || v.as_str().is_some_and(|s| s.trim().parse::<f64>().is_ok_and(f64::is_finite))
+            }
+            Kind::Bool => v.is_boolean(),
+            Kind::Id => id(v),
+            Kind::IdOrNull => v.is_null() || id(v),
+            Kind::Range => range(v),
+            Kind::RangeOrNull => v.is_null() || range(v),
+            Kind::Weekdays => {
+                v.as_array().is_some_and(|a| a.iter().all(|d| d.as_i64().is_some_and(|d| (0..7).contains(&d))))
+            }
+            Kind::Object => v.is_object(),
+        }
+    }
+
+    fn describe(self) -> &'static str {
+        match self {
+            Kind::Text => "text",
+            Kind::Number => "a number",
+            Kind::Bool => "true or false",
+            Kind::Id => "an ID",
+            Kind::IdOrNull => "an ID or null",
+            Kind::Range => "[min, max]",
+            Kind::RangeOrNull => "[min, max] or null",
+            Kind::Weekdays => "a list of days, 0 (Monday) to 6",
+            Kind::Object => "an object",
+        }
+    }
+}
+
+/// Refuses a body with a field this endpoint doesn't take, or a field of the wrong type, so a typo
+/// or a wrong type is an error, never a change that quietly doesn't happen.
+fn expect(b: &Value, fields: &[(&str, Kind)]) -> ApiResult<()> {
+    let Value::Object(m) = b else { return Ok(()) };
+    for (k, v) in m {
+        let Some(&(_, kind)) = fields.iter().find(|(n, _)| n == k) else {
+            let known: Vec<&str> = fields.iter().map(|(n, _)| *n).collect();
+            return Err(ApiError::bad_request(
+                k.clone(),
+                format!("There’s no field {k} here. This takes: {}.", known.join(", ")),
+            ));
+        };
+        if !kind.accepts(v) {
+            return Err(ApiError::bad_request(k.clone(), format!("{k} is {}.", kind.describe())));
+        }
+    }
+    Ok(())
+}
+
+/// Like [`expect`], for an object nested in the body (`rows.<relation>`, `limits`): every key in
+/// `keys`, each true or false.
+fn expect_flags(v: &Value, path: &str, keys: &[&str]) -> ApiResult<()> {
+    let Some(m) = v.as_object() else {
+        return Err(ApiError::bad_request(path.to_string(), format!("{path} is an object.")));
+    };
+    for (k, x) in m {
+        if !keys.contains(&k.as_str()) {
+            return Err(ApiError::bad_request(
+                format!("{path}.{k}"),
+                format!("There’s no field {path}.{k}. It takes: {}.", keys.join(", ")),
+            ));
+        }
+        if !x.is_boolean() {
+            return Err(ApiError::bad_request(format!("{path}.{k}"), format!("{path}.{k} is true or false.")));
+        }
+    }
+    Ok(())
+}
+
 /// A field as text: strings as they are, numbers and booleans written out, null and missing as None.
 fn text(v: &Value, k: &str) -> Option<String> {
     match v.get(k)? {
@@ -541,6 +634,7 @@ async fn create_goal(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Response> {
     auth.require("goals:write")?;
+    expect(&b, &[("title", Kind::Text), ("why", Kind::Text), ("team", Kind::IdOrNull), ("parent", Kind::IdOrNull)])?;
     let space = match b.get("team") {
         None | Some(Value::Null) => "personal".to_string(),
         Some(_) => id(&b, "team")?.to_string(),
@@ -576,6 +670,17 @@ async fn edit_goal(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("goals:write")?;
+    expect(
+        &b,
+        &[
+            ("title", Kind::Text),
+            ("why", Kind::Text),
+            ("coverage", Kind::Text),
+            ("private", Kind::Bool),
+            ("achieved", Kind::Bool),
+            ("rough_size_days", Kind::RangeOrNull),
+        ],
+    )?;
     let n = current(&app, &auth, gid, "goal").await?;
     if b.get("title").is_some() || b.get("why").is_some() {
         let fields = [
@@ -625,6 +730,19 @@ async fn add_step(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Response> {
     auth.require("goals:write")?;
+    expect(
+        &b,
+        &[
+            ("kind", Kind::Text),
+            ("title", Kind::Text),
+            ("why", Kind::Text),
+            ("estimate_days", Kind::Number),
+            ("clarity", Kind::Text),
+            ("coverage", Kind::Text),
+            ("needs", Kind::IdOrNull),
+            ("rough_size_days", Kind::Range),
+        ],
+    )?;
     let before = children(&app, gid).await?;
     let size = b.get("rough_size_days").and_then(Value::as_array).cloned().unwrap_or_default();
     let fields = [
@@ -655,6 +773,18 @@ async fn edit_task(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("goals:write")?;
+    expect(
+        &b,
+        &[
+            ("title", Kind::Text),
+            ("what", Kind::Text),
+            ("why", Kind::Text),
+            ("estimate_days", Kind::Number),
+            ("clarity", Kind::Text),
+            ("status", Kind::Text),
+            ("remaining_days", Kind::Number),
+        ],
+    )?;
     let n = current(&app, &auth, tid, "task").await?;
     let num = |x: Option<f64>| x.map(|d| d.to_string()).unwrap_or_default();
     let fields = [
@@ -816,6 +946,7 @@ async fn add_risk(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Response> {
     auth.require("goals:write")?;
+    expect(&b, &[("title", Kind::Text), ("likelihood_pct", Kind::Number), ("impact_days", Kind::Range)])?;
     let before = risk_ids(&app, id).await?;
     let impact = b.get("impact_days").and_then(Value::as_array).cloned().unwrap_or_default();
     let fields = [
@@ -849,6 +980,7 @@ async fn edit_risk(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("goals:write")?;
+    expect(&b, &[("likelihood_pct", Kind::Number)])?;
     let node = risk_node(&app, rid).await?;
     let fields = [("action", "likelihood".into()), ("likelihood", text(&b, "likelihood_pct").unwrap_or_default())];
     post_form(&app, &auth, &h, &format!("/risks/{rid}"), &fields).await?;
@@ -911,6 +1043,8 @@ async fn invite_person(
     Path(id): Path<Id>,
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
+    auth.require("sharing:write")?;
+    expect(&b, &[("user", Kind::Id), ("role", Kind::Text)])?;
     let fields =
         [("action", "invite".into()), ("user", id_of(&b, "user")?), ("role", text(&b, "role").unwrap_or_default())];
     people_post(&app, &auth, &h, id, &fields).await
@@ -927,6 +1061,8 @@ async fn change_role(
     Path((id, user)): Path<(Id, Id)>,
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
+    auth.require("sharing:write")?;
+    expect(&b, &[("role", Kind::Text)])?;
     let fields =
         [("action", "role".into()), ("user", user.to_string()), ("role", text(&b, "role").unwrap_or_default())];
     people_post(&app, &auth, &h, id, &fields).await
@@ -966,6 +1102,7 @@ async fn offer_ownership(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("sharing:write")?;
+    expect(&b, &[("user", Kind::Id), ("note", Kind::Text)])?;
     let fields =
         [("action", "request".into()), ("user", id_of(&b, "user")?), ("note", text(&b, "note").unwrap_or_default())];
     post_form(&app, &auth, &h, &format!("/nodes/{id}/transfer"), &fields).await?;
@@ -1039,6 +1176,7 @@ async fn answer_invitation(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("sharing:write")?;
+    expect(&b, &[("answer", Kind::Text)])?;
     let a = answer_field(&b, &["accept", "decline"])?;
     post_form(&app, &auth, &h, &format!("/invitations/{id}"), &[("answer", a)]).await?;
     Ok(ok())
@@ -1052,6 +1190,7 @@ async fn answer_transfer(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("sharing:write")?;
+    expect(&b, &[("answer", Kind::Text)])?;
     let a = answer_field(&b, &["accept", "decline"])?;
     post_form(&app, &auth, &h, &format!("/transfers/{id}"), &[("answer", a)]).await?;
     Ok(ok())
@@ -1066,6 +1205,7 @@ async fn share_goal(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("sharing:write")?;
+    expect(&b, &[("team", Kind::Id)])?;
     post_form(&app, &auth, &h, &format!("/nodes/{gid}/share"), &[("to", id_of(&b, "team")?)]).await?;
     Ok(Json(people_json(&app, &auth, gid).await?))
 }
@@ -1090,6 +1230,7 @@ async fn move_goal(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("sharing:write")?;
+    expect(&b, &[("team", Kind::Id)])?;
     post_form(&app, &auth, &h, &format!("/goals/{gid}/move"), &[("team", id_of(&b, "team")?)]).await?;
     Ok(Json(full_item(&app, &auth, gid, "goal").await?))
 }
@@ -1173,6 +1314,7 @@ async fn create_team(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Response> {
     auth.require("teams:write")?;
+    expect(&b, &[("name", Kind::Text), ("parent", Kind::IdOrNull)])?;
     let fields = [("name", text(&b, "name").unwrap_or_default()), ("parent", text(&b, "parent").unwrap_or_default())];
     let p = post_form(&app, &auth, &h, "/teams", &fields).await?;
     let tid = id_in(&p.location, "/teams/").ok_or_else(|| ApiError::internal("no new team"))?;
@@ -1198,6 +1340,8 @@ async fn rename_team(
     Path(tid): Path<Id>,
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
+    auth.require("teams:write")?;
+    expect(&b, &[("name", Kind::Text)])?;
     team_act(&app, &auth, &h, tid, vec![("action", "rename".into()), ("name", text(&b, "name").unwrap_or_default())])
         .await?;
     get_team(State(app), auth, Path(tid)).await
@@ -1211,6 +1355,8 @@ async fn make_link(
     Path(tid): Path<Id>,
     JsonBody(b): JsonBody,
 ) -> ApiResult<Response> {
+    auth.require("teams:write")?;
+    expect(&b, &[("note", Kind::Text)])?;
     let p = team_act(
         &app,
         &auth,
@@ -1263,6 +1409,8 @@ async fn leave_team(
     Path(tid): Path<Id>,
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
+    auth.require("teams:write")?;
+    expect(&b, &[("confirm", Kind::Text)])?;
     team_act(
         &app,
         &auth,
@@ -1281,6 +1429,8 @@ async fn offer_manager(
     Path(tid): Path<Id>,
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
+    auth.require("teams:write")?;
+    expect(&b, &[("user", Kind::Id)])?;
     team_act(&app, &auth, &h, tid, vec![("action", "offer_manager".into()), ("user", id_of(&b, "user")?)]).await?;
     Ok(ok())
 }
@@ -1324,6 +1474,8 @@ async fn propose_move(
     Path(tid): Path<Id>,
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
+    auth.require("teams:write")?;
+    expect(&b, &[("moving", Kind::Id), ("target", Kind::IdOrNull)])?;
     let moving = text(&b, "moving").unwrap_or_else(|| "0".into());
     let target = text(&b, "target").unwrap_or_else(|| "none".into());
     team_act(&app, &auth, &h, tid, vec![("action", "propose".into()), ("moving", moving), ("target", target)]).await?;
@@ -1339,6 +1491,7 @@ async fn answer_move(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("teams:write")?;
+    expect(&b, &[("answer", Kind::Text), ("team", Kind::Id)])?;
     let a = answer_field(&b, &["approve", "decline", "cancel"])?;
     let from = text(&b, "team").unwrap_or_else(|| "0".into());
     post_form(&app, &auth, &h, &format!("/teams/moves/{mid}"), &[("answer", a), ("from", from)]).await?;
@@ -1353,6 +1506,7 @@ async fn answer_manager_offer(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("teams:write")?;
+    expect(&b, &[("answer", Kind::Text)])?;
     let a = answer_field(&b, &["accept", "decline"])?;
     post_form(&app, &auth, &h, &format!("/teams/manager/{oid}"), &[("answer", a)]).await?;
     Ok(ok())
@@ -1367,6 +1521,7 @@ async fn answer_link(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("teams:write")?;
+    expect(&b, &[("answer", Kind::Text)])?;
     if token.is_empty()
         || token.len() > 64
         || !token.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
@@ -1388,6 +1543,22 @@ async fn set_policy(
 ) -> ApiResult<Json<Value>> {
     use fluxo_core::teams::Relation;
     auth.require("teams:write")?;
+    expect(&b, &[("rows", Kind::Object), ("limits", Kind::Object)])?;
+    if let Some(rows) = b.get("rows").and_then(Value::as_object) {
+        let relations: Vec<&str> = Relation::ALL.iter().map(|r| r.key()).collect();
+        for (k, row) in rows {
+            if !relations.contains(&k.as_str()) {
+                return Err(ApiError::bad_request(
+                    format!("rows.{k}"),
+                    format!("There’s no row {k}. The rows are: {}.", relations.join(", ")),
+                ));
+            }
+            expect_flags(row, &format!("rows.{k}"), &["inherit", "shares_in", "receives", "sees_name"])?;
+        }
+    }
+    if let Some(l) = b.get("limits") {
+        expect_flags(l, "limits", &["shares_in", "shares_out", "names"])?;
+    }
     let f = crate::teams::forest(&app.db, &HashSet::from([tid])).await?;
     let Some(t) = f.teams.get(&tid) else { return Err(ApiError::not_found("No such team, or you can't see it.")) };
     let now_p = f.effective(tid).cloned().unwrap_or_default();
@@ -1499,6 +1670,7 @@ async fn mark_read(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("focus:write")?;
+    expect(&b, &[("up_to", Kind::Number)])?;
     let upto = text(&b, "up_to").unwrap_or_else(|| now().to_string());
     post_form(&app, &auth, &h, "/updates/read", &[("upto", upto)]).await?;
     Ok(ok())
@@ -1512,6 +1684,7 @@ async fn snooze(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("focus:write")?;
+    expect(&b, &[("key", Kind::Text)])?;
     post_form(&app, &auth, &h, "/focus/snooze", &[("item", text(&b, "key").unwrap_or_default())]).await?;
     Ok(ok())
 }
@@ -1539,6 +1712,7 @@ async fn set_calendar(
     JsonBody(b): JsonBody,
 ) -> ApiResult<Json<Value>> {
     auth.require("calendar:write")?;
+    expect(&b, &[("working_days", Kind::Weekdays), ("time_zone", Kind::Text)])?;
     let Json(cur) = calendar(State(app.clone()), auth.clone()).await?;
     let days: Vec<i64> = b
         .get("working_days")
@@ -1558,6 +1732,7 @@ async fn set_calendar(
 
 async fn days_off(app: &Shared, auth: &TokenAuth, h: &HeaderMap, b: &Value, action: &str) -> ApiResult<Json<Value>> {
     auth.require("calendar:write")?;
+    expect(b, &[("from", Kind::Text), ("to", Kind::Text)])?;
     let from = text(b, "from").unwrap_or_default();
     let to = text(b, "to").unwrap_or_else(|| from.clone());
     post_form(app, auth, h, "/settings/calendar/days-off", &[("action", action.into()), ("from", from), ("to", to)])

@@ -292,7 +292,7 @@ async fn api3_goals_and_tasks_are_made_and_changed_as_on_the_website() {
     )
     .await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
-    assert_eq!(r.json["error"], "estimate");
+    assert_eq!(r.json["error"], "estimate_days", "the field as the API names it");
 
     // Changes keep what they don't mention.
     let r =
@@ -1078,4 +1078,102 @@ async fn api3_managers_links_members_and_moves() {
     api(&app, "POST", "/api/v1/calendar/days-off", Some(&ta), Some(json!({ "from": "2026-12-24" }))).await;
     let r = api(&app, "DELETE", "/api/v1/calendar/days-off", Some(&ta), Some(json!({ "from": "2026-12-24" }))).await;
     assert_eq!(r.json["days_off"], json!([]), "{}", r.json);
+}
+
+// ---------------------------------------------------------------- bodies, scopes first, wrong tokens
+
+#[tokio::test]
+async fn api4_bodies_take_only_their_own_fields_of_the_right_type() {
+    let (app, _) = with_ada(false).await;
+    let ada = user_id(&app, "ada").await;
+    let t = token_for(&app, ada, ALL_SCOPES).await;
+    let g = api(&app, "POST", "/api/v1/goals", Some(&t), Some(json!({ "title": "Ship", "why": "W" }))).await.json["id"]
+        .as_i64()
+        .unwrap();
+    let path = format!("/api/v1/goals/{g}");
+    for (body, field) in [
+        (json!({ "titel": "Typo" }), "titel"),
+        (json!({ "title": ["Array"] }), "title"),
+        (json!({ "title": 7 }), "title"),
+        (json!({ "achieved": "yes" }), "achieved"),
+        (json!({ "rough_size_days": [1] }), "rough_size_days"),
+        (json!({ "id": g, "title": "Whole item sent back" }), "id"),
+    ] {
+        let r = api(&app, "PATCH", &path, Some(&t), Some(body.clone())).await;
+        assert_eq!((r.status, r.json["error"].as_str()), (StatusCode::BAD_REQUEST, Some(field)), "{body}: {}", r.json);
+    }
+    let r = api(&app, "PATCH", &path, Some(&t), Some(json!({ "titel": "Typo" }))).await;
+    assert!(r.json["message"].as_str().unwrap().contains("This takes: title, why"), "{}", r.json);
+    assert_eq!(api(&app, "GET", &path, Some(&t), None).await.json["title"], "Ship", "nothing changed");
+
+    // Numbers may come as strings, IDs too; null clears a goal's rough size.
+    let r = api(&app, "PATCH", &path, Some(&t), Some(json!({ "rough_size_days": ["2", 3] }))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "a range is two numbers");
+    let r = api(&app, "PATCH", &path, Some(&t), Some(json!({ "rough_size_days": [2, 3] }))).await;
+    assert_eq!(r.json["rough_size_days"], json!([2.0, 3.0]), "{}", r.json);
+    let r = api(&app, "PATCH", &path, Some(&t), Some(json!({ "rough_size_days": null }))).await;
+    assert_eq!(r.json["rough_size_days"], serde_json::Value::Null, "{}", r.json);
+
+    // Every endpoint with a body checks it, nested policy fields too.
+    let team = team_with(&app, "Red", None, &[ada]).await;
+    let policy = format!("/api/v1/teams/{team}/policy");
+    for (body, field) in [
+        (json!({ "rows": { "nope": {} } }), "rows.nope"),
+        (json!({ "rows": { "children": { "inherit": "yes" } } }), "rows.children.inherit"),
+        (json!({ "limits": { "shares": true } }), "limits.shares"),
+        (json!({ "row": {} }), "row"),
+    ] {
+        let r = api(&app, "PUT", &policy, Some(&t), Some(body.clone())).await;
+        assert_eq!((r.status, r.json["error"].as_str()), (StatusCode::BAD_REQUEST, Some(field)), "{body}: {}", r.json);
+    }
+    for (method, p, body) in [
+        ("POST", "/api/v1/goals".to_string(), json!({ "title": "X", "why": "Y", "space": 1 })),
+        ("POST", format!("/api/v1/goals/{g}/steps"), json!({ "title": "X", "estimate": 2 })),
+        ("POST", "/api/v1/teams".to_string(), json!({ "name": "X", "parnet": team })),
+        ("PUT", "/api/v1/calendar".to_string(), json!({ "working_days": [0, 7] })),
+        ("POST", "/api/v1/calendar/days-off".to_string(), json!({ "start": "2026-12-24" })),
+        ("POST", "/api/v1/focus/snooze".to_string(), json!({ "item": "task:1" })),
+    ] {
+        let r = api(&app, method, &p, Some(&t), Some(body.clone())).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{method} {p} {body}: {}", r.json);
+    }
+}
+
+#[tokio::test]
+async fn api2_the_scope_is_checked_before_the_body() {
+    let (app, _) = with_ada(false).await;
+    let ada = user_id(&app, "ada").await;
+    let t = token_for(&app, ada, "goals:read").await;
+    let g = 1;
+    for (method, p) in [
+        ("POST", format!("/api/v1/items/{g}/people")),
+        ("PATCH", format!("/api/v1/items/{g}/people/{ada}")),
+        ("PATCH", "/api/v1/teams/1".to_string()),
+        ("POST", "/api/v1/teams/1/links".to_string()),
+        ("POST", "/api/v1/teams/1/leave".to_string()),
+        ("POST", "/api/v1/teams/1/managers".to_string()),
+        ("POST", "/api/v1/teams/1/moves".to_string()),
+    ] {
+        let r = api(&app, method, &p, Some(&t), Some(json!({ "nonsense": [] }))).await;
+        assert_eq!(
+            (r.status, r.json["error"].as_str()),
+            (StatusCode::FORBIDDEN, Some("insufficient_scope")),
+            "{method} {p}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn api7_wrong_tokens_are_limited_per_address() {
+    let (app, _) = with_ada(false).await;
+    let wrong = format!("fluxo_pat_{}", "A".repeat(43));
+    for _ in 0..fluxo_web::api::token::WRONG_PER_MINUTE {
+        assert_eq!(api(&app, "GET", "/api/v1/profile", Some(&wrong), None).await.status, StatusCode::UNAUTHORIZED);
+    }
+    let r = api(&app, "GET", "/api/v1/profile", Some(&wrong), None).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(r.headers["retry-after"], "60");
+    // From that address, even a real token waits: the check comes before any lookup.
+    let t = token_for(&app, user_id(&app, "ada").await, "profile:read").await;
+    assert_eq!(api(&app, "GET", "/api/v1/profile", Some(&t), None).await.status, StatusCode::TOO_MANY_REQUESTS);
 }

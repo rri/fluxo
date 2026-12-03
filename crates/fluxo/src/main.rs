@@ -176,6 +176,13 @@ async fn serve() -> Result<(), BoxError> {
         state.setup_token = t.clone();
     }
     let state = Arc::new(state);
+    if s.public_url.is_none() {
+        // Links in invitations and the OAuth issuer then name whatever address a request used.
+        tracing::warn!(
+            "public_url isn't set, so links and the OAuth issuer follow each request's Host header; \
+             set FLUXO_PUBLIC_URL (or public_url) to this instance's address, e.g. https://fluxo.example"
+        );
+    }
 
     // Until the first Administrator exists, only someone who can read this log can create one.
     if sqlx::query_scalar::<_, Option<i64>>("SELECT setup_completed_at FROM instance WHERE id = 1")

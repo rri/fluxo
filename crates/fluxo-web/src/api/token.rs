@@ -23,6 +23,9 @@ pub const ACCESS_LIFETIME: i64 = 3600;
 pub const REFRESH_LIFETIME: i64 = 30 * 86_400;
 /// Requests per minute per token.
 pub const PER_MINUTE: usize = 120;
+/// Tokens that don't work, per minute per address: past this, the address is refused before any
+/// token is looked at (API7).
+pub const WRONG_PER_MINUTE: usize = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -189,7 +192,16 @@ impl FromRequestParts<Shared> for TokenAuth {
             return Ok(t.clone());
         }
         let secret = bearer(parts).ok_or_else(no_token)?;
-        let auth = lookup(app, secret).await?.ok_or_else(invalid_token)?;
+        let ip = parts.extensions.get::<crate::throttle::ClientIp>().map(|c| c.0.clone()).unwrap_or_default();
+        if app.limits.exhausted("wrong-token", &ip, WRONG_PER_MINUTE, 60) {
+            return Err(ApiError::too_many_requests());
+        }
+        let Some(auth) = lookup(app, secret).await? else {
+            return Err(match app.limits.check("wrong-token", &ip, WRONG_PER_MINUTE) {
+                Ok(()) => invalid_token(),
+                Err(e) => e,
+            });
+        };
         app.limits.check("api", &auth.token_id.to_string(), PER_MINUTE)?;
         parts.extensions.insert(auth.clone());
         Ok(auth)

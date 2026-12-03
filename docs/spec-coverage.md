@@ -37,7 +37,7 @@ and Firefox. Keep this table in step with the spec: a rule with no test here is 
 | V4 | security::v4_* · security::changing_the_case_of_a_username_does_not_dodge_the_limit · launch::repeated_wrong_passwords_are_slowed_down · throttle::addresses_are_bucketed |
 | V5 | signin::password_then_code_then_focus · signin::without_2fa_password_signs_straight_in · teams::t15_a_signed_out_invitee_comes_back_to_the_link · teams::v5_tm11_the_return_waits_for_the_second_factor |
 | V6 | security::v6_session_ids_change_at_sign_in_and_old_ones_die |
-| V7 | accounts::sign_up_follows_the_administrators_choice · username::* · spec::d4_a_deleted_account_keeps_its_username |
+| V7 | accounts::sign_up_follows_the_administrators_choice · accounts::open_sign_up_makes_at_most_five_accounts_an_hour_from_one_address · username::* · spec::d4_a_deleted_account_keeps_its_username |
 | V8 | accounts::sign_up_follows_the_administrators_choice · browser "an invitation link brings in one new person" |
 | V9 | accounts::administrator_code_gets_a_locked_out_person_back_in · spec::v9_… · browser "a locked-out person gets back in…" |
 | V10 | signin::password_then_code_then_focus |
@@ -125,12 +125,12 @@ and Firefox. Keep this table in step with the spec: a rule with no test here is 
 | HI5 | teams::hi5_policies_can_be_inherited_whole_or_row_by_row · browser "inheriting a policy locks what it affects; unticking keeps the values (HI5)" · core teams::inherited_rows_follow_the_team_above_all_the_way_up · core teams::inheriting_never_loosens_a_limit_above |
 | HI6 | teams::hi6_a_policy_preview_shows_the_effect_and_saves_nothing · browser "inheriting a policy locks what it affects…" (live preview, nothing saved) |
 | API1 | api::api1_requests_need_a_valid_bearer_token_and_never_a_cookie · api::api5_sign_in_with_fluxo_from_consent_to_refresh (refresh tokens aren't bearer tokens) |
-| API2 | api::api8_personal_tokens_are_made_in_settings_shown_once_and_revoked (insufficient_scope) · api scope unit tests |
+| API2 | api::api8_personal_tokens_are_made_in_settings_shown_once_and_revoked (insufficient_scope) · api::api2_the_scope_is_checked_before_the_body · api scope unit tests |
 | API3 | api::api3_every_website_form_is_in_the_api_or_kept_to_the_browser · api::api3_every_endpoint_is_exercised_here · api::api3_roles_ownership_shares_and_moves · api::api3_managers_links_members_and_moves · api::api3_goals_and_tasks_are_made_and_changed_as_on_the_website · api::api3_a_token_sees_and_does_only_what_its_person_may · api::api3_teams_links_joining_and_policies · api::api3_focus_updates_and_the_working_calendar |
-| API4 | api::api4_conventions_discovery_paging_methods_and_no_caching · api::api3_goals_and_tasks_are_made_and_changed_as_on_the_website (title, estimate, needs itself) · api::api3_focus_updates_and_the_working_calendar (time zone) · api v1 unit tests |
+| API4 | api::api4_conventions_discovery_paging_methods_and_no_caching · api::api4_bodies_take_only_their_own_fields_of_the_right_type · api::api3_goals_and_tasks_are_made_and_changed_as_on_the_website (title, estimate, needs itself) · api::api3_focus_updates_and_the_working_calendar (time zone) · api v1 unit tests |
 | API5 | api::api5_sign_in_with_fluxo_from_consent_to_refresh · api::api5_a_code_used_twice_ends_the_access_it_gave · api::api5_bad_requests_stay_at_fluxo_and_answers_go_back_to_the_app · api::api5_whoever_finds_a_token_can_revoke_it · api client unit tests |
 | API6 | api::api6_any_origin_may_call_the_api_but_never_with_cookies |
-| API7 | api::api7_tokens_are_rate_limited · api limits unit test |
+| API7 | api::api7_tokens_are_rate_limited · api::api7_wrong_tokens_are_limited_per_address · api limits unit tests |
 | API8 | api::api8_personal_tokens_are_made_in_settings_shown_once_and_revoked · api::api5_sign_in_with_fluxo_from_consent_to_refresh (connected app listed) |
 | API9 | api::api9_recovery_ends_every_token · api::api1_requests_need_a_valid_bearer_token_and_never_a_cookie (expiry, owing a new password) |
 | API10 | api::api10_no_token_reaches_the_account_tokens_or_administrator_tools · api scope unit test |

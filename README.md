@@ -62,6 +62,7 @@ Read more:
 | [`crates/fluxo`](crates/fluxo) | The server binary |
 | [`migrations/`](migrations) | SQLite schema |
 | [`tests/browser/`](tests/browser) | Playwright tests, with and without JavaScript |
+| [`tests/security/`](tests/security) | Security suite: a black-box penetration test of a throwaway instance |
 | [`scripts/`](scripts) | Refresh the sqlx query metadata; seed a demo goal; draw the home-screen icons |
 | [`deploy/`](deploy) | Server files and how deploys work |
 
@@ -108,6 +109,13 @@ A new link is printed on every start until setup is done. Set `FLUXO_SETUP_TOKEN
   `npx playwright install --with-deps chromium firefox` (Debian and Ubuntu only). CI skips this
   step: it runs the tests in Playwright's own container image, against the production binary from
   the build job.
+
+- **Security suite**: a black-box penetration test (about 150 checks) against a throwaway instance;
+  needs python3 with `requests`, takes about two minutes, and exits 1 if any check fails:
+
+  ```sh
+  ./tests/security/run.sh
+  ```
 
 - **Changing SQL?** Run [`scripts/sqlx-prepare.sh`](scripts/sqlx-prepare.sh) to refresh the query
   metadata in `.sqlx/`, so builds work without a database.

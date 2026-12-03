@@ -225,10 +225,14 @@ pub async fn signup_page(State(app): State<Shared>, jar: CookieJar, headers: Hea
     Ok((jar, page(form(&s.csrf_token, "/signup", false, "", None))?).into_response())
 }
 
+/// Open sign-up: accounts made per address in an hour (each one costs a password hash).
+pub const SIGNUPS_PER_HOUR: usize = 5;
+
 pub async fn signup_submit(
     State(app): State<Shared>,
     jar: CookieJar,
     headers: HeaderMap,
+    axum::Extension(crate::throttle::ClientIp(ip)): axum::Extension<crate::throttle::ClientIp>,
     Form(f): Form<SignupForm>,
 ) -> Result<Response> {
     if !crate::signin::signup_open(&app).await? {
@@ -242,6 +246,10 @@ pub async fn signup_submit(
         Ok(u) => u,
         Err(e) => return page(form(&s.csrf_token, "/signup", false, f.username.trim(), Some(e))),
     };
+    if app.limits.check_within("signup", &ip, SIGNUPS_PER_HOUR, 3600).is_err() {
+        let e = "Too many accounts were made from this address. Try again in an hour.";
+        return page(form(&s.csrf_token, "/signup", false, &username, Some(e)));
+    }
     let hash = hash_password(f.password.clone()).await?;
     let mut tx = app.db.begin().await?;
     let Some(id) = insert_user(&mut tx, &username, &hash, false).await? else {

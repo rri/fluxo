@@ -402,3 +402,35 @@ async fn goals_page_exists() {
     assert_eq!(r.status, StatusCode::OK);
     assert!(r.body.contains(r#"href="/goals" aria-current="page""#));
 }
+
+#[tokio::test]
+async fn open_sign_up_makes_at_most_five_accounts_an_hour_from_one_address() {
+    let (app, _) = with_ada(false).await;
+    let admin = sign_in(&app, "ada", None).await;
+    let atoken = csrf(&send(&app, "GET", "/settings", Some(&admin), None).await.body);
+    send(&app, "POST", "/settings/admin/signup", Some(&admin), Some(&format!("csrf={atoken}&mode=open"))).await;
+    let attempt = |name: String| {
+        let app = &app;
+        async move {
+            let r = send(app, "GET", "/signup", None, None).await;
+            let (anon, token) = (r.cookie.unwrap(), csrf(&r.body));
+            send(app, "POST", "/signup", Some(&anon), Some(&signup_form(&token, &name))).await
+        }
+    };
+    // A form mistake doesn't count: nothing was hashed.
+    let r = send(&app, "GET", "/signup", None, None).await;
+    let (anon, token) = (r.cookie.unwrap(), csrf(&r.body));
+    let short = format!("csrf={token}&username=nia&password=short&confirm=short");
+    assert!(send(&app, "POST", "/signup", Some(&anon), Some(&short)).await.body.contains("role=\"alert\""));
+    for n in 0..fluxo_web::SIGNUPS_PER_HOUR {
+        assert!(attempt(format!("user{n}")).await.location.is_some(), "account {n} made");
+    }
+    let r = attempt("one-too-many".into()).await;
+    assert!(r.location.is_none());
+    assert!(r.body.contains("Too many accounts were made from this address"), "{}", r.body);
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE username = 'one-too-many'")
+        .fetch_one(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
