@@ -197,7 +197,9 @@ impl Chart {
 
         match self.form {
             Form::Stack => {
+                // Bars come in two widths, for wide screens (lg) and phones (sm); CSS shows one.
                 let w = (if self.wide { 520.0 } else { 260.0 } / n as f64).floor().clamp(3.0, 24.0);
+                let w_sm = (170.0 / n as f64).floor().clamp(2.0, 12.0);
                 for i in 0..n {
                     for below in [false, true] {
                         let segs: Vec<(&Series, f64)> = self
@@ -223,12 +225,12 @@ impl Chart {
                             if (end - start) * sign > -0.5 {
                                 continue; // too small to show past the gap
                             }
+                            let (cls, outer) = (format!("bar c-{}{}", series.color, self.part(i)), k + 1 == segs.len());
                             s += &format!(
-                                r#"<svg x="{:.3}%" y="0" overflow="visible"><path class="bar c-{}{}" d="{}"/></svg>"#,
+                                r#"<svg x="{:.3}%" y="0" overflow="visible"><path class="{cls} lg" d="{}"/><path class="{cls} sm" d="{}"/></svg>"#,
                                 self.center(i),
-                                series.color,
-                                self.part(i),
-                                bar(-w / 2.0, w / 2.0, start, end, k + 1 == segs.len())
+                                bar(-w / 2.0, w / 2.0, start, end, outer),
+                                bar(-w_sm / 2.0, w_sm / 2.0, start, end, outer)
                             );
                         }
                     }
@@ -281,23 +283,27 @@ impl Chart {
             }
         }
 
-        // Axis labels: about six (ten on a wide chart), the first and last kept inside the plot.
-        let every = n.div_ceil(if self.wide { 10 } else { 6 }).max(1);
-        for i in 0..n {
-            let last = i + 1 == n;
-            if !(last || (i % every == 0 && n - 1 - i >= every.div_ceil(2))) {
-                continue;
+        // Axis labels: about six (ten on a wide chart), or four on phones; the first and last kept
+        // inside the plot.
+        for (size, count) in [("lg", if self.wide { 10 } else { 6 }), ("sm", 4)] {
+            let every = n.div_ceil(count).max(1);
+            for i in 0..n {
+                let last = i + 1 == n;
+                // A label needs a whole step's room before the last one, or the two collide.
+                if !(last || (i % every == 0 && n - 1 - i >= every)) {
+                    continue;
+                }
+                let (x, anchor) = match (i, last) {
+                    (0, _) if n > 1 => (0.0, "start"),
+                    (_, true) if n > 1 => (100.0, "end"),
+                    _ => (self.center(i), "middle"),
+                };
+                s += &format!(
+                    r#"<text class="xlabel {size}" x="{x:.3}%" y="{:.1}" text-anchor="{anchor}">{}</text>"#,
+                    TOP + H + 17.0,
+                    esc(&self.labels[i])
+                );
             }
-            let (x, anchor) = match (i, last) {
-                (0, _) if n > 1 => (0.0, "start"),
-                (_, true) if n > 1 => (100.0, "end"),
-                _ => (self.center(i), "middle"),
-            };
-            s += &format!(
-                r#"<text class="xlabel" x="{x:.3}%" y="{:.1}" text-anchor="{anchor}">{}</text>"#,
-                TOP + H + 17.0,
-                esc(&self.labels[i])
-            );
         }
         for i in 0..n {
             s += &format!(
@@ -438,7 +444,8 @@ mod tests {
         assert_eq!((c.side(false), c.side(true)), (5.0, 6.0), "each side's largest total");
         assert_eq!(c.axis(), (6.0, 6.0, 2.0), "both sides on one step");
         let svg = c.plot_svg();
-        assert_eq!(svg.matches(r#"class="bar "#).count(), 4, "zero and missing values draw nothing");
+        assert_eq!(svg.matches(r#" lg" d="#).count(), 4, "zero and missing values draw nothing");
+        assert_eq!(svg.matches(r#" sm" d="#).count(), 4, "and each bar has its phone width");
         // A small lower side reaches only as far as it needs, on the same scale.
         let lop =
             chart(Form::Stack, vec![series("Up", false, vec![Some(100.0)]), series("Down", true, vec![Some(10.0)])]);

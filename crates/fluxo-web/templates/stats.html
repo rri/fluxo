@@ -6,11 +6,17 @@
   {%- if !other_picked.is_empty() %}<input type="hidden" name="{{ other }}" value="{{ other_picked }}">{% endif %}
   <fieldset>
     <legend class="sr-only">Show on the chart</legend>
-    {% for t in toggles %}<label class="check small"><input type="checkbox" name="{{ field }}" value="{{ t.color }}"{% if t.shown %} checked{% endif %}><span class="key c-{{ t.color }}" aria-hidden="true"></span><span>{{ t.name }} <span class="faint">({{ t.detail }})</span></span></label>
+    {% for t in toggles %}<label class="check small"><input type="checkbox" name="{{ field }}" value="{{ t.color }}"{% if t.shown %} checked{% endif %}><span class="key c-{{ t.color }}" aria-hidden="true"></span><span>{{ t.name }}</span></label>
     {% endfor %}
   </fieldset>
   <button class="btn sm no-js">Show</button>
 </form>
+{%- endmacro -%}
+{%- macro definitions(heading, toggles) -%}
+<div>
+  <h3>{{ heading }}</h3>
+  <dl>{% for t in toggles %}<div><dt><span class="key c-{{ t.color }}" aria-hidden="true"></span>{{ t.name }}</dt><dd>{{ t.detail|capitalize }}.</dd></div>{% endfor %}</dl>
+</div>
 {%- endmacro -%}
 {% block main %}
 <main class="stats">
@@ -67,5 +73,13 @@
     </figure>
     {% endfor %}
   </div>
+
+  <section class="defs" aria-labelledby="defs-h">
+    <h2 id="defs-h" class="tile-heading">Definitions</h2>
+    <div class="defs-grid">
+      {% call definitions("User growth", user_toggles) %}
+      {% call definitions("Team growth", team_toggles) %}
+    </div>
+  </section>
 </main>
 {% endblock %}

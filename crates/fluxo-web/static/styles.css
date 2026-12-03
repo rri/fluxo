@@ -833,6 +833,13 @@
   .tile-change { font-size: var(--text-xs); color: var(--text-2); margin-top: 2px; }
   .tile-change.good { color: var(--green); }
   .tile-change.bad { color: var(--red); }
+  /* On phones each figure takes a row: the number on the left, what it is and how it moved beside it. */
+  @media (max-width: 759px) {
+    .tiles { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+    .tile { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); column-gap: var(--s-3); align-items: center; }
+    .tile-value { grid-column: 1; grid-row: 1 / span 3; margin: 0; }
+    .tile :is(.tile-label, .tile-change, .tile-note) { grid-column: 2; margin: 0; }
+  }
   .steady { display: inline-block; width: 8px; height: 8px; margin: 0 3px 1px 2px; border-radius: 50%; background: var(--accent); }
   .tile-note { font-size: var(--text-xs); color: var(--text-3); margin-top: 2px; }
   .charts { display: grid; gap: var(--s-3); margin-top: var(--gap-section); }
@@ -850,6 +857,14 @@
   .pick .check .faint { color: var(--text-3); }
   .pick .check + .check { margin-top: 0; }
   .pick .btn { margin-top: var(--s-2); }
+  /* What each growth series means, at the bottom of the page. */
+  .defs { margin-top: var(--gap-section); }
+  .defs-grid { display: grid; gap: var(--s-4); }
+  @media (min-width: 760px) { .defs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .defs h3 { font-size: var(--text-sm); font-weight: var(--weight-bold); margin-bottom: var(--s-2); }
+  .defs dl { display: grid; gap: 6px; margin: 0; font-size: var(--text-sm); }
+  .defs dt { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--weight-medium); }
+  .defs dd { margin: 0 0 0 16px; color: var(--text-2); }
   .key, .tip-key { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--key); }
   .tip-key { width: 14px; height: 2px; border-radius: 1px; }
   .c-accent { --key: var(--accent); }
@@ -876,6 +891,9 @@
   .chart-body :is(.bar, .line).partial { opacity: .4; }
   .chart-body .dot.partial { fill: var(--surface); stroke: var(--key); }
   .chart-body .hit { fill: transparent; }
+  /* Bars and axis labels come in two sizes: for wide screens (lg) and phones (sm). */
+  .chart-body .sm { display: none; }
+  @media (max-width: 759px) { .chart-body .lg { display: none; } .chart-body .sm { display: inline; } }
   .chart-body .plot { cursor: crosshair; border-radius: 2px; }
   .chart-body .plot:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }
   .chart-tip {

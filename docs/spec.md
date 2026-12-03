@@ -641,7 +641,8 @@ Usage metrics for the instance (`docs/statistics.md`).
   (Sign-ups, Retained, Resurrected, Lapsed, Churned). Each shows its change on the period before (a
   period still running against the same days of the one before): an arrow for which way, green or
   red for good or bad (more lapsed or churned is bad); no change is "Holding steady", with a blue
-  dot. The page is as wide as every other.
+  dot. The page is as wide as every other. On phones each figure takes a row: the number on the
+  left, its name, change and note beside it.
 - **ST6** **Time zone**: **UTC** or **Local (<zone>)**, the viewer's zone from Settings › Working
   calendar. Days are exact for whole-hour zones and within 30–45 minutes for others. The two are
   never confused: UTC is marked in cool blue, local time in warm amber, on the toggle and in a chip
@@ -651,9 +652,10 @@ Usage metrics for the instance (`docs/statistics.md`).
   size beside Changes to team size (Grew, Shrank: only teams there at the start and end of the
   period, not ones made or ended in it); then User growth and Team growth across the page, sign-ups,
   retained and resurrected stacked above the line and lapsed (translucent: they may yet churn) and
-  churned below it. Legends under the charts say what each series is; on the growth charts the
+  churned below it. Legends under the charts name each series; on the growth charts the
   legend is a checkbox per series, one to a line, choosing which are drawn (with JavaScript the chart
   follows at once; without, **Show** applies it; none ticked shows all). The axis fits what's shown,
-  and every other link on the page keeps the choice. A crosshair and a tooltip
+  and every other link on the page keeps the choice. **Definitions** at the bottom say what each
+  growth series means, for users and for teams. On phones the bars are narrower and the dates fewer. A crosshair and a tooltip
   with every series on hover, and on a focused chart with the arrow keys; each chart's numbers in a
   table for screen readers; a period still running drawn lighter, with a hollow end dot.

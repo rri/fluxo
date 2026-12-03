@@ -215,10 +215,16 @@ async fn st5_the_page_shows_growth_by_day_week_and_month() {
     let body = send(&app, "GET", "/admin/stats?by=day&tz=utc", Some(&ada), None).await.body;
     let users = chart(&body, "user-growth");
     assert!(users.contains(&row(b, &["1", "1", "1", "1", "1"])), "new, retained, resurrected, lapsed, churned on b");
-    assert!(
-        users.contains("(new users today)") && users.contains("(crossing 4 weeks of inactivity)"),
-        "the legend says what each is"
-    );
+    assert!(!users.contains("crossing 4 weeks"), "the legend names each series; the definitions say what it is");
+    let defs = &body[body.find(r#"id="defs-h""#).expect("definitions")..];
+    for (name, meaning) in [
+        ("Sign-ups", "New users today."),
+        ("Retained users", "Active today, active previously."),
+        ("Churned users", "Crossing 4 weeks of inactivity."),
+        ("Lapsed teams", "Inactive today, active previously."),
+    ] {
+        assert!(defs.contains(&format!("{name}</dt><dd>{meaning}</dd>")), "{name}: {meaning}");
+    }
     assert!(chart(&body, "team-growth").contains(&row(b, &["0", "0", "1", "0", "0"])), "Red came back on b");
     assert!(
         chart(&body, "users").contains(&row(b, &["4"])),
